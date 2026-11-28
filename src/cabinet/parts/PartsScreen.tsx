@@ -184,11 +184,9 @@ import { useLatestMutationGuard } from '../use-latest-mutation-guard'
 import { tenantRequestScope } from '../tenant-request-scope'
 import {
   emptyRow,
-  filledRows,
+  compatibilityInputs,
   isBlankRow,
-  resolveCompatibility,
   rowsProblem,
-  unknownBrandsMessage,
   type CompatibilityRow,
 } from './compatibility-rows'
 import {
@@ -2453,6 +2451,11 @@ function PartDetailScreen({
                             .join(' ') || item.equipmentTypeName}
                         </dt>
                         <dd>
+                          {item.generationName ? (
+                            <div className="rz-caption">
+                              {item.generationName}
+                            </div>
+                          ) : null}
                           <span className="font-mono">
                             {yearSpan(item.yearFrom, item.yearTo, t)}
                           </span>
@@ -4263,6 +4266,11 @@ function PartForm({
       setError(t('createInvalid'))
       return
     }
+    const compatibilityProblem = rowsProblem(compatRows, locale)
+    if (compatibilityProblem !== null) {
+      setError(compatibilityProblem)
+      return
+    }
     setShowErrors(false)
     const condition = optional(values.condition)
     const notes = optional(values.notes)
@@ -4360,20 +4368,7 @@ function PartForm({
         }
       }
       request.photoKeys = committedPhotoKeys(readyMedia)
-      /**
-       * The vehicle list and the yard's catalogue are separate, so the chosen
-       * names are looked up before anything is sent — a make the yard has
-       * never seen would otherwise be stored as nothing at all.
-       */
-      // Nothing filled in means nothing to look up — and no round trip.
-      const resolved =
-        filledRows(compatRows).length === 0
-          ? ({ kind: 'none' } as const)
-          : await resolveCompatibility(compatRows, { signal: scope.signal })
-      if (resolved.kind === 'unknown') {
-        setError(unknownBrandsMessage(resolved.brands, locale))
-        return
-      }
+      const compatibility = compatibilityInputs(compatRows)
       /**
        * Sending the list with the part makes Core take it as the whole truth
        * and skip the row it would otherwise observe from the donor car. So a
@@ -4381,17 +4376,17 @@ function PartForm({
        * rows are replaced afterwards, which leaves the donor alone.
        */
       const replaceAfterwards = values.sourceType === 'car'
-      if (resolved.kind === 'ready' && !replaceAfterwards)
-        request.compatibilities = resolved.items
+      if (compatibility.length > 0 && !replaceAfterwards)
+        request.compatibilities = compatibility
       const created = await partsApi.create(request, { signal: scope.signal })
-      if (resolved.kind === 'ready' && replaceAfterwards) {
+      if (compatibility.length > 0 && replaceAfterwards) {
         const current = await partsApi.compatibilities(created.id, {
           signal: scope.signal,
         })
         await partsApi.replaceCompatibilities(
           created.id,
           current.version,
-          resolved.items,
+          compatibility,
         )
       }
       const placement = values.placement
@@ -5226,6 +5221,14 @@ function PartEdit({
                             label: t('model'),
                             value: item.modelName ?? td('anyModel'),
                           },
+                          ...(item.generationName
+                            ? [
+                                {
+                                  label: t('generation'),
+                                  value: item.generationName,
+                                },
+                              ]
+                            : []),
                           {
                             label: t('year'),
                             value: yearSpan(item.yearFrom, item.yearTo, td),

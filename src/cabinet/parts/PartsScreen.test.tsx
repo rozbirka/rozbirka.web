@@ -68,6 +68,7 @@ const inventoryMocks = vi.hoisted(() => ({
 }))
 
 const equipmentMocks = vi.hoisted(() => ({
+  generations: vi.fn().mockResolvedValue([]),
   types: vi.fn().mockResolvedValue([
     // Ordered by name, as Core returns them: lorries come before cars.
     { id: 'type-truck', code: 'commercial_truck', name: 'Вантажний транспорт' },
@@ -271,6 +272,16 @@ beforeEach(() => {
   tenantMocks.list
     .mockReset()
     .mockImplementation(() => Promise.resolve([cabinetMock.tenant]))
+  equipmentMocks.makes
+    .mockReset()
+    .mockResolvedValue([
+      { id: 'make-ford', equipmentTypeId: 'type-car', name: 'Ford' },
+    ])
+  equipmentMocks.models
+    .mockReset()
+    .mockResolvedValue([
+      { id: 'model-focus', makeId: 'make-ford', name: 'Focus' },
+    ])
   partMocks.categories.mockReset().mockResolvedValue([])
   partMocks.suggestCategory.mockReset().mockResolvedValue(null)
   partMocks.list.mockReset().mockResolvedValue({
@@ -1182,23 +1193,18 @@ it('creates a part with every supported source, inventory, price, and compatibil
       aliases: ['Series 3'],
     },
   ])
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'BMW' }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            Results: [{ Model_ID: 2, Model_Name: 'Series 3' }],
-          }),
-      }),
-  )
+
+  equipmentMocks.generations.mockResolvedValueOnce([
+    {
+      id: 'generation-f30',
+      modelId: 'model-series-3',
+      name: 'F30 / F31',
+      yearFrom: 2012,
+      yearTo: 2020,
+    },
+  ])
+  const externalFetch = vi.fn()
+  vi.stubGlobal('fetch', externalFetch)
   render(
     <MemoryRouter initialEntries={['/app/yard/parts/new?intake_id=intake-1']}>
       <Routes>
@@ -1229,11 +1235,41 @@ it('creates a part with every supported source, inventory, price, and compatibil
   fireEvent.click(vehicle.getByRole('button', { name: 'Марка' }))
   fireEvent.click(await screen.findByRole('option', { name: 'BMW' }))
   fireEvent.click(vehicle.getByRole('button', { name: 'Модель' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Series 3' }))
-  fireEvent.change(vehicle.getByLabelText('Рік'), { target: { value: '2018' } })
+  fireEvent.click(await screen.findByRole('option', { name: 'Seria 3' }))
+  fireEvent.click(vehicle.getByRole('button', { name: 'Покоління / кузов' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'F30 / F31' }))
+  expect(vehicle.getByLabelText('Рік від')).not.toBeVisible()
+  fireEvent.click(vehicle.getByText('Уточнити роки сумісності'))
+  expect(vehicle.getByLabelText('Рік від')).toBeVisible()
+  fireEvent.change(vehicle.getByLabelText('Рік від'), {
+    target: { value: '2011' },
+  })
+  expect(
+    vehicle.getByText('Роки мають бути в межах покоління (2012–2020).'),
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
+  expect(partMocks.create).not.toHaveBeenCalled()
+  fireEvent.change(vehicle.getByLabelText('Рік від'), {
+    target: { value: '2020' },
+  })
+  fireEvent.change(vehicle.getByLabelText('Рік до'), {
+    target: { value: '2018' },
+  })
+  expect(
+    vehicle.getByText('Початковий рік має бути не пізніше кінцевого.'),
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
+  expect(partMocks.create).not.toHaveBeenCalled()
+  fireEvent.change(vehicle.getByLabelText('Рік від'), {
+    target: { value: '2017' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
 
   await expectPartFormClosed()
+  expect(externalFetch).not.toHaveBeenCalled()
+  expect(equipmentMocks.makes).toHaveBeenCalledTimes(1)
+  expect(equipmentMocks.models).toHaveBeenCalledTimes(1)
+  expect(equipmentMocks.generations.mock.calls[0]?.[0]).toBe('model-series-3')
   expect(partMocks.create).toHaveBeenCalledWith(
     {
       sourceType: 'batch',
@@ -1252,7 +1288,8 @@ it('creates a part with every supported source, inventory, price, and compatibil
           equipmentTypeId: 'type-car',
           makeId: 'make-bmw',
           modelId: 'model-series-3',
-          yearFrom: 2018,
+          generationId: 'generation-f30',
+          yearFrom: 2017,
           yearTo: 2018,
         },
       ],
@@ -3278,21 +3315,6 @@ it('shows the selected source car as compatibility without an empty vehicle form
 
 it('adds and removes extra compatibility inline on demand', async () => {
   const user = userEvent.setup()
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'Ford' }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ Model_ID: 2, Model_Name: 'Focus' }] }),
-      }),
-  )
 
   render(
     <MemoryRouter initialEntries={['/app/yard/parts/new']}>
@@ -3314,26 +3336,25 @@ it('adds and removes extra compatibility inline on demand', async () => {
   fireEvent.click(await screen.findByRole('option', { name: 'Ford' }))
   fireEvent.click(vehicle.getByRole('button', { name: 'Модель' }))
   fireEvent.click(await screen.findByRole('option', { name: 'Focus' }))
-  fireEvent.change(vehicle.getByLabelText('Рік'), {
+  fireEvent.click(vehicle.getByText('Уточнити роки сумісності'))
+  fireEvent.change(vehicle.getByLabelText('Рік від'), {
     target: { value: '2018' },
   })
-  expect(vehicle.getByLabelText('Рік')).toHaveValue('2018')
+  expect(vehicle.getByLabelText('Рік від')).toHaveValue('2018')
   await user.click(vehicle.getByRole('button', { name: 'Прибрати' }))
 
   expect(screen.queryByRole('region', { name: 'Авто 1' })).toBeNull()
 })
 
-it('refuses to save a make the yard has never catalogued', async () => {
+it('searches Core for a make beyond the initial page', async () => {
   cabinetMock.snapshot.features.add(FEATURES.IntakeManagement)
-  equipmentMocks.makes.mockResolvedValueOnce([])
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({ Results: [{ MakeId: 9, MakeName: 'Rivian' }] }),
-    }),
-  )
+  equipmentMocks.makes
+    .mockResolvedValueOnce([
+      { id: 'make-ford', equipmentTypeId: 'type-car', name: 'Ford' },
+    ])
+    .mockResolvedValueOnce([
+      { id: 'make-rivian', equipmentTypeId: 'type-car', name: 'Rivian' },
+    ])
   render(
     <MemoryRouter initialEntries={['/app/yard/parts/new?intake_id=intake-1']}>
       <Routes>
@@ -3351,25 +3372,28 @@ it('refuses to save a make the yard has never catalogued', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Додати ще авто' }))
   const vehicle = within(screen.getByRole('region', { name: 'Авто 1' }))
   fireEvent.click(vehicle.getByRole('button', { name: 'Марка' }))
+  await screen.findByRole('option', { name: 'Ford' })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Пошук: Марка' }), {
+    target: { value: 'Rivian' },
+  })
   fireEvent.click(await screen.findByRole('option', { name: 'Rivian' }))
   fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    /У довіднику розбірки немає марки: Rivian/,
-  )
-  expect(partMocks.create).not.toHaveBeenCalled()
+  await expectPartFormClosed()
+  expect(equipmentMocks.makes.mock.calls.at(-1)?.slice(0, 2)).toEqual([
+    'type-car',
+    'Rivian',
+  ])
+  expect(partMocks.create.mock.calls[0]?.[0]).toMatchObject({
+    compatibilities: [
+      { equipmentTypeId: 'type-car', makeId: 'make-rivian', modelId: null },
+    ],
+  })
 })
 
 it('keeps the donor row by replacing compatibility after creating a car part', async () => {
   partMocks.create.mockResolvedValue({ id: 'part-new' })
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'Ford' }] }),
-    }),
-  )
+
   render(
     <MemoryRouter initialEntries={['/app/yard/parts/new?car_id=car-1']}>
       <Routes>

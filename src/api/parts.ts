@@ -238,6 +238,7 @@ export interface PartCompatibilityInput {
   equipmentTypeId: string
   makeId?: string | null
   modelId?: string | null
+  generationId?: string | null
   yearFrom?: number | null
   yearTo?: number | null
 }

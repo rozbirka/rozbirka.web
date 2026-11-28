@@ -87,9 +87,8 @@ import { partFormMessages } from '../parts/part-form-messages'
 import { conditionLabel } from '../parts/part-labels'
 import {
   emptyRow,
-  resolveCompatibility,
+  compatibilityInputs,
   rowsProblem,
-  unknownBrandsMessage,
   type CompatibilityRow,
 } from '../parts/compatibility-rows'
 import type { MediaUploadResult } from '@/api/media'
@@ -1732,15 +1731,8 @@ function PartForm({
       }
       const intakeScope = intakeMutation.requireLatestMutation({ quota: false })
       partMutation.requireLatestMutation({ permission: 'parts.view' })
-      const resolved = await resolveCompatibility(compatRows, {
-        signal: intakeScope.signal,
-      })
-      if (resolved.kind === 'unknown') {
-        setProblem(unknownBrandsMessage(resolved.brands, locale))
-        setBusy(false)
-        return
-      }
-      const needsPartManage = pricing || resolved.kind === 'ready'
+      const compatibility = compatibilityInputs(compatRows)
+      const needsPartManage = pricing || compatibility.length > 0
       const partScope = needsPartManage
         ? partMutation.requireLatestMutation({
             permission: 'parts.manage',
@@ -1755,14 +1747,14 @@ function PartForm({
           })
         ).id
       pendingCreatedId.current = createdId
-      if (resolved.kind === 'ready') {
+      if (compatibility.length > 0) {
         const current = await partsApi.compatibilities(createdId, {
           signal: partScope!.signal,
         })
         await partsApi.replaceCompatibilities(
           createdId,
           current.version,
-          resolved.items,
+          compatibility,
         )
       }
       // The intake endpoint carries no price, so the asking price is set on the

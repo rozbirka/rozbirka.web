@@ -1,3 +1,6 @@
+import type { VehicleEquipmentSelection } from '@/api/equipment'
+import { VehicleEquipmentFields } from './VehicleEquipmentFields'
+import { generationYearProblem } from '../parts/compatibility-rows'
 import {
   useEffect,
   useId,
@@ -1401,10 +1404,8 @@ function Expenses({
   )
 }
 
-interface CarFormValues {
+interface CarFormValues extends VehicleEquipmentSelection {
   code: string
-  brand: string
-  model: string
   year: string
   color: string
   vin: string
@@ -1461,6 +1462,17 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     lifetime.current = controller
     return () => controller.abort()
   }, [])
+  const vinLookup = useRef<AbortController | null>(null)
+  const [vinLoading, setVinLoading] = useState(false)
+  const [vinNotice, setVinNotice] = useState<
+    | 'vinMatched'
+    | 'vinGenerationMissing'
+    | 'vinNoMatch'
+    | 'vinLookupFailed'
+    | null
+  >(null)
+  useEffect(() => () => vinLookup.current?.abort(), [])
+
   const pendingPreviews = useRef<PendingMedia[]>([])
   useEffect(() => {
     pendingPreviews.current = pendingMedia
@@ -1552,7 +1564,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     accepted?: SupportedCurrency | null,
   ) => {
     event?.preventDefault()
-    if (busy) return
+    if (busy || vinLookup.current) return
     if (!carId && price.disabled) {
       // A new car needs its purchase price, and a price needs the currency.
       setProblem(tCurrency('needCurrency'))
@@ -1577,6 +1589,15 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
       ((!carId || financeManage) && !Number.isFinite(purchasePrice))
     ) {
       setProblem(tf('requiredFieldsMissing'))
+      return
+    }
+    if (!carId && (!values.makeId || !values.modelId)) {
+      setProblem(tf('requiredFieldsMissing'))
+      return
+    }
+    const yearProblem = generationYearProblem(values, [request.year], locale)
+    if (yearProblem !== null) {
+      setProblem(yearProblem)
       return
     }
     // Core refuses an amount finer than the currency allows; say so here.
@@ -1704,6 +1725,11 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
           setPendingMedia([])
           const createRequest: CreateCarRequest = {
             ...request,
+            makeId: values.makeId!,
+            modelId: values.modelId!,
+            ...(values.generationId
+              ? { generationId: values.generationId }
+              : {}),
             purchasePrice,
             photoKeys: allMedia.map((item) => item.storageKey),
           }
@@ -1784,7 +1810,73 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     }
   }
 
-  const bind = (key: keyof typeof values) => ({
+  const normalizedVin = values.vin.trim().toUpperCase()
+  const canLookUpVin = /^[A-HJ-NPR-Z0-9]{17}$/.test(normalizedVin)
+
+  const clearVinLookup = () => {
+    vinLookup.current?.abort()
+    vinLookup.current = null
+    setVinLoading(false)
+    setVinNotice(null)
+  }
+
+  const suggestByVin = async () => {
+    if (carId || busy || !canLookUpVin || vinLookup.current) return
+    const controller = new AbortController()
+    vinLookup.current = controller
+    setVinLoading(true)
+    setVinNotice(null)
+    try {
+      const { make, model, generation, modelYear } = await carsApi.suggestByVin(
+        normalizedVin,
+        { signal: controller.signal },
+      )
+      if (controller.signal.aborted) return
+      setValues((current) => {
+        const year =
+          current.year.trim() || modelYear == null
+            ? current.year
+            : String(modelYear)
+        if (!make || !model) return { ...current, year }
+
+        return {
+          ...current,
+          year,
+          brand: make.name,
+          equipmentTypeId: make.equipmentTypeId,
+          makeId: make.id,
+          model: model.name,
+          modelId: model.id,
+          ...(generation || current.modelId !== model.id
+            ? {
+                generation: generation?.name ?? '',
+                generationId: generation?.id,
+                generationYearFrom: generation?.yearFrom ?? null,
+                generationYearTo: generation?.yearTo ?? null,
+              }
+            : {}),
+        }
+      })
+      setVinNotice(
+        !make || !model
+          ? 'vinNoMatch'
+          : generation
+            ? 'vinMatched'
+            : 'vinGenerationMissing',
+      )
+    } catch {
+      if (!controller.signal.aborted) setVinNotice('vinLookupFailed')
+    } finally {
+      if (vinLookup.current === controller) {
+        vinLookup.current = null
+        setVinLoading(false)
+      }
+    }
+  }
+
+  const bind = (
+    key: Exclude<keyof CarFormValues, keyof VehicleEquipmentSelection>,
+  ) => ({
     disabled: busy,
     name: key,
     onChange: (
@@ -1867,7 +1959,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
               </Button>
               <Button
                 aria-busy={busy}
-                disabled={busy}
+                disabled={busy || vinLoading}
                 type="submit"
                 variant="primary"
               >
@@ -1930,44 +2022,84 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
                         required
                       />
                     </Field>
-                    <VehicleCatalogPicker
-                      disabled={busy}
-                      label={tf('makeLabel')}
-                      onSelect={(option) => {
-                        setMakeId(option.id)
-                        setValues((current) => ({
-                          ...current,
-                          brand: option.name,
-                          model: '',
-                        }))
-                      }}
-                      type="make"
-                      value={values.brand}
-                    />
-                    <VehicleCatalogPicker
-                      disabled={busy || values.brand === ''}
-                      label={tf('modelLabel')}
-                      makeId={makeId}
-                      makeName={values.brand}
-                      onSelect={(option) =>
-                        setValues((current) => ({
-                          ...current,
-                          model: option.name,
-                        }))
-                      }
-                      type="model"
-                      value={values.model}
-                    />
                     <div className="grid gap-1.5 sm:col-span-2">
                       <Field hint={tf('vinHint')} label="VIN">
                         <TextInput
                           {...bind('vin')}
+                          onChange={(event) => {
+                            clearVinLookup()
+                            const vin = event.target.value
+                            setValues((current) => ({ ...current, vin }))
+                          }}
                           className="font-mono uppercase"
                           maxLength={17}
                           placeholder="WVWD2468F220158A6"
                         />
                       </Field>
+                      {!carId ? (
+                        <>
+                          <div>
+                            <Button
+                              size="sm"
+                              disabled={busy || vinLoading || !canLookUpVin}
+                              onClick={() => void suggestByVin()}
+                            >
+                              {tf(vinLoading ? 'vinLookingUp' : 'vinLookup')}
+                            </Button>
+                          </div>
+                          <p
+                            role="status"
+                            className="rz-muted m-0 empty:hidden"
+                          >
+                            {vinNotice ? tf(vinNotice) : null}
+                          </p>
+                        </>
+                      ) : null}
                     </div>
+                    {carId ? (
+                      <>
+                        <VehicleCatalogPicker
+                          disabled={busy}
+                          label={tf('makeLabel')}
+                          onSelect={(option) => {
+                            setMakeId(option.id)
+                            setValues((current) => ({
+                              ...current,
+                              brand: option.name,
+                              model: '',
+                            }))
+                          }}
+                          type="make"
+                          value={values.brand}
+                        />
+                        <VehicleCatalogPicker
+                          disabled={busy || values.brand === ''}
+                          label={tf('modelLabel')}
+                          makeId={makeId}
+                          makeName={values.brand}
+                          onSelect={(option) =>
+                            setValues((current) => ({
+                              ...current,
+                              model: option.name,
+                            }))
+                          }
+                          type="model"
+                          value={values.model}
+                        />
+                      </>
+                    ) : (
+                      <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3 xl:col-span-4">
+                        <VehicleEquipmentFields
+                          disabled={busy}
+                          required
+                          row={values}
+                          onChange={(patch) => {
+                            clearVinLookup()
+                            setValues((current) => ({ ...current, ...patch }))
+                          }}
+                        />
+                      </div>
+                    )}
                     <div className="sm:col-span-2">
                       <Field
                         hint={tf('colorFreeHint')}

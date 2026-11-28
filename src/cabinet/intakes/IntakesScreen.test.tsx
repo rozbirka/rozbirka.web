@@ -40,6 +40,7 @@ vi.mock('@/api/equipment', () => ({
     types: vi.fn(),
     makes: vi.fn(),
     models: vi.fn(),
+    generations: vi.fn(),
   },
 }))
 vi.mock('@/api/media', () => ({
@@ -1088,14 +1089,9 @@ it('saves intake part compatibility and retries without adding a duplicate part'
   vi.mocked(partsApi.replaceCompatibilities)
     .mockRejectedValueOnce(new Error('Temporary failure'))
     .mockResolvedValueOnce({ partId: 'part-new', version: 'v2', items: [] })
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'Volkswagen' }] }),
-    }),
-  )
+  vi.mocked(equipmentApi.models).mockResolvedValue([
+    { id: 'model-golf', makeId: 'make-vw', name: 'Golf' },
+  ])
   render(
     <MemoryRouter initialEntries={['/app/demo/intakes/intake-1/parts/new']}>
       <Routes>
@@ -1110,7 +1106,10 @@ it('saves intake part compatibility and retries without adding a duplicate part'
   await user.click(screen.getByRole('button', { name: 'Додати ще авто' }))
   await user.click(screen.getByRole('button', { name: 'Марка' }))
   await user.click(await screen.findByRole('option', { name: 'Volkswagen' }))
-  await user.type(screen.getByRole('textbox', { name: 'Рік' }), '2018')
+  await user.click(screen.getByRole('button', { name: 'Модель' }))
+  await user.click(await screen.findByRole('option', { name: 'Golf' }))
+  await user.click(screen.getByText('Уточнити роки сумісності'))
+  await user.type(screen.getByRole('textbox', { name: 'Рік від' }), '2018')
   await user.click(saveButton('Додати деталь'))
   await waitFor(() =>
     expect(partsApi.replaceCompatibilities).toHaveBeenCalledTimes(1),
@@ -1123,9 +1122,9 @@ it('saves intake part compatibility and retries without adding a duplicate part'
       {
         equipmentTypeId: 'type-car',
         makeId: 'make-vw',
-        modelId: null,
+        modelId: 'model-golf',
         yearFrom: 2018,
-        yearTo: 2018,
+        yearTo: null,
       },
     ],
   )

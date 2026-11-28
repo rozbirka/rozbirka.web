@@ -1,5 +1,17 @@
 import { apiClient } from './client'
 import type { Page, RequestOptions } from './contracts'
+import type {
+  EquipmentGeneration,
+  EquipmentMake,
+  EquipmentModel,
+} from './equipment'
+
+export interface CarVinSuggestion {
+  make: EquipmentMake | null
+  model: EquipmentModel | null
+  generation: EquipmentGeneration | null
+  modelYear?: number | null
+}
 
 export type CarStatus = 'active' | 'archived'
 
@@ -51,6 +63,9 @@ export interface CarExpense {
 }
 
 export interface Car {
+  makeId?: string | null
+  modelId?: string | null
+  generationId?: string | null
   id: string
   code: string
   brand: string
@@ -83,6 +98,9 @@ export interface CarListParams {
 }
 
 export interface CreateCarRequest {
+  makeId?: string | null
+  modelId?: string | null
+  generationId?: string | null
   code: string
   brand: string
   model: string
@@ -146,6 +164,18 @@ export const carsApi = {
     return response.data
   },
 
+  async suggestByVin(
+    vin: string,
+    options: RequestOptions = {},
+  ): Promise<CarVinSuggestion> {
+    const response = await apiClient.post<CarVinSuggestion>(
+      '/cars/vin/suggestion',
+      { vin },
+      requestConfig(options),
+    )
+    return response.data
+  },
+
   async create(
     request: CreateCarRequest,
     options: RequestOptions = {},
@@ -155,6 +185,11 @@ export const carsApi = {
       brand: request.brand,
       model: request.model,
       year: request.year,
+      ...(request.makeId !== undefined ? { makeId: request.makeId } : {}),
+      ...(request.modelId !== undefined ? { modelId: request.modelId } : {}),
+      ...(request.generationId !== undefined
+        ? { generationId: request.generationId }
+        : {}),
       purchasePrice: request.purchasePrice,
       color: request.color,
       vin: request.vin,

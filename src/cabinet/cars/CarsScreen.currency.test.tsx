@@ -11,6 +11,34 @@ import { CarsScreen } from './CarsScreen'
 
 /* eslint-disable @typescript-eslint/unbound-method -- Vitest mock methods are asserted directly. */
 
+vi.mock('@/api/equipment', () => ({
+  equipmentApi: {
+    types: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'passenger', code: 'passenger_car', name: 'Car' },
+      ]),
+    makes: vi.fn((_: string, query: string) => {
+      if (!'bmw'.includes(query.toLowerCase())) return Promise.resolve([])
+      return Promise.resolve([
+        { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+      ])
+    }),
+    models: vi
+      .fn()
+      .mockResolvedValue([{ id: 'model-x5', makeId: 'make-bmw', name: 'X5' }]),
+    generations: vi.fn().mockResolvedValue([
+      {
+        id: 'gen-g05',
+        modelId: 'model-x5',
+        name: 'G05',
+        yearFrom: 2018,
+        yearTo: 2023,
+      },
+    ]),
+  },
+}))
+
 vi.mock('@/api/cars', () => ({
   isCarStatus: (value: unknown) => value === 'active' || value === 'archived',
   carsApi: {

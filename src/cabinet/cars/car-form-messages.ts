@@ -51,8 +51,15 @@ export const carFormMessages = defineMessages({
     colorFreeLabel: 'Колір словами',
     colorFreeHint: 'Будь-який колір можна вписати словами.',
     colorPlaceholder: 'Синій',
-    vinHint:
-      '17 символів з техпаспорта. Декодування VIN сервер не виконує — марку, модель і рік заповнюємо вручну.',
+    vinHint: '17 символів з техпаспорта.',
+    vinLookup: 'Підібрати за VIN',
+    vinLookingUp: 'Шукаємо авто…',
+    vinMatched: 'Авто знайдено в довіднику.',
+    vinGenerationMissing:
+      'Марку й модель знайдено. Перевірте покоління або виберіть його вручну.',
+    vinNoMatch: 'Не вдалося знайти марку й модель. Виберіть їх вручну.',
+    vinLookupFailed:
+      'Не вдалося виконати підбір. Спробуйте ще раз або виберіть авто вручну.',
 
     purchaseTitle: 'Придбання',
     purchaseHint:
@@ -184,8 +191,15 @@ export const carFormMessages = defineMessages({
     colorFreeLabel: 'Colour in words',
     colorFreeHint: 'You can type any colour in words.',
     colorPlaceholder: 'Blue',
-    vinHint:
-      '17 characters from the registration document. The server doesn’t decode VINs — make, model and year are filled in by hand.',
+    vinHint: '17 characters from the registration document.',
+    vinLookup: 'Find by VIN',
+    vinLookingUp: 'Looking up vehicle…',
+    vinMatched: 'Vehicle found in the catalog.',
+    vinGenerationMissing:
+      'Make and model found. Check the generation or select it manually.',
+    vinNoMatch: 'Make and model could not be found. Select them manually.',
+    vinLookupFailed:
+      'VIN lookup failed. Try again or select the vehicle manually.',
 
     purchaseTitle: 'Purchase',
     purchaseHint:
@@ -315,8 +329,15 @@ export const carFormMessages = defineMessages({
     colorFreeLabel: 'Kolor słownie',
     colorFreeHint: 'Dowolny kolor możesz wpisać słownie.',
     colorPlaceholder: 'Niebieski',
-    vinHint:
-      '17 znaków z dowodu rejestracyjnego. Serwer nie dekoduje VIN — markę, model i rok uzupełniamy ręcznie.',
+    vinHint: '17 znaków z dowodu rejestracyjnego.',
+    vinLookup: 'Dobierz po VIN',
+    vinLookingUp: 'Wyszukiwanie pojazdu…',
+    vinMatched: 'Znaleziono pojazd w katalogu.',
+    vinGenerationMissing:
+      'Znaleziono markę i model. Sprawdź generację lub wybierz ją ręcznie.',
+    vinNoMatch: 'Nie udało się znaleźć marki i modelu. Wybierz je ręcznie.',
+    vinLookupFailed:
+      'Wyszukiwanie VIN nie powiodło się. Spróbuj ponownie lub wybierz pojazd ręcznie.',
 
     purchaseTitle: 'Zakup',
     purchaseHint:

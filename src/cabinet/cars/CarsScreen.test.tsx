@@ -13,12 +13,41 @@ import { CarsScreen, MediaPicker } from './CarsScreen'
 
 /* eslint-disable @typescript-eslint/unbound-method -- Vitest mock methods are invoked only through their owning singleton. */
 
+vi.mock('@/api/equipment', () => ({
+  equipmentApi: {
+    types: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'passenger', code: 'passenger_car', name: 'Car' },
+      ]),
+    makes: vi.fn((_: string, query: string) => {
+      if (!'bmw'.includes(query.toLowerCase())) return Promise.resolve([])
+      return Promise.resolve([
+        { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+      ])
+    }),
+    models: vi
+      .fn()
+      .mockResolvedValue([{ id: 'model-x5', makeId: 'make-bmw', name: 'X5' }]),
+    generations: vi.fn().mockResolvedValue([
+      {
+        id: 'gen-g05',
+        modelId: 'model-x5',
+        name: 'G05',
+        yearFrom: 2018,
+        yearTo: 2023,
+      },
+    ]),
+  },
+}))
+
 vi.mock('@/api/cars', () => ({
   isCarStatus: (value: unknown) => value === 'active' || value === 'archived',
   carsApi: {
     list: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
+    suggestByVin: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
     archive: vi.fn(),
@@ -646,21 +675,8 @@ it('previews selected media before its upload finishes', async () => {
 
 it('chooses make and model from inline lists and keeps photos local until submit', async () => {
   const user = userEvent.setup()
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ MakeId: 452, MakeName: 'BMW' }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ Model_ID: 1719, Model_Name: 'X5' }] }),
-      }),
-  )
+  const externalFetch = vi.fn()
+  vi.stubGlobal('fetch', externalFetch)
   vi.mocked(mediaApi.upload).mockResolvedValue({
     storageKey: 'pending/cars/photo',
     url: 'https://cdn.example/photo.jpg',
@@ -682,13 +698,15 @@ it('chooses make and model from inline lists and keeps photos local until submit
   await screen.findByRole('option', { name: 'BMW' })
   const makeSearch = screen.getByRole('searchbox', { name: 'Пошук: Марка' })
   await user.type(makeSearch, 'no such make')
-  expect(screen.getByRole('status')).toHaveTextContent('Нічого не знайдено.')
+  expect(await screen.findByText('Нічого не знайдено.')).toBeVisible()
   await user.clear(makeSearch)
   await user.type(makeSearch, 'bmw')
   await user.click(await screen.findByRole('option', { name: 'BMW' }))
   await user.click(screen.getByRole('button', { name: 'Модель' }))
   expect(await screen.findByRole('listbox', { name: 'Модель' })).toBeVisible()
   await user.click(await screen.findByRole('option', { name: 'X5' }))
+  await user.click(screen.getByRole('button', { name: 'Покоління / кузов' }))
+  await user.click(await screen.findByRole('option', { name: 'G05' }))
 
   const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })
   await user.upload(screen.getByLabelText('Додати фото'), photo)
@@ -714,15 +732,90 @@ it('chooses make and model from inline lists and keeps photos local until submit
       }),
     ),
   )
+  expect(externalFetch).not.toHaveBeenCalled()
   expect(carsApi.create).toHaveBeenCalledWith(
     expect.objectContaining({
       brand: 'BMW',
       model: 'X5',
+      makeId: 'make-bmw',
+      modelId: 'model-x5',
+      generationId: 'gen-g05',
       photoKeys: ['pending/cars/photo'],
     }),
     expect.anything(),
   )
 })
+
+it.each([
+  { initialYear: '', expectedYear: '2020' },
+  { initialYear: '2021', expectedYear: '2021' },
+])(
+  'uses the VIN year only when the car year is blank ($initialYear)',
+  async ({ initialYear, expectedYear }) => {
+    const user = userEvent.setup()
+    vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+      modelYear: 2020,
+      make: { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+      model: { id: 'model-x5', makeId: 'make-bmw', name: 'X5' },
+      generation: {
+        id: 'gen-g05',
+        modelId: 'model-x5',
+        name: 'X5 G05 (2018-)',
+        yearFrom: 2018,
+      },
+    })
+    vi.mocked(carsApi.create).mockResolvedValue(detail)
+    render(
+      <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+        <Routes>
+          <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const year = screen.getByRole('textbox', { name: 'Рік' })
+    if (initialYear) await user.type(year, initialYear)
+    const lookup = screen.getByRole('button', { name: 'Підібрати за VIN' })
+    expect(lookup).toBeDisabled()
+    await user.type(
+      screen.getByRole('textbox', { name: 'VIN' }),
+      '5uxcr6c0xl9b55853',
+    )
+    await user.click(lookup)
+    expect(await screen.findByText('Авто знайдено в довіднику.')).toBeVisible()
+    expect(carsApi.suggestByVin).toHaveBeenCalledWith(
+      '5UXCR6C0XL9B55853',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as AbortSignal,
+      }),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Покоління / кузов' }),
+    ).toHaveTextContent('X5 G05 (2018-)')
+
+    await user.type(screen.getByRole('textbox', { name: 'Код' }), 'CAR-002')
+    expect(year).toHaveValue(expectedYear)
+    await user.type(
+      screen.getByRole('textbox', { name: 'Ціна придбання' }),
+      '12000',
+    )
+    await user.click(
+      screen.getAllByRole('button', { name: 'Створити автомобіль' })[0]!,
+    )
+
+    expect(carsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brand: 'BMW',
+        model: 'X5',
+        makeId: 'make-bmw',
+        modelId: 'model-x5',
+        generationId: 'gen-g05',
+        year: Number(expectedYear),
+      }),
+      expect.anything(),
+    )
+  },
+)
 
 it('allows pending car media upload and removal when the car quota is full', async () => {
   const currentCabinet = cabinet(
