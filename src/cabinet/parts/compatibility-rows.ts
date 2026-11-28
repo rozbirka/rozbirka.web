@@ -96,8 +96,7 @@ export async function resolveCompatibility(
 
   const request = options.signal ? { signal: options.signal } : {}
   const types = await equipmentApi.types(request)
-  // By code, not by position: the list is ordered by name, and makes were only
-  // ever catalogued under passenger cars.
+  // This form uses the passenger-car catalog, regardless of type ordering.
   const type = types.find((item) => item.code === PASSENGER_CAR) ?? types[0]
   if (type === undefined)
     return { kind: 'unknown', brands: wanted.map((row) => row.brand) }
@@ -116,7 +115,11 @@ export async function resolveCompatibility(
       row.model === ''
         ? []
         : await equipmentApi.models(make.id, row.model, request)
-    const model = models.find((item) => sameName(item.name, row.model))
+    const model =
+      models.find((item) => sameName(item.name, row.model)) ??
+      models.find((item) =>
+        item.aliases?.some((alias) => sameName(alias, row.model)),
+      )
     const from = year(row.year)
     items.push({
       equipmentTypeId: type.id,

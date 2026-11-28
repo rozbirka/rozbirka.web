@@ -1171,6 +1171,17 @@ it('opens part editing as a standalone page and returns to the card', async () =
 
 it('creates a part with every supported source, inventory, price, and compatibility field', async () => {
   cabinetMock.snapshot.features.add(FEATURES.IntakeManagement)
+  equipmentMocks.makes.mockResolvedValueOnce([
+    { id: 'make-bmw', equipmentTypeId: 'type-car', name: 'BMW' },
+  ])
+  equipmentMocks.models.mockResolvedValueOnce([
+    {
+      id: 'model-series-3',
+      makeId: 'make-bmw',
+      name: 'Seria 3',
+      aliases: ['Series 3'],
+    },
+  ])
   vi.stubGlobal(
     'fetch',
     vi
@@ -1178,12 +1189,14 @@ it('creates a part with every supported source, inventory, price, and compatibil
       .mockResolvedValueOnce({
         ok: true,
         json: () =>
-          Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'Ford' }] }),
+          Promise.resolve({ Results: [{ MakeId: 1, MakeName: 'BMW' }] }),
       })
       .mockResolvedValueOnce({
         ok: true,
         json: () =>
-          Promise.resolve({ Results: [{ Model_ID: 2, Model_Name: 'Focus' }] }),
+          Promise.resolve({
+            Results: [{ Model_ID: 2, Model_Name: 'Series 3' }],
+          }),
       }),
   )
   render(
@@ -1214,9 +1227,9 @@ it('creates a part with every supported source, inventory, price, and compatibil
   fireEvent.click(screen.getByRole('button', { name: 'Додати ще авто' }))
   const vehicle = within(screen.getByRole('region', { name: 'Авто 1' }))
   fireEvent.click(vehicle.getByRole('button', { name: 'Марка' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Ford' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'BMW' }))
   fireEvent.click(vehicle.getByRole('button', { name: 'Модель' }))
-  fireEvent.click(await screen.findByRole('option', { name: 'Focus' }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Series 3' }))
   fireEvent.change(vehicle.getByLabelText('Рік'), { target: { value: '2018' } })
   fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
 
@@ -1237,8 +1250,8 @@ it('creates a part with every supported source, inventory, price, and compatibil
       compatibilities: [
         {
           equipmentTypeId: 'type-car',
-          makeId: 'make-ford',
-          modelId: 'model-focus',
+          makeId: 'make-bmw',
+          modelId: 'model-series-3',
           yearFrom: 2018,
           yearTo: 2018,
         },

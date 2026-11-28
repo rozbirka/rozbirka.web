@@ -23,6 +23,7 @@ export interface EquipmentModel {
   id: string
   makeId: string
   name: string
+  aliases?: string[]
 }
 
 const requestConfig = (options: RequestOptions) =>
