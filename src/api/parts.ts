@@ -352,6 +352,17 @@ export const partsApi = {
       )
     ).data
   },
+  async suggestCategory(
+    name: string,
+    options: RequestOptions = {},
+  ): Promise<number | null> {
+    const response = await apiClient.post<{ categoryId?: number | null }>(
+      '/parts/categories/suggestion',
+      { name },
+      requestConfig(options),
+    )
+    return response.data.categoryId ?? null
+  },
   async list(options: PartListOptions = {}): Promise<Page<PartListItem>> {
     const { signal, pageSize = 30, carIds, intakeIds, ...params } = options
     const response = await apiClient.get<Page<PartListItem>>('/parts', {

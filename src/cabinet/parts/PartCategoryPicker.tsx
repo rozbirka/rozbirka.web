@@ -6,70 +6,51 @@ import { partFormMessages } from './part-form-messages'
 
 const emptyValue = 'none'
 
-const words = (value: string) =>
-  value
-    .normalize('NFC')
-    .toLocaleLowerCase('uk')
-    .replace(/['’ʼ]/g, '')
-    .match(/\p{L}{3,}/gu) ?? []
-
-function wordScore(query: string, candidate: string) {
-  if (query === candidate) return 4
-  const shorter = Math.min(query.length, candidate.length)
-  let common = 0
-  while (common < shorter && query[common] === candidate[common]) common++
-  // Handle common Ukrainian number, gender and case endings.
-  if (common >= 4 && Math.max(query.length, candidate.length) - common <= 3)
-    return 3
-  if (
-    common === shorter &&
-    Math.max(query.length, candidate.length) - common <= 1
-  )
-    return 3
-  return 0
-}
-
-function suggestPartCategories(
-  name: string,
-  categories: readonly PartCategory[],
-) {
-  const query = [...new Set(words(name))]
-  if (!query.length) return []
-  return categories
-    .filter((category) => category.isLeaf)
-    .map((category) => {
-      const label = words(category.name)
-      const scores = label.map((word) =>
-        Math.max(...query.map((term) => wordScore(term, word))),
-      )
-      const score = scores.reduce((sum, match) => sum + match, 0)
-      const leadingWordBonus = scores[0] ? 1 : 0
-      const exact = label.join(' ') === query.join(' ')
-      return { category, score: score + leadingWordBonus + (exact ? 10 : 0) }
-    })
-    .filter(({ score }) => score > 0)
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.category.name.localeCompare(b.category.name, 'uk'),
-    )
-    .slice(0, 3)
-    .map(({ category }) => category)
-}
-
 export function PartCategoryPicker({
   name,
   value,
   onChange,
+  suggest = false,
 }: {
   name: string
   value?: number | null | undefined
   onChange: (value: number | null) => void
+  suggest?: boolean
 }) {
   const t = useT(partFormMessages)
   const [categories, setCategories] = useState<PartCategory[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [recommendation, setRecommendation] = useState<{
+    name: string
+    id: number | null
+  } | null>(null)
+  const title = name.trim()
+  const canSuggest =
+    suggest &&
+    status === 'ready' &&
+    value == null &&
+    title.length >= 3 &&
+    title.length <= 200
+
+  useEffect(() => {
+    if (!canSuggest) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void partsApi.suggestCategory(title, { signal: controller.signal }).then(
+        (id) => {
+          if (!controller.signal.aborted) setRecommendation({ name: title, id })
+        },
+        () => {
+          if (!controller.signal.aborted) setRecommendation(null)
+        },
+      )
+    }, 600)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [canSuggest, title])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -105,7 +86,10 @@ export function PartCategoryPicker({
       })
       .sort((a, b) => a.label.localeCompare(b.label, 'uk'))
   }, [categories])
-  const suggestions = suggestPartCategories(name, categories)
+  const suggestedOption =
+    canSuggest && recommendation?.name === title && recommendation.id != null
+      ? leafOptions.find((option) => option.value === String(recommendation.id))
+      : undefined
 
   return (
     <div className="grid gap-2">
@@ -139,21 +123,17 @@ export function PartCategoryPicker({
           </Button>
         </div>
       ) : null}
-      {value == null && suggestions.length > 0 ? (
-        <div className="grid gap-1">
-          <span className="rz-caption">{t('suggestedCategories')}</span>
-          <div className="flex flex-wrap gap-1">
-            {suggestions.map((category) => (
-              <Button
-                key={category.id}
-                size="sm"
-                variant="ghost"
-                onClick={() => onChange(category.id)}
-              >
-                {category.name}
-              </Button>
-            ))}
-          </div>
+      {suggestedOption ? (
+        <div className="grid justify-items-start gap-1">
+          <span className="rz-caption">{t('suggestedCategory')}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onChange(Number(suggestedOption.value))}
+          >
+            {suggestedOption.label}
+          </Button>
+          <span className="rz-caption">{suggestedOption.description}</span>
         </div>
       ) : null}
     </div>

@@ -1,3 +1,4 @@
+import type { partsApi } from '@/api/parts'
 import { StrictMode } from 'react'
 import type { PartSearchRequest, UpdatePartRequest } from '@/api/parts'
 import { FeatureFlagsProvider } from '../FeatureFlags'
@@ -92,6 +93,9 @@ vi.mock('@/api/feature-flags', () => ({
 
 const partMocks = vi.hoisted(() => ({
   categories: vi.fn().mockResolvedValue([]),
+  suggestCategory: vi
+    .fn<typeof partsApi.suggestCategory>()
+    .mockResolvedValue(null),
   list: vi.fn().mockResolvedValue({
     items: [],
     page: 1,
@@ -268,6 +272,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(() => Promise.resolve([cabinetMock.tenant]))
   partMocks.categories.mockReset().mockResolvedValue([])
+  partMocks.suggestCategory.mockReset().mockResolvedValue(null)
   partMocks.list.mockReset().mockResolvedValue({
     items: [],
     page: 1,
@@ -420,6 +425,7 @@ it('returns from the new-part drawer to the parts directory', async () => {
 })
 
 it('suggests a category by part name and opens the new part after saving the choice', async () => {
+  partMocks.suggestCategory.mockResolvedValueOnce(12)
   partMocks.categories.mockResolvedValueOnce([
     { id: 10, olxCategoryId: 2357, name: 'Автозапчастини', isLeaf: false },
     {
@@ -462,6 +468,9 @@ it('suggests a category by part name and opens the new part after saving the cho
     target: { value: 'Передня фара ліва BMW' },
   })
   fireEvent.click(await screen.findByRole('button', { name: 'Передні фари' }))
+  const request = partMocks.suggestCategory.mock.calls[0]
+  expect(request?.[0]).toBe('Передня фара ліва BMW')
+  expect(request?.[1]?.signal).toBeInstanceOf(AbortSignal)
   fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
 
   expect(await screen.findByText('Картка деталі')).toBeVisible()

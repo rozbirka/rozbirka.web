@@ -29,6 +29,7 @@ vi.mock('@/api/intakes', () => ({
 vi.mock('@/api/parts', () => ({
   partsApi: {
     categories: vi.fn().mockResolvedValue([]),
+    suggestCategory: vi.fn().mockResolvedValue(null),
     update: vi.fn(),
     compatibilities: vi.fn(),
     replaceCompatibilities: vi.fn(),

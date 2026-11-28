@@ -3898,6 +3898,7 @@ function PartFields({
           />
         </Field>
         <PartCategoryPicker
+          suggest
           name={values.name}
           value={values.categoryId}
           onChange={(categoryId) => setValues({ ...values, categoryId })}
