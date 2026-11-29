@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CircleAlert,
+  CircleCheck,
+  Info,
+  LoaderCircle,
+  SearchX,
+} from 'lucide-react'
 import { partsApi, type PartCategory } from '@/api/parts'
 import { Button, SelectPicker } from '@/components/app'
 import { useT } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { partFormMessages } from './part-form-messages'
 
 const emptyValue = 'none'
@@ -24,7 +32,12 @@ export function PartCategoryPicker({
   const [recommendation, setRecommendation] = useState<{
     name: string
     id: number | null
+    failed?: boolean
   } | null>(null)
+  /* The category last taken from a suggestion: while it is still the value,
+     the row says where it came from. */
+  const [appliedId, setAppliedId] = useState<number | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const title = name.trim()
   const canSuggest =
     suggest &&
@@ -42,7 +55,8 @@ export function PartCategoryPicker({
           if (!controller.signal.aborted) setRecommendation({ name: title, id })
         },
         () => {
-          if (!controller.signal.aborted) setRecommendation(null)
+          if (!controller.signal.aborted)
+            setRecommendation({ name: title, id: null, failed: true })
         },
       )
     }, 600)
@@ -86,13 +100,39 @@ export function PartCategoryPicker({
       })
       .sort((a, b) => a.label.localeCompare(b.label, 'uk'))
   }, [categories])
+  const answer =
+    canSuggest && recommendation?.name === title ? recommendation : null
   const suggestedOption =
-    canSuggest && recommendation?.name === title && recommendation.id != null
-      ? leafOptions.find((option) => option.value === String(recommendation.id))
+    answer?.id != null
+      ? leafOptions.find((option) => option.value === String(answer.id))
       : undefined
+  const applied = suggest && value != null && value === appliedId
+  const suggestion = applied
+    ? ({ state: 'applied', Icon: CircleCheck, tone: 'text-state-ok' } as const)
+    : !canSuggest
+      ? null
+      : answer === null
+        ? ({
+            state: 'searching',
+            Icon: LoaderCircle,
+            tone: 'text-app-dim motion-safe:animate-spin',
+          } as const)
+        : suggestedOption
+          ? ({ state: 'found', Icon: Info, tone: 'text-state-info' } as const)
+          : answer.failed
+            ? ({
+                state: 'failed',
+                Icon: CircleAlert,
+                tone: 'text-state-danger',
+              } as const)
+            : ({
+                state: 'noMatch',
+                Icon: SearchX,
+                tone: 'text-app-dim',
+              } as const)
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" ref={root}>
       <SelectPicker
         label={t('category')}
         showLabel
@@ -123,17 +163,57 @@ export function PartCategoryPicker({
           </Button>
         </div>
       ) : null}
-      {suggestedOption ? (
-        <div className="grid justify-items-start gap-1">
-          <span className="rz-caption">{t('suggestedCategory')}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onChange(Number(suggestedOption.value))}
+      {suggestion ? (
+        <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+          <p
+            className="text-app-ink m-0 flex min-w-0 items-center gap-2"
+            role="status"
           >
-            {suggestedOption.label}
-          </Button>
-          <span className="rz-caption">{suggestedOption.description}</span>
+            <suggestion.Icon
+              aria-hidden
+              className={cn('size-3.5 shrink-0', suggestion.tone)}
+            />
+            {suggestion.state === 'found' && suggestedOption ? (
+              <span className="min-w-0">
+                <span className="text-app-muted">
+                  {t('suggestedCategory')}:{' '}
+                </span>
+                {suggestedOption.description
+                  ? `${suggestedOption.description} / `
+                  : null}
+                <span className="rz-strong font-medium">
+                  {suggestedOption.label}
+                </span>
+              </span>
+            ) : (
+              t(
+                (
+                  {
+                    applied: 'categoryApplied',
+                    searching: 'categorySuggesting',
+                    failed: 'categorySuggestFailed',
+                    noMatch: 'categoryNoMatch',
+                    found: 'suggestedCategory',
+                  } as const
+                )[suggestion.state],
+              )
+            )}
+          </p>
+          {suggestion.state === 'found' && suggestedOption ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const id = Number(suggestedOption.value)
+                setAppliedId(id)
+                onChange(id)
+                // The button leaves with the suggestion; keep focus in the field.
+                root.current?.querySelector<HTMLElement>('button')?.focus()
+              }}
+            >
+              {t('applyCategory')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

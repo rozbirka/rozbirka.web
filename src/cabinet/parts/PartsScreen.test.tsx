@@ -478,7 +478,9 @@ it('suggests a category by part name and opens the new part after saving the cho
   fireEvent.change(screen.getByLabelText('Назва'), {
     target: { value: 'Передня фара ліва BMW' },
   })
-  fireEvent.click(await screen.findByRole('button', { name: 'Передні фари' }))
+  expect(await screen.findByText('Передні фари')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
+  expect(screen.getByText('Категорію підібрано за назвою.')).toBeVisible()
   const request = partMocks.suggestCategory.mock.calls[0]
   expect(request?.[0]).toBe('Передня фара ліва BMW')
   expect(request?.[1]?.signal).toBeInstanceOf(AbortSignal)

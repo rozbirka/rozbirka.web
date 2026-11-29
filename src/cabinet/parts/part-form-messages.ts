@@ -89,6 +89,13 @@ export const partFormMessages = defineMessages({
     category: 'Категорія запчастини',
     noCategory: 'Без категорії',
     suggestedCategory: 'Категорія за назвою',
+    applyCategory: 'Застосувати',
+    categorySuggesting: 'Підбираємо категорію…',
+    categoryApplied: 'Категорію підібрано за назвою.',
+    categoryNoMatch:
+      'Не вдалося підібрати категорію за назвою. Виберіть її вручну.',
+    categorySuggestFailed:
+      'Не вдалося виконати підбір. Виберіть категорію вручну.',
     categoriesUnavailable: 'Не вдалося завантажити категорії',
     partType: 'Тип деталі',
     oemHint: 'Каталожний номер виробника',
@@ -271,6 +278,13 @@ export const partFormMessages = defineMessages({
     category: 'Part category',
     noCategory: 'No category',
     suggestedCategory: 'Suggested category',
+    applyCategory: 'Apply',
+    categorySuggesting: 'Finding a category…',
+    categoryApplied: 'Category suggested from the name.',
+    categoryNoMatch:
+      'No category could be suggested from the name. Select it manually.',
+    categorySuggestFailed:
+      'Category lookup failed. Select the category manually.',
     categoriesUnavailable: 'Could not load categories',
     partType: 'Part type',
     oemHint: 'Manufacturer’s catalogue number',
@@ -453,6 +467,13 @@ export const partFormMessages = defineMessages({
     category: 'Kategoria części',
     noCategory: 'Bez kategorii',
     suggestedCategory: 'Sugerowana kategoria',
+    applyCategory: 'Zastosuj',
+    categorySuggesting: 'Dobieramy kategorię…',
+    categoryApplied: 'Kategorię dobrano na podstawie nazwy.',
+    categoryNoMatch:
+      'Nie udało się dobrać kategorii na podstawie nazwy. Wybierz ją ręcznie.',
+    categorySuggestFailed:
+      'Nie udało się dobrać kategorii. Wybierz ją ręcznie.',
     categoriesUnavailable: 'Nie udało się wczytać kategorii',
     partType: 'Typ części',
     oemHint: 'Numer katalogowy producenta',
