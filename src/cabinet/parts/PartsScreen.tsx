@@ -4369,26 +4369,8 @@ function PartForm({
       }
       request.photoKeys = committedPhotoKeys(readyMedia)
       const compatibility = compatibilityInputs(compatRows)
-      /**
-       * Sending the list with the part makes Core take it as the whole truth
-       * and skip the row it would otherwise observe from the donor car. So a
-       * car-sourced part is created bare — keeping that donor row — and the
-       * rows are replaced afterwards, which leaves the donor alone.
-       */
-      const replaceAfterwards = values.sourceType === 'car'
-      if (compatibility.length > 0 && !replaceAfterwards)
-        request.compatibilities = compatibility
+      if (compatibility.length > 0) request.compatibilities = compatibility
       const created = await partsApi.create(request, { signal: scope.signal })
-      if (compatibility.length > 0 && replaceAfterwards) {
-        const current = await partsApi.compatibilities(created.id, {
-          signal: scope.signal,
-        })
-        await partsApi.replaceCompatibilities(
-          created.id,
-          current.version,
-          compatibility,
-        )
-      }
       const placement = values.placement
       let placementFailed = false
       if (canPlace && placement?.zoneId) {

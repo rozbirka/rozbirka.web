@@ -3393,7 +3393,7 @@ it('searches Core for a make beyond the initial page', async () => {
   })
 })
 
-it('keeps the donor row by replacing compatibility after creating a car part', async () => {
+it('submits extra compatibility together with the source car', async () => {
   partMocks.create.mockResolvedValue({ id: 'part-new' })
 
   render(
@@ -3418,23 +3418,17 @@ it('keeps the donor row by replacing compatibility after creating a car part', a
   fireEvent.click(screen.getByRole('button', { name: 'Створити деталь' }))
 
   await expectPartFormClosed()
-  // The list never rides along with the part: that would drop the donor row.
-  expect(partMocks.create.mock.calls[0]?.[0]).not.toHaveProperty(
-    'compatibilities',
-  )
-  expect(partMocks.replaceCompatibilities).toHaveBeenCalledWith(
-    'part-new',
-    'v1',
-    [
+  expect(partMocks.create.mock.calls[0]?.[0]).toMatchObject({
+    carId: 'car-1',
+    compatibilities: [
       {
         equipmentTypeId: 'type-car',
         makeId: 'make-ford',
         modelId: null,
-        yearFrom: null,
-        yearTo: null,
       },
     ],
-  )
+  })
+  expect(partMocks.replaceCompatibilities).not.toHaveBeenCalled()
 })
 
 it('omits the unsupported order action from the part menu', async () => {
