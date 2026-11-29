@@ -71,6 +71,54 @@ it('keeps a note of where an applied category came from', async () => {
   expect(document.activeElement).toHaveTextContent('Фари')
 })
 
+it('looks the category up again when the name changes after applying', async () => {
+  api.categories.mockResolvedValue([
+    ...categories,
+    { id: 4, olxCategoryId: 4, name: 'Двигуни', isLeaf: true },
+  ])
+  api.suggestCategory.mockImplementation((name: string) =>
+    Promise.resolve(name === 'Двигун' ? 4 : 3),
+  )
+  function Form() {
+    const [name, setName] = useState('Фара передня ліва')
+    const [value, setValue] = useState<number | null>(null)
+    return (
+      <>
+        <input
+          aria-label="Назва"
+          onChange={(event) => setName(event.target.value)}
+          value={name}
+        />
+        <PartCategoryPicker
+          suggest
+          name={name}
+          value={value}
+          onChange={setValue}
+        />
+      </>
+    )
+  }
+  render(<Form />)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  await act(() => vi.advanceTimersByTimeAsync(600))
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
+
+  fireEvent.change(screen.getByLabelText('Назва'), {
+    target: { value: 'Двигун' },
+  })
+  expect(screen.getByRole('status')).toHaveTextContent('Підбираємо категорію…')
+  await act(() => vi.advanceTimersByTimeAsync(600))
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Категорія за назвою: Двигуни',
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Категорію підібрано за назвою.',
+  )
+  expect(document.activeElement).toHaveTextContent('Двигуни')
+})
+
 it('tells an empty answer and a failed lookup apart', async () => {
   const failures: string[] = []
   for (const [label, outcome, text] of [

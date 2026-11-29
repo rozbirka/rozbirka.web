@@ -34,15 +34,19 @@ export function PartCategoryPicker({
     id: number | null
     failed?: boolean
   } | null>(null)
-  /* The category last taken from a suggestion: while it is still the value,
-     the row says where it came from. */
-  const [appliedId, setAppliedId] = useState<number | null>(null)
+  /* The category last taken from a suggestion and the name it answered:
+     while it is still the value, the row says where it came from, and a
+     different name is looked up again. A category picked by hand is left alone. */
+  const [applied, setApplied] = useState<{ id: number; name: string } | null>(
+    null,
+  )
   const root = useRef<HTMLDivElement>(null)
   const title = name.trim()
+  const fromSuggestion = value != null && value === applied?.id
   const canSuggest =
     suggest &&
     status === 'ready' &&
-    value == null &&
+    (value == null || (fromSuggestion && title !== applied.name)) &&
     title.length >= 3 &&
     title.length <= 200
 
@@ -106,30 +110,34 @@ export function PartCategoryPicker({
     answer?.id != null
       ? leafOptions.find((option) => option.value === String(answer.id))
       : undefined
-  const applied = suggest && value != null && value === appliedId
-  const suggestion = applied
-    ? ({ state: 'applied', Icon: CircleCheck, tone: 'text-state-ok' } as const)
-    : !canSuggest
-      ? null
-      : answer === null
-        ? ({
-            state: 'searching',
-            Icon: LoaderCircle,
-            tone: 'text-app-dim motion-safe:animate-spin',
-          } as const)
-        : suggestedOption
-          ? ({ state: 'found', Icon: Info, tone: 'text-state-info' } as const)
-          : answer.failed
-            ? ({
-                state: 'failed',
-                Icon: CircleAlert,
-                tone: 'text-state-danger',
-              } as const)
-            : ({
-                state: 'noMatch',
-                Icon: SearchX,
-                tone: 'text-app-dim',
-              } as const)
+  const suggestion =
+    suggest && fromSuggestion && (!canSuggest || answer?.id === value)
+      ? ({
+          state: 'applied',
+          Icon: CircleCheck,
+          tone: 'text-state-ok',
+        } as const)
+      : !canSuggest
+        ? null
+        : answer === null
+          ? ({
+              state: 'searching',
+              Icon: LoaderCircle,
+              tone: 'text-app-dim motion-safe:animate-spin',
+            } as const)
+          : suggestedOption
+            ? ({ state: 'found', Icon: Info, tone: 'text-state-info' } as const)
+            : answer.failed
+              ? ({
+                  state: 'failed',
+                  Icon: CircleAlert,
+                  tone: 'text-state-danger',
+                } as const)
+              : ({
+                  state: 'noMatch',
+                  Icon: SearchX,
+                  tone: 'text-app-dim',
+                } as const)
 
   return (
     <div className="grid gap-2" ref={root}>
@@ -205,7 +213,7 @@ export function PartCategoryPicker({
               variant="ghost"
               onClick={() => {
                 const id = Number(suggestedOption.value)
-                setAppliedId(id)
+                setApplied({ id, name: title })
                 onChange(id)
                 // The button leaves with the suggestion; keep focus in the field.
                 root.current?.querySelector<HTMLElement>('button')?.focus()
