@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { equipmentApi, type VehicleEquipmentSelection } from '@/api/equipment'
 import {
@@ -159,11 +159,14 @@ export function VehicleEquipmentFields({
   onChange,
   disabled = false,
   required = false,
+  beforeGeneration,
 }: {
   row: VehicleEquipmentSelection
   onChange: (patch: Partial<VehicleEquipmentSelection>) => void
   disabled?: boolean
   required?: boolean
+  /** Rendered between model and generation, to keep required fields together. */
+  beforeGeneration?: ReactNode
 }) {
   const car = useT(carFormMessages)
   const makeId = row.makeId
@@ -233,6 +236,7 @@ export function VehicleEquipmentFields({
           })
         }}
       />
+      {beforeGeneration}
       <EquipmentPicker
         key={modelId}
         label={t('generation')}

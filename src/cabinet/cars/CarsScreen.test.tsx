@@ -746,22 +746,100 @@ it('chooses make and model from inline lists and keeps photos local until submit
   )
 })
 
+it('fills the confirmed Mercedes version and powertrain in the create form', async () => {
+  const user = userEvent.setup()
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: {
+      id: 'make-mb',
+      equipmentTypeId: 'passenger',
+      name: 'Mercedes-Benz',
+    },
+    model: { id: 'model-gle', makeId: 'make-mb', name: 'GLE' },
+    generation: {
+      id: 'gen-model-gle',
+      modelId: 'model-gle',
+      name: 'GLE Coupé C292 (2015-2019)',
+    },
+    version: '500 4MATIC',
+    engine: 'M 278.928',
+    driveType: 'AWD',
+  })
+  render(
+    <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+      <Routes>
+        <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'VIN' }),
+    'WDC2923731A060745',
+  )
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+
+  expect(await screen.findByDisplayValue('500 4MATIC')).toBe(
+    screen.getByRole('textbox', { name: 'Версія авто' }),
+  )
+  expect(screen.getByRole('textbox', { name: 'Двигун' })).toHaveValue(
+    'M 278.928',
+  )
+  expect(screen.getByRole('textbox', { name: 'Тип приводу' })).toHaveValue(
+    'AWD',
+  )
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('')
+
+  const engine = screen.getByRole('textbox', { name: 'Двигун' })
+  await user.clear(engine)
+  await user.type(engine, 'Введено вручну')
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: {
+      id: 'make-mitsubishi',
+      equipmentTypeId: 'passenger',
+      name: 'Mitsubishi',
+    },
+    model: { id: 'model-lancer', makeId: 'make-mitsubishi', name: 'Lancer' },
+    generation: {
+      id: 'gen-model-lancer',
+      modelId: 'model-lancer',
+      name: 'Lancer IX CS (2003-2008)',
+    },
+    modelYear: 2006,
+    version: '1.6',
+    engine: '4G18',
+    driveType: 'FWD',
+  })
+  const vin = screen.getByRole('textbox', { name: 'VIN' })
+  await user.clear(vin)
+  expect(screen.getByRole('textbox', { name: 'Версія авто' })).toHaveValue('')
+  expect(screen.getByRole('textbox', { name: 'Тип приводу' })).toHaveValue('')
+  await user.type(vin, 'JMBSNCS3A6U022745')
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+  expect(await screen.findByDisplayValue('FWD')).toBe(
+    screen.getByRole('textbox', { name: 'Тип приводу' }),
+  )
+  expect(screen.getByRole('textbox', { name: 'Версія авто' })).toHaveValue(
+    '1.6',
+  )
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('2006')
+  expect(engine).toHaveValue('Введено вручну')
+})
+
 it.each([
-  { initialYear: '', expectedYear: '2020' },
-  { initialYear: '2021', expectedYear: '2021' },
+  { initialYear: '', expectedYear: '2027' },
+  { initialYear: '2026', expectedYear: '2026' },
 ])(
   'uses the VIN year only when the car year is blank ($initialYear)',
   async ({ initialYear, expectedYear }) => {
     const user = userEvent.setup()
     vi.mocked(carsApi.suggestByVin).mockResolvedValue({
-      modelYear: 2020,
-      make: { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
-      model: { id: 'model-x5', makeId: 'make-bmw', name: 'X5' },
+      modelYear: 2027,
+      make: { id: 'make-audi', equipmentTypeId: 'passenger', name: 'Audi' },
+      model: { id: 'model-q8', makeId: 'make-audi', name: 'Q8' },
       generation: {
-        id: 'gen-g05',
-        modelId: 'model-x5',
-        name: 'X5 G05 (2018-)',
-        yearFrom: 2018,
+        id: 'gen-model-q8',
+        modelId: 'model-q8',
+        name: 'Q8 4M / 4MN (2018–)',
       },
     })
     vi.mocked(carsApi.create).mockResolvedValue(detail)
@@ -779,19 +857,19 @@ it.each([
     expect(lookup).toBeDisabled()
     await user.type(
       screen.getByRole('textbox', { name: 'VIN' }),
-      '5uxcr6c0xl9b55853',
+      'wauzzzf10vd013555',
     )
     await user.click(lookup)
     expect(await screen.findByText('Авто знайдено в довіднику.')).toBeVisible()
     expect(carsApi.suggestByVin).toHaveBeenCalledWith(
-      '5UXCR6C0XL9B55853',
+      'WAUZZZF10VD013555',
       expect.objectContaining({
         signal: expect.any(AbortSignal) as AbortSignal,
       }),
     )
     expect(
       screen.getByRole('button', { name: 'Покоління / кузов' }),
-    ).toHaveTextContent('X5 G05 (2018-)')
+    ).toHaveTextContent('Q8 4M / 4MN (2018–)')
 
     await user.type(screen.getByRole('textbox', { name: 'Код' }), 'CAR-002')
     expect(year).toHaveValue(expectedYear)
@@ -805,17 +883,49 @@ it.each([
 
     expect(carsApi.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        brand: 'BMW',
-        model: 'X5',
-        makeId: 'make-bmw',
-        modelId: 'model-x5',
-        generationId: 'gen-g05',
+        brand: 'Audi',
+        model: 'Q8',
+        makeId: 'make-audi',
+        modelId: 'model-q8',
+        generationId: 'gen-model-q8',
         year: Number(expectedYear),
       }),
       expect.anything(),
     )
   },
 )
+
+it('fills the known make and year when VIN lookup has no model', async () => {
+  const user = userEvent.setup()
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+    model: null,
+    generation: null,
+    modelYear: 2020,
+  })
+  render(
+    <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+      <Routes>
+        <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'VIN' }),
+    '5UXCR6C0XL9B55853',
+  )
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+
+  expect(
+    await screen.findByText('Марку знайдено. Виберіть модель вручну.'),
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Марка' })).toHaveTextContent('BMW')
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('2020')
+  expect(
+    screen.getByRole('button', { name: 'Покоління / кузов' }),
+  ).toBeDisabled()
+})
 
 it('allows pending car media upload and removal when the car quota is full', async () => {
   const currentCabinet = cabinet(

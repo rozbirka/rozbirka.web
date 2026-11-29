@@ -11,6 +11,9 @@ export interface CarVinSuggestion {
   model: EquipmentModel | null
   generation: EquipmentGeneration | null
   modelYear?: number | null
+  version?: string | null
+  engine?: string | null
+  driveType?: string | null
 }
 
 export type CarStatus = 'active' | 'archived'
@@ -38,6 +41,9 @@ export interface CarListItem {
   brand: string
   model: string
   year: number
+  version?: string | null
+  engine?: string | null
+  driveType?: string | null
   color: string | null
   status: string
   acquiredAt: string
@@ -71,6 +77,9 @@ export interface Car {
   brand: string
   model: string
   year: number
+  version?: string | null
+  engine?: string | null
+  driveType?: string | null
   color: string | null
   vin: string | null
   notes: string | null
@@ -106,6 +115,9 @@ export interface CreateCarRequest {
   model: string
   year: number
   purchasePrice: number
+  version?: string | null | undefined
+  engine?: string | null | undefined
+  driveType?: string | null | undefined
   color?: string | null | undefined
   vin?: string | null | undefined
   acquiredAt?: string | null | undefined
@@ -121,6 +133,9 @@ export interface UpdateCarRequest {
   model?: string | null | undefined
   year?: number | null | undefined
   purchasePrice?: number | null | undefined
+  version?: string | null | undefined
+  engine?: string | null | undefined
+  driveType?: string | null | undefined
   color?: string | null | undefined
   vin?: string | null | undefined
   acquiredAt?: string | null | undefined
@@ -191,6 +206,9 @@ export const carsApi = {
         ? { generationId: request.generationId }
         : {}),
       purchasePrice: request.purchasePrice,
+      version: request.version,
+      engine: request.engine,
+      driveType: request.driveType,
       color: request.color,
       vin: request.vin,
       acquiredAt: request.acquiredAt,
@@ -217,6 +235,9 @@ export const carsApi = {
       model: request.model,
       year: request.year,
       purchasePrice: request.purchasePrice,
+      version: request.version,
+      engine: request.engine,
+      driveType: request.driveType,
       color: request.color,
       vin: request.vin,
       acquiredAt: request.acquiredAt,
