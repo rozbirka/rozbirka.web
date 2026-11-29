@@ -63,6 +63,7 @@ export const carsMessages = defineMessages({
     onStockSince: 'на складі з {date}',
     copyVin: 'Копіювати VIN',
     photosAndNotes: 'Фото та нотатки',
+    specsTitle: 'Характеристики',
     photoCount: {
       one: '{count} знімок',
       few: '{count} знімки',
@@ -184,6 +185,7 @@ export const carsMessages = defineMessages({
     onStockSince: 'in stock since {date}',
     copyVin: 'Copy VIN',
     photosAndNotes: 'Photos and notes',
+    specsTitle: 'Specifications',
     photoCount: { one: '{count} photo', other: '{count} photos' },
     photosTitle: 'Photos',
     photosEmpty: 'No photos of this car yet.',
@@ -301,6 +303,7 @@ export const carsMessages = defineMessages({
     onStockSince: 'w magazynie od {date}',
     copyVin: 'Kopiuj VIN',
     photosAndNotes: 'Zdjęcia i notatki',
+    specsTitle: 'Dane techniczne',
     photoCount: {
       one: '{count} zdjęcie',
       few: '{count} zdjęcia',

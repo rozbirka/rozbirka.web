@@ -733,6 +733,7 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
   const tf = useT(carFormMessages)
   const tc = useT(commonMessages)
   const photosTitleId = useId()
+  const specsTitleId = useId()
   const day = useDay()
   const accounting = useAccountingCurrency()
   const navigate = useNavigate()
@@ -836,6 +837,12 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
     0,
   )
   const onStock = daysOnStock(car.acquiredAt)
+  /* Only what was filled in: an older car simply has no such card. */
+  const specs = [
+    { label: tf('versionLabel'), value: car.version?.trim() },
+    { label: tf('engineLabel'), value: car.engine?.trim() },
+    { label: tf('driveTypeLabel'), value: car.driveType?.trim() },
+  ].filter((spec) => spec.value)
   const partsBase = base.replace(/\/cars$/, '/parts')
   const partsHref = `${partsBase}?car_ids=${car.id}`
   // A car with parts cannot be deleted; say so before asking, not after.
@@ -1008,81 +1015,102 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
               ) : null}
             </div>
 
-            <section
-              aria-labelledby={photosTitleId}
-              className="rz-card min-w-0"
-            >
-              <header className="rz-card__head py-2.5">
-                <h2 className="rz-h-card" id={photosTitleId}>
-                  {t('photosAndNotes')}
-                </h2>
-                <span className="rz-caption">
-                  {t('photoCount', { count: car.photos.length })}
-                </span>
-              </header>
-              <div className="rz-card__body grid gap-3.5">
-                <section aria-label={t('photosTitle')}>
-                  <Gallery
-                    emptyLabel={
-                      <span className="grid gap-1">
-                        <span className="rz-strong">{t('photosEmpty')}</span>
-                        <span className="rz-caption text-pretty">
-                          {t('photosAdvice', {
-                            shots: CAR_SHOTS.slice(0, 3)
-                              .map((shot) => t(shot))
-                              .join(', ')
-                              .toLowerCase(),
-                          })}
-                        </span>
-                      </span>
-                    }
-                    label={t('galleryLabel', { code: car.code })}
-                    title={`${car.brand} ${car.model} · ${String(car.year)}`}
-                    coverLabel={tf('coverPhoto')}
-                    photos={photos}
-                  />
-                </section>
-                <InlineNotes
-                  busy={busy}
-                  canEdit={manage}
-                  key={car.id}
-                  onSave={async (value) => {
-                    const scope = requireLatestMutation({ quota: false })
-                    const updated = await carsApi.update(
-                      car.id,
-                      { notes: value },
-                      { signal: scope.signal },
-                    )
-                    requireLatestMutation({ quota: false })
-                    return updated.notes ?? null
-                  }}
-                  onSaved={(notes) => {
-                    setCar((current) =>
-                      current?.id === car.id ? { ...current, notes } : current,
-                    )
-                  }}
-                  readBack={async () => {
-                    const scope = requireLatestMutation({ quota: false })
-                    const latest = await carsApi.get(car.id, {
-                      signal: scope.signal,
-                    })
-                    requireLatestMutation({ quota: false })
-                    return latest.notes ?? null
-                  }}
-                  value={car.notes}
-                >
-                  {({ action, content }) => (
-                    <div className="border-app-line grid gap-3 border-t pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="rz-th-label m-0">{t('notesTitle')}</h3>
-                        {action}
+            <div className="grid min-w-0 gap-4">
+              {specs.length > 0 ? (
+                <section aria-labelledby={specsTitleId} className="rz-card">
+                  <header className="rz-card__head">
+                    <h2 className="rz-h-card" id={specsTitleId}>
+                      {t('specsTitle')}
+                    </h2>
+                  </header>
+                  <dl className="rz-facts">
+                    {specs.map((spec) => (
+                      <div key={spec.label}>
+                        <dt>{spec.label}</dt>
+                        <dd>{spec.value}</dd>
                       </div>
-                      {content}
-                    </div>
-                  )}
-                </InlineNotes>
-              </div>
-            </section>
+                    ))}
+                  </dl>
+                </section>
+              ) : null}
+              <section
+                aria-labelledby={photosTitleId}
+                className="rz-card min-w-0"
+              >
+                <header className="rz-card__head py-2.5">
+                  <h2 className="rz-h-card" id={photosTitleId}>
+                    {t('photosAndNotes')}
+                  </h2>
+                  <span className="rz-caption">
+                    {t('photoCount', { count: car.photos.length })}
+                  </span>
+                </header>
+                <div className="rz-card__body grid gap-3.5">
+                  <section aria-label={t('photosTitle')}>
+                    <Gallery
+                      emptyLabel={
+                        <span className="grid gap-1">
+                          <span className="rz-strong">{t('photosEmpty')}</span>
+                          <span className="rz-caption text-pretty">
+                            {t('photosAdvice', {
+                              shots: CAR_SHOTS.slice(0, 3)
+                                .map((shot) => t(shot))
+                                .join(', ')
+                                .toLowerCase(),
+                            })}
+                          </span>
+                        </span>
+                      }
+                      label={t('galleryLabel', { code: car.code })}
+                      title={`${car.brand} ${car.model} · ${String(car.year)}`}
+                      coverLabel={tf('coverPhoto')}
+                      photos={photos}
+                    />
+                  </section>
+                  <InlineNotes
+                    busy={busy}
+                    canEdit={manage}
+                    key={car.id}
+                    onSave={async (value) => {
+                      const scope = requireLatestMutation({ quota: false })
+                      const updated = await carsApi.update(
+                        car.id,
+                        { notes: value },
+                        { signal: scope.signal },
+                      )
+                      requireLatestMutation({ quota: false })
+                      return updated.notes ?? null
+                    }}
+                    onSaved={(notes) => {
+                      setCar((current) =>
+                        current?.id === car.id
+                          ? { ...current, notes }
+                          : current,
+                      )
+                    }}
+                    readBack={async () => {
+                      const scope = requireLatestMutation({ quota: false })
+                      const latest = await carsApi.get(car.id, {
+                        signal: scope.signal,
+                      })
+                      requireLatestMutation({ quota: false })
+                      return latest.notes ?? null
+                    }}
+                    value={car.notes}
+                  >
+                    {({ action, content }) => (
+                      <div className="border-app-line grid gap-3 border-t pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="rz-th-label m-0">{t('notesTitle')}</h3>
+                          {action}
+                        </div>
+                        {content}
+                      </div>
+                    )}
+                  </InlineNotes>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </RedesignShell>

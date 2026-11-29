@@ -2006,3 +2006,38 @@ it('unmounts a pending car note editor immediately when navigating to another ca
   expect(screen.getByText('Інше авто')).toBeVisible()
   expect(screen.queryByText('Перевірено чернетка')).not.toBeInTheDocument()
 })
+
+it('lists the filled-in specifications on the car page and nothing for a car without them', async () => {
+  const openCar = () =>
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/app/demo/cars/car-1']}>
+          <Routes>
+            <Route path="/app/:tenant/cars/:carId" element={<CarsScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
+    )
+  vi.mocked(carsApi.get).mockResolvedValue({
+    ...detail,
+    version: 'Comfortline',
+    engine: '2.5 L',
+    driveType: null,
+  })
+  const first = openCar()
+
+  const specs = await screen.findByRole('region', { name: 'Характеристики' })
+  expect(within(specs).getByText('Версія авто').nextSibling).toHaveTextContent(
+    'Comfortline',
+  )
+  expect(within(specs).getByText('Двигун').nextSibling).toHaveTextContent(
+    '2.5 L',
+  )
+  expect(within(specs).queryByText('Тип приводу')).toBeNull()
+  first.unmount()
+
+  vi.mocked(carsApi.get).mockResolvedValue(detail)
+  openCar()
+  expect(await screen.findByRole('link', { name: 'Редагувати' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Характеристики' })).toBeNull()
+})
