@@ -29,7 +29,6 @@ export const carFormMessages = defineMessages({
     backToCar: 'До автомобіля',
     saveChanges: 'Зберегти зміни',
     createCar: 'Створити автомобіль',
-    requiredMarked: 'Обовʼязкові поля позначені',
     restLater: 'Решту можна заповнити пізніше.',
     createdOn: 'Створено {date}',
     createdNotice:
@@ -42,17 +41,24 @@ export const carFormMessages = defineMessages({
     identityHintNew:
       'За кодом ви знаходите авто на складі, за VIN — звіряєте його з документами.',
     codeLabel: 'Код',
-    codeHint: 'Внутрішній номер авто на складі',
     yearLabel: 'Рік',
-    yearHint: 'Чотири цифри, наприклад 2020',
     makeLabel: 'Марка',
     modelLabel: 'Модель',
     colorTitle: 'Колір',
-    colorFreeLabel: 'Колір словами',
-    colorFreeHint: 'Будь-який колір можна вписати словами.',
+    versionLabel: 'Версія авто',
+    engineLabel: 'Двигун',
+    driveTypeLabel: 'Тип приводу',
     colorPlaceholder: 'Синій',
-    vinHint:
-      '17 символів з техпаспорта. Декодування VIN сервер не виконує — марку, модель і рік заповнюємо вручну.',
+    vinHint: '17 символів з техпаспорта.',
+    vinLookup: 'Підібрати за VIN',
+    vinLookingUp: 'Шукаємо авто…',
+    vinMatched: 'Авто знайдено в довіднику.',
+    vinGenerationMissing:
+      'Марку й модель знайдено. Перевірте покоління або виберіть його вручну.',
+    vinModelMissing: 'Марку знайдено. Виберіть модель вручну.',
+    vinNoMatch: 'Не вдалося знайти марку й модель. Виберіть їх вручну.',
+    vinLookupFailed:
+      'Не вдалося виконати підбір. Спробуйте ще раз або виберіть авто вручну.',
 
     purchaseTitle: 'Придбання',
     purchaseHint:
@@ -60,8 +66,6 @@ export const carFormMessages = defineMessages({
     acquiredAt: 'Дата придбання',
 
     extraExpensesTitle: 'Додаткові витрати',
-    extraExpensesHint:
-      'Те, що вже витрачено на авто: транспортування, розмитнення, мийка. Разом із ціною придбання це інвестована сума.',
     photosTitle: 'Фото',
     photosHint: 'Можна вибрати кілька файлів одразу або зняти на камеру.',
     noPhotos: 'Фото немає.',
@@ -78,7 +82,6 @@ export const carFormMessages = defineMessages({
       'Стан авто, домовленості з продавцем, що перевірити перед розбиранням.',
     notesPlaceholder: 'Ходова частина в робочому стані.',
 
-    summaryTitle: 'Зведення',
     beforeCreateTitle: 'Перед створенням',
     codeMissing: 'Код не вказано',
     makeModelMissing: 'Марка й модель не вказані',
@@ -111,7 +114,6 @@ export const carFormMessages = defineMessages({
     expenseRowSr: 'витрати {number}',
     expenseNamePlaceholder: 'Транспортування',
     removeExpenseRow: 'Прибрати витрату {number}',
-    expensesLater: 'Витрати можна додати й пізніше, на сторінці авто.',
     addExpense: 'Додати витрату',
 
     pickMake: 'Оберіть марку',
@@ -162,7 +164,6 @@ export const carFormMessages = defineMessages({
     backToCar: 'Back to car',
     saveChanges: 'Save changes',
     createCar: 'Create car',
-    requiredMarked: 'Required fields are marked',
     restLater: 'You can fill in the rest later.',
     createdOn: 'Created {date}',
     createdNotice:
@@ -175,17 +176,24 @@ export const carFormMessages = defineMessages({
     identityHintNew:
       'The code helps you find the car in stock; the VIN lets you check it against the papers.',
     codeLabel: 'Code',
-    codeHint: 'The car’s internal stock number',
     yearLabel: 'Year',
-    yearHint: 'Four digits, for example 2020',
     makeLabel: 'Make',
     modelLabel: 'Model',
     colorTitle: 'Colour',
-    colorFreeLabel: 'Colour in words',
-    colorFreeHint: 'You can type any colour in words.',
+    versionLabel: 'Vehicle version',
+    engineLabel: 'Engine',
+    driveTypeLabel: 'Drive type',
     colorPlaceholder: 'Blue',
-    vinHint:
-      '17 characters from the registration document. The server doesn’t decode VINs — make, model and year are filled in by hand.',
+    vinHint: '17 characters from the registration document.',
+    vinLookup: 'Find by VIN',
+    vinLookingUp: 'Looking up vehicle…',
+    vinMatched: 'Vehicle found in the catalog.',
+    vinGenerationMissing:
+      'Make and model found. Check the generation or select it manually.',
+    vinModelMissing: 'Make found. Select the model manually.',
+    vinNoMatch: 'Make and model could not be found. Select them manually.',
+    vinLookupFailed:
+      'VIN lookup failed. Try again or select the vehicle manually.',
 
     purchaseTitle: 'Purchase',
     purchaseHint:
@@ -193,8 +201,6 @@ export const carFormMessages = defineMessages({
     acquiredAt: 'Purchase date',
 
     extraExpensesTitle: 'Additional expenses',
-    extraExpensesHint:
-      'What has already been spent on the car: transport, customs, cleaning. Together with the purchase price, this is the amount invested.',
     photosTitle: 'Photos',
     photosHint: 'You can pick several files at once or use the camera.',
     noPhotos: 'No photos.',
@@ -211,7 +217,6 @@ export const carFormMessages = defineMessages({
       'Condition of the car, arrangements with the seller, what to check before dismantling.',
     notesPlaceholder: 'Running gear in working order.',
 
-    summaryTitle: 'Summary',
     beforeCreateTitle: 'Before you create',
     codeMissing: 'No code yet',
     makeModelMissing: 'No make or model yet',
@@ -242,7 +247,6 @@ export const carFormMessages = defineMessages({
     expenseRowSr: 'of expense {number}',
     expenseNamePlaceholder: 'Transport',
     removeExpenseRow: 'Remove expense {number}',
-    expensesLater: 'You can also add expenses later, on the car’s page.',
     addExpense: 'Add expense',
 
     pickMake: 'Choose a make',
@@ -293,7 +297,6 @@ export const carFormMessages = defineMessages({
     backToCar: 'Do auta',
     saveChanges: 'Zapisz zmiany',
     createCar: 'Utwórz auto',
-    requiredMarked: 'Pola wymagane oznaczono',
     restLater: 'Resztę można uzupełnić później.',
     createdOn: 'Utworzono {date}',
     createdNotice:
@@ -306,17 +309,24 @@ export const carFormMessages = defineMessages({
     identityHintNew:
       'Po kodzie znajdziesz auto w magazynie, po VIN porównasz je z dokumentami.',
     codeLabel: 'Kod',
-    codeHint: 'Wewnętrzny numer auta w magazynie',
     yearLabel: 'Rok',
-    yearHint: 'Cztery cyfry, na przykład 2020',
     makeLabel: 'Marka',
     modelLabel: 'Model',
     colorTitle: 'Kolor',
-    colorFreeLabel: 'Kolor słownie',
-    colorFreeHint: 'Dowolny kolor możesz wpisać słownie.',
+    versionLabel: 'Wersja pojazdu',
+    engineLabel: 'Silnik',
+    driveTypeLabel: 'Rodzaj napędu',
     colorPlaceholder: 'Niebieski',
-    vinHint:
-      '17 znaków z dowodu rejestracyjnego. Serwer nie dekoduje VIN — markę, model i rok uzupełniamy ręcznie.',
+    vinHint: '17 znaków z dowodu rejestracyjnego.',
+    vinLookup: 'Dobierz po VIN',
+    vinLookingUp: 'Wyszukiwanie pojazdu…',
+    vinMatched: 'Znaleziono pojazd w katalogu.',
+    vinGenerationMissing:
+      'Znaleziono markę i model. Sprawdź generację lub wybierz ją ręcznie.',
+    vinModelMissing: 'Znaleziono markę. Wybierz model ręcznie.',
+    vinNoMatch: 'Nie udało się znaleźć marki i modelu. Wybierz je ręcznie.',
+    vinLookupFailed:
+      'Wyszukiwanie VIN nie powiodło się. Spróbuj ponownie lub wybierz pojazd ręcznie.',
 
     purchaseTitle: 'Zakup',
     purchaseHint:
@@ -324,8 +334,6 @@ export const carFormMessages = defineMessages({
     acquiredAt: 'Data zakupu',
 
     extraExpensesTitle: 'Dodatkowe wydatki',
-    extraExpensesHint:
-      'To, co już wydano na auto: transport, cło, mycie. Razem z ceną zakupu to kwota zainwestowana.',
     photosTitle: 'Zdjęcia',
     photosHint: 'Możesz wybrać kilka plików naraz lub zrobić zdjęcie aparatem.',
     noPhotos: 'Brak zdjęć.',
@@ -342,7 +350,6 @@ export const carFormMessages = defineMessages({
       'Stan auta, ustalenia ze sprzedawcą, co sprawdzić przed rozbiórką.',
     notesPlaceholder: 'Zawieszenie sprawne.',
 
-    summaryTitle: 'Podsumowanie',
     beforeCreateTitle: 'Przed utworzeniem',
     codeMissing: 'Nie podano kodu',
     makeModelMissing: 'Nie podano marki ani modelu',
@@ -375,7 +382,6 @@ export const carFormMessages = defineMessages({
     expenseRowSr: 'wydatku {number}',
     expenseNamePlaceholder: 'Transport',
     removeExpenseRow: 'Usuń wydatek {number}',
-    expensesLater: 'Wydatki możesz dodać też później, na stronie auta.',
     addExpense: 'Dodaj wydatek',
 
     pickMake: 'Wybierz markę',

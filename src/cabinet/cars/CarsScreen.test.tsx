@@ -13,12 +13,41 @@ import { CarsScreen, MediaPicker } from './CarsScreen'
 
 /* eslint-disable @typescript-eslint/unbound-method -- Vitest mock methods are invoked only through their owning singleton. */
 
+vi.mock('@/api/equipment', () => ({
+  equipmentApi: {
+    types: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'passenger', code: 'passenger_car', name: 'Car' },
+      ]),
+    makes: vi.fn((_: string, query: string) => {
+      if (!'bmw'.includes(query.toLowerCase())) return Promise.resolve([])
+      return Promise.resolve([
+        { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+      ])
+    }),
+    models: vi
+      .fn()
+      .mockResolvedValue([{ id: 'model-x5', makeId: 'make-bmw', name: 'X5' }]),
+    generations: vi.fn().mockResolvedValue([
+      {
+        id: 'gen-g05',
+        modelId: 'model-x5',
+        name: 'G05',
+        yearFrom: 2018,
+        yearTo: 2023,
+      },
+    ]),
+  },
+}))
+
 vi.mock('@/api/cars', () => ({
   isCarStatus: (value: unknown) => value === 'active' || value === 'archived',
   carsApi: {
     list: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
+    suggestByVin: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
     archive: vi.fn(),
@@ -646,21 +675,8 @@ it('previews selected media before its upload finishes', async () => {
 
 it('chooses make and model from inline lists and keeps photos local until submit', async () => {
   const user = userEvent.setup()
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ MakeId: 452, MakeName: 'BMW' }] }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () =>
-          Promise.resolve({ Results: [{ Model_ID: 1719, Model_Name: 'X5' }] }),
-      }),
-  )
+  const externalFetch = vi.fn()
+  vi.stubGlobal('fetch', externalFetch)
   vi.mocked(mediaApi.upload).mockResolvedValue({
     storageKey: 'pending/cars/photo',
     url: 'https://cdn.example/photo.jpg',
@@ -682,13 +698,15 @@ it('chooses make and model from inline lists and keeps photos local until submit
   await screen.findByRole('option', { name: 'BMW' })
   const makeSearch = screen.getByRole('searchbox', { name: 'Пошук: Марка' })
   await user.type(makeSearch, 'no such make')
-  expect(screen.getByRole('status')).toHaveTextContent('Нічого не знайдено.')
+  expect(await screen.findByText('Нічого не знайдено.')).toBeVisible()
   await user.clear(makeSearch)
   await user.type(makeSearch, 'bmw')
   await user.click(await screen.findByRole('option', { name: 'BMW' }))
   await user.click(screen.getByRole('button', { name: 'Модель' }))
   expect(await screen.findByRole('listbox', { name: 'Модель' })).toBeVisible()
   await user.click(await screen.findByRole('option', { name: 'X5' }))
+  await user.click(screen.getByRole('button', { name: 'Покоління / кузов' }))
+  await user.click(await screen.findByRole('option', { name: 'G05' }))
 
   const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })
   await user.upload(screen.getByLabelText('Додати фото'), photo)
@@ -714,14 +732,199 @@ it('chooses make and model from inline lists and keeps photos local until submit
       }),
     ),
   )
+  expect(externalFetch).not.toHaveBeenCalled()
   expect(carsApi.create).toHaveBeenCalledWith(
     expect.objectContaining({
       brand: 'BMW',
       model: 'X5',
+      makeId: 'make-bmw',
+      modelId: 'model-x5',
+      generationId: 'gen-g05',
       photoKeys: ['pending/cars/photo'],
     }),
     expect.anything(),
   )
+})
+
+it('fills the confirmed Mercedes version and powertrain in the create form', async () => {
+  const user = userEvent.setup()
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: {
+      id: 'make-mb',
+      equipmentTypeId: 'passenger',
+      name: 'Mercedes-Benz',
+    },
+    model: { id: 'model-gle', makeId: 'make-mb', name: 'GLE' },
+    generation: {
+      id: 'gen-model-gle',
+      modelId: 'model-gle',
+      name: 'GLE Coupé C292 (2015-2019)',
+    },
+    version: '500 4MATIC',
+    engine: 'M 278.928',
+    driveType: 'AWD',
+  })
+  render(
+    <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+      <Routes>
+        <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'VIN' }),
+    'WDC2923731A060745',
+  )
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+
+  expect(await screen.findByDisplayValue('500 4MATIC')).toBe(
+    screen.getByRole('textbox', { name: 'Версія авто' }),
+  )
+  expect(screen.getByRole('textbox', { name: 'Двигун' })).toHaveValue(
+    'M 278.928',
+  )
+  expect(screen.getByRole('textbox', { name: 'Тип приводу' })).toHaveValue(
+    'AWD',
+  )
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('')
+
+  const engine = screen.getByRole('textbox', { name: 'Двигун' })
+  await user.clear(engine)
+  await user.type(engine, 'Введено вручну')
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: {
+      id: 'make-mitsubishi',
+      equipmentTypeId: 'passenger',
+      name: 'Mitsubishi',
+    },
+    model: { id: 'model-lancer', makeId: 'make-mitsubishi', name: 'Lancer' },
+    generation: {
+      id: 'gen-model-lancer',
+      modelId: 'model-lancer',
+      name: 'Lancer IX CS (2003-2008)',
+    },
+    modelYear: 2006,
+    version: '1.6',
+    engine: '4G18',
+    driveType: 'FWD',
+  })
+  const vin = screen.getByRole('textbox', { name: 'VIN' })
+  await user.clear(vin)
+  expect(screen.getByRole('textbox', { name: 'Версія авто' })).toHaveValue('')
+  expect(screen.getByRole('textbox', { name: 'Тип приводу' })).toHaveValue('')
+  await user.type(vin, 'JMBSNCS3A6U022745')
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+  expect(await screen.findByDisplayValue('FWD')).toBe(
+    screen.getByRole('textbox', { name: 'Тип приводу' }),
+  )
+  expect(screen.getByRole('textbox', { name: 'Версія авто' })).toHaveValue(
+    '1.6',
+  )
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('2006')
+  expect(engine).toHaveValue('Введено вручну')
+})
+
+it.each([
+  { initialYear: '', expectedYear: '2027' },
+  { initialYear: '2026', expectedYear: '2026' },
+])(
+  'uses the VIN year only when the car year is blank ($initialYear)',
+  async ({ initialYear, expectedYear }) => {
+    const user = userEvent.setup()
+    vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+      modelYear: 2027,
+      make: { id: 'make-audi', equipmentTypeId: 'passenger', name: 'Audi' },
+      model: { id: 'model-q8', makeId: 'make-audi', name: 'Q8' },
+      generation: {
+        id: 'gen-model-q8',
+        modelId: 'model-q8',
+        name: 'Q8 4M / 4MN (2018–)',
+      },
+    })
+    vi.mocked(carsApi.create).mockResolvedValue(detail)
+    render(
+      <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+        <Routes>
+          <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const year = screen.getByRole('textbox', { name: 'Рік' })
+    if (initialYear) await user.type(year, initialYear)
+    const lookup = screen.getByRole('button', { name: 'Підібрати за VIN' })
+    expect(lookup).toBeDisabled()
+    await user.type(
+      screen.getByRole('textbox', { name: 'VIN' }),
+      'wauzzzf10vd013555',
+    )
+    await user.click(lookup)
+    expect(await screen.findByText('Авто знайдено в довіднику.')).toBeVisible()
+    expect(carsApi.suggestByVin).toHaveBeenCalledWith(
+      'WAUZZZF10VD013555',
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as AbortSignal,
+      }),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Покоління / кузов' }),
+    ).toHaveTextContent('Q8 4M / 4MN (2018–)')
+
+    await user.type(screen.getByRole('textbox', { name: 'Код' }), 'CAR-002')
+    expect(year).toHaveValue(expectedYear)
+    await user.type(
+      screen.getByRole('textbox', { name: 'Ціна придбання' }),
+      '12000',
+    )
+    await user.click(
+      screen.getAllByRole('button', { name: 'Створити автомобіль' })[0]!,
+    )
+
+    expect(carsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brand: 'Audi',
+        model: 'Q8',
+        makeId: 'make-audi',
+        modelId: 'model-q8',
+        generationId: 'gen-model-q8',
+        year: Number(expectedYear),
+      }),
+      expect.anything(),
+    )
+  },
+)
+
+it('fills the known make and year when VIN lookup has no model', async () => {
+  const user = userEvent.setup()
+  vi.mocked(carsApi.suggestByVin).mockResolvedValue({
+    make: { id: 'make-bmw', equipmentTypeId: 'passenger', name: 'BMW' },
+    model: null,
+    generation: null,
+    modelYear: 2020,
+  })
+  render(
+    <MemoryRouter initialEntries={['/app/demo/cars/new']}>
+      <Routes>
+        <Route path="/app/:tenant/cars/new" element={<CarsScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'VIN' }),
+    '5UXCR6C0XL9B55853',
+  )
+  await user.click(screen.getByRole('button', { name: 'Підібрати за VIN' }))
+
+  expect(
+    await screen.findByText('Марку знайдено. Виберіть модель вручну.'),
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Марка' })).toHaveTextContent('BMW')
+  expect(screen.getByRole('textbox', { name: 'Рік' })).toHaveValue('2020')
+  expect(
+    screen.getByRole('button', { name: 'Покоління / кузов' }),
+  ).toBeDisabled()
 })
 
 it('allows pending car media upload and removal when the car quota is full', async () => {
@@ -1802,4 +2005,39 @@ it('unmounts a pending car note editor immediately when navigating to another ca
   })
   expect(screen.getByText('Інше авто')).toBeVisible()
   expect(screen.queryByText('Перевірено чернетка')).not.toBeInTheDocument()
+})
+
+it('lists the filled-in specifications on the car page and nothing for a car without them', async () => {
+  const openCar = () =>
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/app/demo/cars/car-1']}>
+          <Routes>
+            <Route path="/app/:tenant/cars/:carId" element={<CarsScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
+    )
+  vi.mocked(carsApi.get).mockResolvedValue({
+    ...detail,
+    version: 'Comfortline',
+    engine: '2.5 L',
+    driveType: null,
+  })
+  const first = openCar()
+
+  const specs = await screen.findByRole('region', { name: 'Характеристики' })
+  expect(within(specs).getByText('Версія авто').nextSibling).toHaveTextContent(
+    'Comfortline',
+  )
+  expect(within(specs).getByText('Двигун').nextSibling).toHaveTextContent(
+    '2.5 L',
+  )
+  expect(within(specs).queryByText('Тип приводу')).toBeNull()
+  first.unmount()
+
+  vi.mocked(carsApi.get).mockResolvedValue(detail)
+  openCar()
+  expect(await screen.findByRole('link', { name: 'Редагувати' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Характеристики' })).toBeNull()
 })

@@ -1,3 +1,6 @@
+import type { VehicleEquipmentSelection } from '@/api/equipment'
+import { VehicleEquipmentFields } from './VehicleEquipmentFields'
+import { generationYearProblem } from '../parts/compatibility-rows'
 import {
   useEffect,
   useId,
@@ -26,7 +29,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  CircleAlert,
   CircleCheck,
+  Info,
   Lock,
   CarFront,
   Copy,
@@ -34,6 +39,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  ScanSearch,
   SearchX,
   Trash2,
   Upload,
@@ -727,6 +733,7 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
   const tf = useT(carFormMessages)
   const tc = useT(commonMessages)
   const photosTitleId = useId()
+  const specsTitleId = useId()
   const day = useDay()
   const accounting = useAccountingCurrency()
   const navigate = useNavigate()
@@ -830,6 +837,12 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
     0,
   )
   const onStock = daysOnStock(car.acquiredAt)
+  /* Only what was filled in: an older car simply has no such card. */
+  const specs = [
+    { label: tf('versionLabel'), value: car.version?.trim() },
+    { label: tf('engineLabel'), value: car.engine?.trim() },
+    { label: tf('driveTypeLabel'), value: car.driveType?.trim() },
+  ].filter((spec) => spec.value)
   const partsBase = base.replace(/\/cars$/, '/parts')
   const partsHref = `${partsBase}?car_ids=${car.id}`
   // A car with parts cannot be deleted; say so before asking, not after.
@@ -1002,81 +1015,102 @@ function CarDetail({ base, carId }: { base: string; carId: string }) {
               ) : null}
             </div>
 
-            <section
-              aria-labelledby={photosTitleId}
-              className="rz-card min-w-0"
-            >
-              <header className="rz-card__head py-2.5">
-                <h2 className="rz-h-card" id={photosTitleId}>
-                  {t('photosAndNotes')}
-                </h2>
-                <span className="rz-caption">
-                  {t('photoCount', { count: car.photos.length })}
-                </span>
-              </header>
-              <div className="rz-card__body grid gap-3.5">
-                <section aria-label={t('photosTitle')}>
-                  <Gallery
-                    emptyLabel={
-                      <span className="grid gap-1">
-                        <span className="rz-strong">{t('photosEmpty')}</span>
-                        <span className="rz-caption text-pretty">
-                          {t('photosAdvice', {
-                            shots: CAR_SHOTS.slice(0, 3)
-                              .map((shot) => t(shot))
-                              .join(', ')
-                              .toLowerCase(),
-                          })}
-                        </span>
-                      </span>
-                    }
-                    label={t('galleryLabel', { code: car.code })}
-                    title={`${car.brand} ${car.model} · ${String(car.year)}`}
-                    coverLabel={tf('coverPhoto')}
-                    photos={photos}
-                  />
-                </section>
-                <InlineNotes
-                  busy={busy}
-                  canEdit={manage}
-                  key={car.id}
-                  onSave={async (value) => {
-                    const scope = requireLatestMutation({ quota: false })
-                    const updated = await carsApi.update(
-                      car.id,
-                      { notes: value },
-                      { signal: scope.signal },
-                    )
-                    requireLatestMutation({ quota: false })
-                    return updated.notes ?? null
-                  }}
-                  onSaved={(notes) => {
-                    setCar((current) =>
-                      current?.id === car.id ? { ...current, notes } : current,
-                    )
-                  }}
-                  readBack={async () => {
-                    const scope = requireLatestMutation({ quota: false })
-                    const latest = await carsApi.get(car.id, {
-                      signal: scope.signal,
-                    })
-                    requireLatestMutation({ quota: false })
-                    return latest.notes ?? null
-                  }}
-                  value={car.notes}
-                >
-                  {({ action, content }) => (
-                    <div className="border-app-line grid gap-3 border-t pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="rz-th-label m-0">{t('notesTitle')}</h3>
-                        {action}
+            <div className="grid min-w-0 gap-4">
+              {specs.length > 0 ? (
+                <section aria-labelledby={specsTitleId} className="rz-card">
+                  <header className="rz-card__head">
+                    <h2 className="rz-h-card" id={specsTitleId}>
+                      {t('specsTitle')}
+                    </h2>
+                  </header>
+                  <dl className="rz-facts">
+                    {specs.map((spec) => (
+                      <div key={spec.label}>
+                        <dt>{spec.label}</dt>
+                        <dd>{spec.value}</dd>
                       </div>
-                      {content}
-                    </div>
-                  )}
-                </InlineNotes>
-              </div>
-            </section>
+                    ))}
+                  </dl>
+                </section>
+              ) : null}
+              <section
+                aria-labelledby={photosTitleId}
+                className="rz-card min-w-0"
+              >
+                <header className="rz-card__head py-2.5">
+                  <h2 className="rz-h-card" id={photosTitleId}>
+                    {t('photosAndNotes')}
+                  </h2>
+                  <span className="rz-caption">
+                    {t('photoCount', { count: car.photos.length })}
+                  </span>
+                </header>
+                <div className="rz-card__body grid gap-3.5">
+                  <section aria-label={t('photosTitle')}>
+                    <Gallery
+                      emptyLabel={
+                        <span className="grid gap-1">
+                          <span className="rz-strong">{t('photosEmpty')}</span>
+                          <span className="rz-caption text-pretty">
+                            {t('photosAdvice', {
+                              shots: CAR_SHOTS.slice(0, 3)
+                                .map((shot) => t(shot))
+                                .join(', ')
+                                .toLowerCase(),
+                            })}
+                          </span>
+                        </span>
+                      }
+                      label={t('galleryLabel', { code: car.code })}
+                      title={`${car.brand} ${car.model} · ${String(car.year)}`}
+                      coverLabel={tf('coverPhoto')}
+                      photos={photos}
+                    />
+                  </section>
+                  <InlineNotes
+                    busy={busy}
+                    canEdit={manage}
+                    key={car.id}
+                    onSave={async (value) => {
+                      const scope = requireLatestMutation({ quota: false })
+                      const updated = await carsApi.update(
+                        car.id,
+                        { notes: value },
+                        { signal: scope.signal },
+                      )
+                      requireLatestMutation({ quota: false })
+                      return updated.notes ?? null
+                    }}
+                    onSaved={(notes) => {
+                      setCar((current) =>
+                        current?.id === car.id
+                          ? { ...current, notes }
+                          : current,
+                      )
+                    }}
+                    readBack={async () => {
+                      const scope = requireLatestMutation({ quota: false })
+                      const latest = await carsApi.get(car.id, {
+                        signal: scope.signal,
+                      })
+                      requireLatestMutation({ quota: false })
+                      return latest.notes ?? null
+                    }}
+                    value={car.notes}
+                  >
+                    {({ action, content }) => (
+                      <div className="border-app-line grid gap-3 border-t pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="rz-th-label m-0">{t('notesTitle')}</h3>
+                          {action}
+                        </div>
+                        {content}
+                      </div>
+                    )}
+                  </InlineNotes>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </RedesignShell>
@@ -1401,11 +1435,16 @@ function Expenses({
   )
 }
 
-interface CarFormValues {
+const vinDetailFields = ['year', 'version', 'engine', 'driveType'] as const
+type VinDetailField = (typeof vinDetailFields)[number]
+
+interface CarFormValues extends VehicleEquipmentSelection {
   code: string
-  brand: string
-  model: string
   year: string
+  version: string
+  vinAutofilled?: Partial<Record<VinDetailField, string>>
+  engine: string
+  driveType: string
   color: string
   vin: string
   acquiredAt: string
@@ -1438,19 +1477,28 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     expenses: CarExpenseDraft[]
     makeId: number | null
   }>(`car-form:${carId ?? 'new'}`)
-  const [values, setValues] = useState<CarFormValues>(
-    () =>
-      draft.initial?.values ?? {
-        code: '',
-        brand: '',
-        model: '',
-        year: '',
-        color: '',
-        vin: '',
-        acquiredAt: '',
-        purchasePrice: '',
-        notes: '',
-      },
+  const [values, setValues] = useState<CarFormValues>(() =>
+    draft.initial?.values
+      ? {
+          ...draft.initial.values,
+          version: draft.initial.values.version ?? '',
+          engine: draft.initial.values.engine ?? '',
+          driveType: draft.initial.values.driveType ?? '',
+        }
+      : {
+          code: '',
+          brand: '',
+          model: '',
+          year: '',
+          version: '',
+          engine: '',
+          driveType: '',
+          color: '',
+          vin: '',
+          acquiredAt: '',
+          purchasePrice: '',
+          notes: '',
+        },
   )
   const [media, setMedia] = useState<MediaUploadResult[]>([])
   const [pendingMedia, setPendingMedia] = useState<PendingMedia[]>([])
@@ -1461,6 +1509,18 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     lifetime.current = controller
     return () => controller.abort()
   }, [])
+  const vinLookup = useRef<AbortController | null>(null)
+  const [vinLoading, setVinLoading] = useState(false)
+  const [vinNotice, setVinNotice] = useState<
+    | 'vinMatched'
+    | 'vinGenerationMissing'
+    | 'vinModelMissing'
+    | 'vinNoMatch'
+    | 'vinLookupFailed'
+    | null
+  >(null)
+  useEffect(() => () => vinLookup.current?.abort(), [])
+
   const pendingPreviews = useRef<PendingMedia[]>([])
   useEffect(() => {
     pendingPreviews.current = pendingMedia
@@ -1527,6 +1587,9 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
             brand: car.brand,
             model: car.model,
             year: String(car.year),
+            version: car.version ?? '',
+            engine: car.engine ?? '',
+            driveType: car.driveType ?? '',
             color: car.color ?? '',
             vin: car.vin ?? '',
             acquiredAt: car.acquiredAt,
@@ -1552,7 +1615,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     accepted?: SupportedCurrency | null,
   ) => {
     event?.preventDefault()
-    if (busy) return
+    if (busy || vinLookup.current) return
     if (!carId && price.disabled) {
       // A new car needs its purchase price, and a price needs the currency.
       setProblem(tCurrency('needCurrency'))
@@ -1564,6 +1627,9 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
       brand: values.brand.trim(),
       model: values.model.trim(),
       year: Number(values.year),
+      version: values.version.trim(),
+      engine: values.engine.trim(),
+      driveType: values.driveType.trim(),
       color: values.color.trim() || null,
       vin: values.vin.trim() || null,
       acquiredAt: values.acquiredAt || null,
@@ -1577,6 +1643,15 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
       ((!carId || financeManage) && !Number.isFinite(purchasePrice))
     ) {
       setProblem(tf('requiredFieldsMissing'))
+      return
+    }
+    if (!carId && (!values.makeId || !values.modelId)) {
+      setProblem(tf('requiredFieldsMissing'))
+      return
+    }
+    const yearProblem = generationYearProblem(values, [request.year], locale)
+    if (yearProblem !== null) {
+      setProblem(yearProblem)
       return
     }
     // Core refuses an amount finer than the currency allows; say so here.
@@ -1704,6 +1779,11 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
           setPendingMedia([])
           const createRequest: CreateCarRequest = {
             ...request,
+            makeId: values.makeId!,
+            modelId: values.modelId!,
+            ...(values.generationId
+              ? { generationId: values.generationId }
+              : {}),
             purchasePrice,
             photoKeys: allMedia.map((item) => item.storageKey),
           }
@@ -1766,8 +1846,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     }
   }
   const priceLocked = carId !== undefined && !financeManage
-  const summaryId = useId()
-  const totalsId = useId()
+  const vinHintId = useId()
   const deleteId = useId()
   const remove = async () => {
     if (busy || !carId) return
@@ -1784,13 +1863,113 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
     }
   }
 
-  const bind = (key: keyof typeof values) => ({
+  const normalizedVin = values.vin.trim().toUpperCase()
+  const canLookUpVin = /^[A-HJ-NPR-Z0-9]{17}$/.test(normalizedVin)
+
+  const clearVinLookup = () => {
+    vinLookup.current?.abort()
+    vinLookup.current = null
+    setVinLoading(false)
+    setVinNotice(null)
+  }
+
+  const suggestByVin = async () => {
+    if (carId || busy || !canLookUpVin || vinLookup.current) return
+    const controller = new AbortController()
+    vinLookup.current = controller
+    setVinLoading(true)
+    setVinNotice(null)
+    try {
+      const { make, model, generation, modelYear, version, engine, driveType } =
+        await carsApi.suggestByVin(normalizedVin, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      setValues((current) => {
+        const updated = {
+          ...current,
+          vinAutofilled: { ...current.vinAutofilled },
+        }
+        const suggested = {
+          year: modelYear == null ? null : String(modelYear),
+          version: model ? version : null,
+          engine: model ? engine : null,
+          driveType: model ? driveType : null,
+        }
+        for (const field of vinDetailFields) {
+          const value = suggested[field]
+          if (!updated[field].trim() && value) {
+            updated[field] = value
+            updated.vinAutofilled[field] = value
+          }
+        }
+        if (!make) return updated
+        if (!model) {
+          if (make.id === current.makeId) return updated
+          return {
+            ...updated,
+            brand: make.name,
+            equipmentTypeId: make.equipmentTypeId,
+            makeId: make.id,
+            model: '',
+            modelId: undefined,
+            generation: '',
+            generationId: undefined,
+            generationYearFrom: null,
+            generationYearTo: null,
+          }
+        }
+        return {
+          ...updated,
+          brand: make.name,
+          equipmentTypeId: make.equipmentTypeId,
+          makeId: make.id,
+          model: model.name,
+          modelId: model.id,
+          ...(generation || current.modelId !== model.id
+            ? {
+                generation: generation?.name ?? '',
+                generationId: generation?.id,
+                generationYearFrom: generation?.yearFrom ?? null,
+                generationYearTo: generation?.yearTo ?? null,
+              }
+            : {}),
+        }
+      })
+      setVinNotice(
+        !make
+          ? 'vinNoMatch'
+          : !model
+            ? 'vinModelMissing'
+            : generation
+              ? 'vinMatched'
+              : 'vinGenerationMissing',
+      )
+    } catch {
+      if (!controller.signal.aborted) setVinNotice('vinLookupFailed')
+    } finally {
+      if (vinLookup.current === controller) {
+        vinLookup.current = null
+        setVinLoading(false)
+      }
+    }
+  }
+
+  const bind = (
+    key: Exclude<
+      keyof CarFormValues,
+      keyof VehicleEquipmentSelection | 'vinAutofilled'
+    >,
+  ) => ({
     disabled: busy,
     name: key,
     onChange: (
       event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ): void => {
-      setValues((current) => ({ ...current, [key]: event.target.value }))
+      const value = event.target.value
+      setValues((current) => ({
+        ...current,
+        [key]: value,
+        vinAutofilled: { ...current.vinAutofilled, [key]: undefined },
+      }))
     },
     value: values[key],
   })
@@ -1817,6 +1996,19 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
       done: priceLocked || priceValid,
     },
   ]
+
+  const vinLength = values.vin.trim().length
+  const yearField = (
+    <Field label={tf('yearLabel')} required>
+      <TextInput
+        {...bind('year')}
+        className="font-mono"
+        inputMode="numeric"
+        placeholder="2020"
+        required
+      />
+    </Field>
+  )
 
   const crumb = (
     <Crumbs
@@ -1867,7 +2059,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
               </Button>
               <Button
                 aria-busy={busy}
-                disabled={busy}
+                disabled={busy || vinLoading}
                 type="submit"
                 variant="primary"
               >
@@ -1880,13 +2072,45 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
           width="record"
         >
           <div className="grid gap-4">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="rz-h-page">{title}</h1>
-              <p className="rz-caption m-0">
-                {loaded === null
-                  ? tf('restLater')
-                  : tf('createdOn', { date: day(loaded.createdAt) })}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="rz-h-page">{title}</h1>
+                <p className="rz-caption m-0">
+                  {loaded === null
+                    ? tf('restLater')
+                    : tf('createdOn', { date: day(loaded.createdAt) })}
+                </p>
+              </div>
+              <ul
+                aria-label={carId ? t('summaryLabel') : tf('beforeCreateTitle')}
+                className="rz-caption m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0"
+              >
+                {checks.map((check) => (
+                  <li
+                    className={cn(
+                      'flex items-center gap-1.5',
+                      check.done ? 'text-app-ink' : 'text-app-muted',
+                    )}
+                    key={check.label}
+                  >
+                    {check.done ? (
+                      <CircleCheck
+                        aria-hidden
+                        className="text-state-ok size-3.5 shrink-0"
+                      />
+                    ) : (
+                      <Circle
+                        aria-hidden
+                        className="text-app-dim size-3.5 shrink-0"
+                      />
+                    )}
+                    {check.label}
+                    <span className="sr-only">
+                      {check.done ? tf('checkDone') : tf('checkNotDone')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {problem ? <Notice tone="danger">{problem}</Notice> : null}
@@ -1898,38 +2122,96 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
               </div>
             ) : null}
 
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-              <div className="grid min-w-0 gap-4">
-                <CarStep
-                  hint={carId ? tf('identityHintEdit') : tf('identityHintNew')}
-                  title={tf('identityTitle')}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <Field
-                      hint={tf('codeHint')}
-                      label={tf('codeLabel')}
-                      required
-                    >
+            <CarStep
+              hint={carId ? tf('identityHintEdit') : tf('identityHintNew')}
+              title={tf('identityTitle')}
+            >
+              {/* The VIN comes first: on a new car it fills the fields below. */}
+              <div className="border-app-line bg-app-inset -mx-[var(--rz-card-p)] -mt-[var(--rz-card-p)] grid gap-2 border-b px-[var(--rz-card-p)] py-3">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                  <Field label="VIN">
+                    <div className="relative">
                       <TextInput
-                        {...bind('code')}
-                        className="font-mono"
-                        placeholder="RZB-26-0001"
-                        required
+                        {...bind('vin')}
+                        aria-describedby={vinHintId}
+                        onChange={(event) => {
+                          clearVinLookup()
+                          const vin = event.target.value
+                          setValues((current) => {
+                            const updated = { ...current, vin }
+                            if (
+                              current.vin.trim().toUpperCase() ===
+                              vin.trim().toUpperCase()
+                            )
+                              return updated
+                            for (const field of vinDetailFields) {
+                              if (
+                                current[field] ===
+                                current.vinAutofilled?.[field]
+                              )
+                                updated[field] = ''
+                            }
+                            delete updated.vinAutofilled
+                            return updated
+                          })
+                        }}
+                        className="!bg-app-canvas pr-20 font-mono uppercase"
+                        maxLength={17}
+                        placeholder="WVWD2468F220158A6"
                       />
-                    </Field>
-                    <Field
-                      hint={tf('yearHint')}
-                      label={tf('yearLabel')}
-                      required
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'rz-mono pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[length:var(--rz-fs-caption)]',
+                          vinLength === 17 ? 'text-state-ok' : 'text-app-dim',
+                        )}
+                      >
+                        {vinLength} / 17
+                      </span>
+                    </div>
+                  </Field>
+                  {!carId ? (
+                    <Button
+                      className="h-[var(--rz-control-h-lg)]"
+                      disabled={busy || vinLoading || !canLookUpVin}
+                      onClick={() => void suggestByVin()}
                     >
-                      <TextInput
-                        {...bind('year')}
-                        className="font-mono"
-                        inputMode="numeric"
-                        placeholder="2020"
-                        required
-                      />
-                    </Field>
+                      <ScanSearch aria-hidden />
+                      {tf(vinLoading ? 'vinLookingUp' : 'vinLookup')}
+                    </Button>
+                  ) : null}
+                </div>
+                {vinNotice ? null : (
+                  <p className="rz-hint m-0" id={vinHintId}>
+                    {tf('vinHint')}
+                  </p>
+                )}
+                {!carId ? (
+                  <p
+                    role="status"
+                    className="text-app-ink m-0 flex items-center gap-2 empty:hidden"
+                  >
+                    {vinNotice ? (
+                      <>
+                        <VinNoticeIcon notice={vinNotice} />
+                        {tf(vinNotice)}
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <Field label={tf('codeLabel')} required>
+                  <TextInput
+                    {...bind('code')}
+                    className="font-mono"
+                    placeholder="RZB-26-0001"
+                    required
+                  />
+                </Field>
+                {carId ? (
+                  <>
                     <VehicleCatalogPicker
                       disabled={busy}
                       label={tf('makeLabel')}
@@ -1958,92 +2240,130 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
                       type="model"
                       value={values.model}
                     />
-                    <div className="grid gap-1.5 sm:col-span-2">
-                      <Field hint={tf('vinHint')} label="VIN">
-                        <TextInput
-                          {...bind('vin')}
-                          className="font-mono uppercase"
-                          maxLength={17}
-                          placeholder="WVWD2468F220158A6"
-                        />
-                      </Field>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Field
-                        hint={tf('colorFreeHint')}
-                        label={tf('colorFreeLabel')}
+                    {yearField}
+                  </>
+                ) : (
+                  <VehicleEquipmentFields
+                    beforeGeneration={yearField}
+                    disabled={busy}
+                    required
+                    row={values}
+                    onChange={(patch) => {
+                      clearVinLookup()
+                      setValues((current) => ({ ...current, ...patch }))
+                    }}
+                  />
+                )}
+                <Field label={tf('versionLabel')}>
+                  <TextInput {...bind('version')} maxLength={100} />
+                </Field>
+                <Field label={tf('engineLabel')}>
+                  <TextInput {...bind('engine')} maxLength={100} />
+                </Field>
+                <Field label={tf('driveTypeLabel')}>
+                  <TextInput {...bind('driveType')} maxLength={100} />
+                </Field>
+                <Field label={tf('colorTitle')}>
+                  <TextInput
+                    {...bind('color')}
+                    placeholder={tf('colorPlaceholder')}
+                  />
+                </Field>
+                <div
+                  aria-label={tf('colorTitle')}
+                  className="flex min-h-[var(--rz-control-h-lg)] flex-wrap items-center gap-1.5 self-end sm:col-span-2 xl:col-span-3"
+                  role="group"
+                >
+                  {quickColors(tf).map((option) => {
+                    const active =
+                      values.color.trim().toLowerCase() ===
+                      option.label.toLowerCase()
+                    return (
+                      <Button
+                        aria-pressed={active}
+                        className={cn(
+                          'rounded-full',
+                          active &&
+                            'border-brand bg-brand-soft text-brand-text',
+                        )}
+                        disabled={busy}
+                        key={option.label}
+                        onClick={() =>
+                          setValues((current) => ({
+                            ...current,
+                            color: active ? '' : option.label,
+                          }))
+                        }
+                        size="sm"
+                        type="button"
                       >
-                        <TextInput
-                          {...bind('color')}
-                          placeholder={tf('colorPlaceholder')}
-                        />
-                      </Field>
+                        {option.label}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+            </CarStep>
+
+            <CarStep
+              foot={
+                <dl className="rz-card__foot m-0 flex-wrap items-baseline">
+                  <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                    <div className="flex items-baseline gap-2">
+                      <dt className="rz-caption">{tf('summaryPrice')}</dt>
+                      <dd
+                        className={cn(
+                          'rz-mono m-0',
+                          priceValid ? 'text-app-ink' : 'rz-dim',
+                        )}
+                      >
+                        {priceValid ? money(priceNumber) : '—'}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <dt className="rz-caption">{tf('summaryExpenses')}</dt>
+                      <dd
+                        className={cn(
+                          'rz-mono m-0',
+                          expensesTotal > 0 ? 'text-app-ink' : 'rz-dim',
+                        )}
+                      >
+                        {expensesTotal > 0 ? money(expensesTotal) : '—'}
+                      </dd>
                     </div>
                   </div>
-
-                  <div className="grid gap-1.5">
-                    <p className="rz-label m-0">{tf('colorTitle')}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {quickColors(tf).map((option) => {
-                        const active =
-                          values.color.trim().toLowerCase() ===
-                          option.label.toLowerCase()
-                        return (
-                          <Button
-                            aria-pressed={active}
-                            className={cn(
-                              'rounded-full',
-                              active && 'border-brand text-brand-text',
-                            )}
-                            disabled={busy}
-                            key={option.label}
-                            onClick={() =>
-                              setValues((current) => ({
-                                ...current,
-                                color: active ? '' : option.label,
-                              }))
-                            }
-                            type="button"
-                          >
-                            {option.label}
-                          </Button>
-                        )
-                      })}
-                    </div>
+                  <div className="flex items-baseline gap-2">
+                    <dt className="rz-muted">{tf('summaryInvested')}</dt>
+                    <dd className="rz-mono rz-strong m-0 text-[length:var(--rz-fs-title)] font-semibold">
+                      {invested > 0 ? money(invested) : '—'}
+                    </dd>
                   </div>
-                </CarStep>
-
-                <CarStep hint={tf('purchaseHint')} title={tf('purchaseTitle')}>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field
-                      hint={
-                        priceLocked ? tf('purchasePriceLocked') : price.hint
-                      }
-                      label={tf('checkPrice')}
-                      required={!priceLocked}
-                    >
-                      <MoneyInput
-                        {...bind('purchasePrice')}
-                        className="font-mono"
-                        currency={price.currency}
-                        disabled={busy || priceLocked || price.disabled}
-                        inputMode="decimal"
-                        placeholder="10380"
-                        required={!priceLocked && !price.disabled}
-                      />
-                    </Field>
-                    <Field label={tf('acquiredAt')}>
-                      <TextInput {...bind('acquiredAt')} type="date" />
-                    </Field>
-                  </div>
-                  {priceLocked ? null : price.note}
-                </CarStep>
-
+                </dl>
+              }
+              hint={tf('purchaseHint')}
+              title={tf('purchaseTitle')}
+            >
+              <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <Field
+                  hint={priceLocked ? tf('purchasePriceLocked') : price.hint}
+                  label={tf('checkPrice')}
+                  required={!priceLocked}
+                >
+                  <MoneyInput
+                    {...bind('purchasePrice')}
+                    className="font-mono"
+                    currency={price.currency}
+                    disabled={busy || priceLocked || price.disabled}
+                    inputMode="decimal"
+                    placeholder="10380"
+                    required={!priceLocked && !price.disabled}
+                  />
+                </Field>
+                <Field label={tf('acquiredAt')}>
+                  <TextInput {...bind('acquiredAt')} type="date" />
+                </Field>
                 {financeManage && !carId ? (
-                  <CarStep
-                    hint={tf('extraExpensesHint')}
-                    title={tf('extraExpensesTitle')}
-                  >
+                  <div className="grid content-start gap-1.5 sm:col-span-2">
                     <NewCarExpenses
                       busy={busy}
                       completed={completedExpenseIds}
@@ -2051,249 +2371,172 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
                       onChange={setExpenses}
                       price={price}
                     />
-                  </CarStep>
+                  </div>
                 ) : null}
+              </div>
+              {priceLocked ? null : price.note}
+              {priceEditable ? (
+                <div className="empty:hidden">{price.saveNotes}</div>
+              ) : null}
+            </CarStep>
 
-                <CarStep hint={tf('photosHint')} title={tf('photosTitle')}>
-                  {carId ? (
-                    <fieldset className="grid gap-3" disabled={busy}>
-                      <p className="rz-muted m-0">{tf('photosEditNote')}</p>
-                      <PhotoFileField
-                        aria-label={tf('addPhotos')}
-                        multiple
-                        disabled={busy}
-                        onChange={(event) => {
-                          const files = Array.from(event.target.files ?? [])
-                          event.target.value = ''
-                          if (photoOrder.length + files.length > 10) {
-                            setProblem(tf('photosLimit'))
-                            return
-                          }
-                          const picked = files.map((file) => ({
-                            id: crypto.randomUUID(),
-                            file,
-                            previewUrl: URL.createObjectURL(file),
-                          }))
-                          setPendingMedia((current) => [...current, ...picked])
-                          setPhotoOrder((current) => [
-                            ...current,
-                            ...picked.map((item) => item.id),
-                          ])
-                        }}
-                      />
-                      {photoOrder.length === 0 ? (
-                        <p className="rz-dim m-0">{tf('noPhotos')}</p>
-                      ) : (
-                        <ul className="rz-photos m-0 list-none p-0">
-                          {photoOrder.map((key, index) => {
-                            const existing = media.find(
-                              (item) => item.storageKey === key,
-                            )
-                            const pending = pendingMedia.find(
-                              (item) => item.id === key,
-                            )
-                            return (
-                              <li
-                                key={key}
-                                className="grid min-w-0 content-start gap-2"
-                              >
-                                <Thumbnail
-                                  photo={{
-                                    url:
-                                      existing?.url ??
-                                      pending?.previewUrl ??
-                                      '',
-                                  }}
-                                  alt={tf('currentPhotoAlt', {
-                                    number: index + 1,
-                                  })}
-                                  ratio="wide"
-                                />
-                                {index === 0 ? (
-                                  <span className="rz-pill rz-pill--info justify-self-start">
-                                    {tf('coverPhoto')}
-                                  </span>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    variant="quiet"
-                                    className="min-w-0 justify-self-start whitespace-normal"
-                                    aria-label={tf('makeCoverPhoto', {
-                                      number: index + 1,
-                                    })}
-                                    onClick={() =>
-                                      setPhotoOrder((current) => [
-                                        key,
-                                        ...current.filter(
-                                          (item) => item !== key,
-                                        ),
-                                      ])
-                                    }
-                                  >
-                                    {tf('makeCover')}
-                                  </Button>
-                                )}
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <CarStep hint={tf('photosHint')} title={tf('photosTitle')}>
+                {carId ? (
+                  <fieldset className="grid gap-3" disabled={busy}>
+                    <p className="rz-muted m-0">{tf('photosEditNote')}</p>
+                    <PhotoFileField
+                      aria-label={tf('addPhotos')}
+                      multiple
+                      disabled={busy}
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? [])
+                        event.target.value = ''
+                        if (photoOrder.length + files.length > 10) {
+                          setProblem(tf('photosLimit'))
+                          return
+                        }
+                        const picked = files.map((file) => ({
+                          id: crypto.randomUUID(),
+                          file,
+                          previewUrl: URL.createObjectURL(file),
+                        }))
+                        setPendingMedia((current) => [...current, ...picked])
+                        setPhotoOrder((current) => [
+                          ...current,
+                          ...picked.map((item) => item.id),
+                        ])
+                      }}
+                    />
+                    {photoOrder.length === 0 ? (
+                      <p className="rz-dim m-0">{tf('noPhotos')}</p>
+                    ) : (
+                      <ul className="rz-photos m-0 list-none p-0">
+                        {photoOrder.map((key, index) => {
+                          const existing = media.find(
+                            (item) => item.storageKey === key,
+                          )
+                          const pending = pendingMedia.find(
+                            (item) => item.id === key,
+                          )
+                          return (
+                            <li
+                              key={key}
+                              className="grid min-w-0 content-start gap-2"
+                            >
+                              <Thumbnail
+                                photo={{
+                                  url:
+                                    existing?.url ?? pending?.previewUrl ?? '',
+                                }}
+                                alt={tf('currentPhotoAlt', {
+                                  number: index + 1,
+                                })}
+                                ratio="wide"
+                              />
+                              {index === 0 ? (
+                                <span className="rz-pill rz-pill--info justify-self-start">
+                                  {tf('coverPhoto')}
+                                </span>
+                              ) : (
                                 <Button
                                   size="sm"
                                   variant="quiet"
                                   className="min-w-0 justify-self-start whitespace-normal"
-                                  aria-label={tf('removePhotoNumber', {
+                                  aria-label={tf('makeCoverPhoto', {
                                     number: index + 1,
                                   })}
-                                  onClick={() => {
-                                    setPhotoOrder((current) =>
-                                      current.filter((item) => item !== key),
-                                    )
-                                    setMedia((current) =>
-                                      current.filter(
-                                        (item) => item.storageKey !== key,
-                                      ),
-                                    )
-                                    setPendingMedia((current) =>
-                                      current.filter((item) => item.id !== key),
-                                    )
-                                    if (pending?.previewUrl)
-                                      URL.revokeObjectURL(pending.previewUrl)
-                                  }}
+                                  onClick={() =>
+                                    setPhotoOrder((current) => [
+                                      key,
+                                      ...current.filter((item) => item !== key),
+                                    ])
+                                  }
                                 >
-                                  {tf('removePhoto')}
+                                  {tf('makeCover')}
                                 </Button>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
-                    </fieldset>
-                  ) : (
-                    <PendingMediaPicker
-                      disabled={busy}
-                      items={pendingMedia}
-                      onChange={setPendingMedia}
-                    />
-                  )}
-                </CarStep>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="quiet"
+                                className="min-w-0 justify-self-start whitespace-normal"
+                                aria-label={tf('removePhotoNumber', {
+                                  number: index + 1,
+                                })}
+                                onClick={() => {
+                                  setPhotoOrder((current) =>
+                                    current.filter((item) => item !== key),
+                                  )
+                                  setMedia((current) =>
+                                    current.filter(
+                                      (item) => item.storageKey !== key,
+                                    ),
+                                  )
+                                  setPendingMedia((current) =>
+                                    current.filter((item) => item.id !== key),
+                                  )
+                                  if (pending?.previewUrl)
+                                    URL.revokeObjectURL(pending.previewUrl)
+                                }}
+                              >
+                                {tf('removePhoto')}
+                              </Button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+                  </fieldset>
+                ) : (
+                  <PendingMediaPicker
+                    disabled={busy}
+                    items={pendingMedia}
+                    onChange={setPendingMedia}
+                  />
+                )}
+              </CarStep>
 
-                <CarStep hint={tf('notesHint')} title={tf('notesTitle')}>
-                  <Field label={tf('notesTitle')}>
-                    <TextArea
-                      {...bind('notes')}
-                      placeholder={tf('notesPlaceholder')}
-                      rows={4}
-                    />
-                  </Field>
-                </CarStep>
-
-                {carId && loaded !== null ? (
-                  <section aria-labelledby={deleteId} className="rz-card">
-                    <header className="rz-card__head py-2.5">
-                      <h2 className="rz-h-card" id={deleteId}>
-                        {tf('deleteCar')}
-                      </h2>
-                    </header>
-                    <div className="rz-card__body flex flex-wrap items-center gap-3">
-                      <p className="rz-muted m-0 min-w-[240px] flex-1 text-pretty">
-                        {loaded.profitability == null
-                          ? tf('deleteNoProfitability')
-                          : loaded.profitability.partsTotal > 0
-                            ? tf('deleteBlockedParts', {
-                                count: loaded.profitability.partsTotal,
-                              })
-                            : tf('deleteAllowed')}
-                      </p>
-                      <Button
-                        disabled={
-                          busy || (loaded.profitability?.partsTotal ?? 0) > 0
-                        }
-                        onClick={() => setDeleting(true)}
-                        variant="danger"
-                      >
-                        <Trash2 aria-hidden />
-                        {tf('deleteCar')}
-                      </Button>
-                    </div>
-                  </section>
-                ) : null}
-              </div>
-
-              <aside className="grid min-w-0 gap-3">
-                <section aria-labelledby={summaryId} className="rz-card">
-                  <header className="rz-card__head py-2.5">
-                    <h2 className="rz-h-card" id={summaryId}>
-                      {carId ? t('summaryLabel') : tf('beforeCreateTitle')}
-                    </h2>
-                  </header>
-                  <ul className="m-0 grid list-none gap-0.5 px-3 py-2">
-                    {checks.map((check) => (
-                      <li
-                        className={cn(
-                          'flex min-h-7 items-center gap-2',
-                          check.done ? 'text-app-ink' : 'text-app-muted',
-                        )}
-                        key={check.label}
-                      >
-                        {check.done ? (
-                          <CircleCheck
-                            aria-hidden
-                            className="text-state-ok size-3.5 shrink-0"
-                          />
-                        ) : (
-                          <Circle
-                            aria-hidden
-                            className="text-app-dim size-3.5 shrink-0"
-                          />
-                        )}
-                        {check.label}
-                        <span className="sr-only">
-                          {check.done ? tf('checkDone') : tf('checkNotDone')}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-                <section aria-labelledby={totalsId} className="rz-card">
-                  <header className="rz-card__head py-2.5">
-                    <h2 className="rz-h-card" id={totalsId}>
-                      {tf('summaryTitle')}
-                    </h2>
-                  </header>
-                  <div className="grid gap-3 px-4 py-1">
-                    <dl className="m-0 grid grid-cols-[1fr_auto] items-baseline">
-                      <dt className="rz-muted py-2">{tf('summaryPrice')}</dt>
-                      <dd
-                        className={cn(
-                          'rz-mono m-0 py-2 text-right',
-                          priceValid ? 'text-app-ink' : 'rz-dim',
-                        )}
-                      >
-                        {priceValid ? money(priceNumber) : '—'}
-                      </dd>
-                      <dt className="rz-muted py-2">{tf('summaryExpenses')}</dt>
-                      <dd
-                        className={cn(
-                          'rz-mono m-0 py-2 text-right',
-                          expensesTotal > 0 ? 'text-app-ink' : 'rz-dim',
-                        )}
-                      >
-                        {expensesTotal > 0 ? money(expensesTotal) : '—'}
-                      </dd>
-                      <dt className="rz-muted border-app-line-2 border-t py-2">
-                        {tf('summaryInvested')}
-                      </dt>
-                      <dd className="rz-mono rz-strong border-app-line-2 m-0 border-t py-2 text-right font-semibold">
-                        {invested > 0 ? money(invested) : '—'}
-                      </dd>
-                    </dl>
-                    {priceEditable ? (
-                      <div className="pb-3 empty:hidden">{price.saveNotes}</div>
-                    ) : null}
-                  </div>
-                </section>
-                <p className="rz-caption m-0">
-                  {tf('requiredMarked')}{' '}
-                  <span className="text-brand-text">*</span>. {tf('restLater')}
-                </p>
-              </aside>
+              <CarStep hint={tf('notesHint')} title={tf('notesTitle')}>
+                <Field hiddenLabel label={tf('notesTitle')}>
+                  <TextArea
+                    {...bind('notes')}
+                    placeholder={tf('notesPlaceholder')}
+                    rows={4}
+                  />
+                </Field>
+              </CarStep>
             </div>
+
+            {carId && loaded !== null ? (
+              <section aria-labelledby={deleteId} className="rz-card">
+                <header className="rz-card__head py-2.5">
+                  <h2 className="rz-h-card" id={deleteId}>
+                    {tf('deleteCar')}
+                  </h2>
+                </header>
+                <div className="rz-card__body flex flex-wrap items-center gap-3">
+                  <p className="rz-muted m-0 min-w-[240px] flex-1 text-pretty">
+                    {loaded.profitability == null
+                      ? tf('deleteNoProfitability')
+                      : loaded.profitability.partsTotal > 0
+                        ? tf('deleteBlockedParts', {
+                            count: loaded.profitability.partsTotal,
+                          })
+                        : tf('deleteAllowed')}
+                  </p>
+                  <Button
+                    disabled={
+                      busy || (loaded.profitability?.partsTotal ?? 0) > 0
+                    }
+                    onClick={() => setDeleting(true)}
+                    variant="danger"
+                  >
+                    <Trash2 aria-hidden />
+                    {tf('deleteCar')}
+                  </Button>
+                </div>
+              </section>
+            ) : null}
           </div>
         </RedesignShell>
       </form>
@@ -2318,10 +2561,13 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
 function CarStep({
   title,
   hint,
+  foot,
   children,
 }: {
   title: string
   hint: string
+  /** A `.rz-card__foot` row: the total counted from the card's own fields. */
+  foot?: ReactNode
   children: ReactNode
 }) {
   const titleId = useId()
@@ -2336,8 +2582,23 @@ function CarStep({
         </span>
       </header>
       <div className="rz-card__body grid gap-3">{children}</div>
+      {foot}
     </section>
   )
+}
+
+const vinNoticeIcons = {
+  vinMatched: { Icon: CircleCheck, tone: 'text-state-ok' },
+  vinGenerationMissing: { Icon: Info, tone: 'text-state-info' },
+  vinModelMissing: { Icon: Info, tone: 'text-state-info' },
+  vinNoMatch: { Icon: SearchX, tone: 'text-app-dim' },
+  vinLookupFailed: { Icon: CircleAlert, tone: 'text-state-danger' },
+} as const
+
+/** The state of a VIN lookup, shown next to its one-line message. */
+function VinNoticeIcon({ notice }: { notice: keyof typeof vinNoticeIcons }) {
+  const { Icon, tone } = vinNoticeIcons[notice]
+  return <Icon aria-hidden className={cn('size-3.5 shrink-0', tone)} />
 }
 
 /** The expense rows typed while a car is being created. */
@@ -2362,25 +2623,41 @@ function NewCarExpenses({
   const tc = useT(commonMessages)
   return (
     <>
+      <div className="flex items-center justify-between gap-2">
+        <p className="rz-label m-0">{tf('extraExpensesTitle')}</p>
+        <Button
+          className="-my-1.5"
+          disabled={busy}
+          onClick={() =>
+            onChange((current) => [
+              ...current,
+              { id: Date.now(), name: '', amount: '' },
+            ])
+          }
+          size="sm"
+          variant="quiet"
+        >
+          <Plus aria-hidden />
+          {tf('addExpense')}
+        </Button>
+      </div>
       {expenses.length === 0 ? (
-        <p className="rz-inset rz-muted bg-app-sheet-field m-0">
+        <p className="rz-hint m-0 flex min-h-[var(--rz-control-h-lg)] items-center">
           {tf('noNewExpenses')}
         </p>
       ) : (
-        <ul className="m-0 grid list-none p-0">
+        <ul className="m-0 grid list-none gap-2 p-0">
           {expenses.map((expense, index) => {
             const saved = completed.has(expense.id)
             return (
               <li
-                className={cn(
-                  'grid gap-3 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-start',
-                  index > 0 && 'border-app-line border-t',
-                )}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto] items-start gap-2"
                 key={expense.id}
               >
-                {/* The label stays short on screen; the number that keeps
-                    each row apart is carried in the accessible name. */}
+                {/* The column is named once above the rows; the number that
+                    keeps each row apart is carried in the accessible name. */}
                 <Field
+                  hiddenLabel
                   label={tf('expenseNameLabel')}
                   srLabel={tf('expenseRowSr', { number: index + 1 })}
                 >
@@ -2400,6 +2677,7 @@ function NewCarExpenses({
                   />
                 </Field>
                 <Field
+                  hiddenLabel
                   hint={index === 0 ? price.hint : undefined}
                   label={tf('expenseAmountLabel')}
                   srLabel={tf('expenseRowSr', { number: index + 1 })}
@@ -2422,7 +2700,7 @@ function NewCarExpenses({
                     value={expense.amount}
                   />
                 </Field>
-                <div className="flex items-center justify-end gap-2 sm:self-end sm:pb-0.5">
+                <div className="flex min-h-[var(--rz-control-h-lg)] items-center justify-end gap-2">
                   {saved ? (
                     <StatusPill tone="ok">{tc('saved')}</StatusPill>
                   ) : null}
@@ -2437,7 +2715,7 @@ function NewCarExpenses({
                     size="icon"
                     variant="quiet"
                   >
-                    <Trash2 aria-hidden />
+                    <X aria-hidden />
                   </Button>
                 </div>
               </li>
@@ -2445,21 +2723,6 @@ function NewCarExpenses({
           })}
         </ul>
       )}
-      <div className="border-app-line flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <p className="rz-muted m-0">{tf('expensesLater')}</p>
-        <Button
-          disabled={busy}
-          onClick={() =>
-            onChange((current) => [
-              ...current,
-              { id: Date.now(), name: '', amount: '' },
-            ])
-          }
-        >
-          <Plus aria-hidden />
-          {tf('addExpense')}
-        </Button>
-      </div>
     </>
   )
 }

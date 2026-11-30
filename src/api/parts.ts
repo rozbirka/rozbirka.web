@@ -45,6 +45,8 @@ export interface PartDetail {
   salePrice: number | null
   effectiveSalePrice: number | null
   soldAt: string | null
+  categoryId?: number | null
+  categoryName?: string | null
   partType: string | null
   photos: {
     id: string
@@ -236,6 +238,7 @@ export interface PartCompatibilityInput {
   equipmentTypeId: string
   makeId?: string | null
   modelId?: string | null
+  generationId?: string | null
   yearFrom?: number | null
   yearTo?: number | null
 }
@@ -274,7 +277,16 @@ const normalizeCompatibilities = (
   })),
 })
 
+export interface PartCategory {
+  id: number
+  parentId?: number | null
+  olxCategoryId: number
+  name: string
+  isLeaf: boolean
+}
+
 export interface CreatePartRequest {
+  categoryId?: number
   sourceType: string
   carId?: string | null
   intakeId?: string | null
@@ -299,6 +311,7 @@ export interface CreatePartRequest {
   desiredSalePrice?: number | null
 }
 export interface UpdatePartRequest {
+  categoryId?: number | null
   name?: string | null
   /** Omit to preserve, null to clear the manufacturer’s code. */
   oemCode?: string | null
@@ -332,6 +345,25 @@ const normalizeItem = (item: PartListItem): PartListItem => ({
 })
 
 export const partsApi = {
+  async categories(options: RequestOptions = {}): Promise<PartCategory[]> {
+    return (
+      await apiClient.get<PartCategory[]>(
+        '/parts/categories',
+        requestConfig(options),
+      )
+    ).data
+  },
+  async suggestCategory(
+    name: string,
+    options: RequestOptions = {},
+  ): Promise<number | null> {
+    const response = await apiClient.post<{ categoryId?: number | null }>(
+      '/parts/categories/suggestion',
+      { name },
+      requestConfig(options),
+    )
+    return response.data.categoryId ?? null
+  },
   async list(options: PartListOptions = {}): Promise<Page<PartListItem>> {
     const { signal, pageSize = 30, carIds, intakeIds, ...params } = options
     const response = await apiClient.get<Page<PartListItem>>('/parts', {

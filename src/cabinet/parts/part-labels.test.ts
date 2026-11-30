@@ -10,8 +10,8 @@ import {
   unitLabel,
 } from './part-labels'
 import {
+  compatibilityInputs,
   rowProblem,
-  unknownBrandsMessage,
   YEAR_MAX,
   YEAR_MIN,
 } from './compatibility-rows'
@@ -95,13 +95,35 @@ it('words compatibility problems per locale', () => {
     `Year must be four digits from ${String(YEAR_MIN)} to ${String(YEAR_MAX)}.`,
   )
   expect(rowProblem({ ...row, brand: '' }, 'pl')).toBe('Wybierz markę.')
-  expect(unknownBrandsMessage(['Lada'])).toContain('немає марки: Lada')
-  expect(unknownBrandsMessage(['Lada', 'ZAZ'])).toContain(
-    'немає марок: Lada, ZAZ',
-  )
-  expect(unknownBrandsMessage(['Lada', 'ZAZ'], 'en-GB')).toBe(
-    'Your business’s catalogue has no makes called Lada, ZAZ. Compatibility with them won’t be saved — remove these rows or choose another make.',
-  )
+  expect(rowProblem({ ...row, year: '' })).toBe('Оберіть марку.')
+  expect(
+    rowProblem({
+      ...row,
+      year: '',
+      model: 'Focus',
+      equipmentTypeId: 'car',
+      makeId: 'ford',
+    }),
+  ).toBe('Оберіть модель повторно.')
+})
+
+it('preserves an exact year in a legacy compatibility draft', () => {
+  const row = {
+    key: 'r',
+    brand: 'Ford',
+    model: '',
+    makeId: 'ford',
+    equipmentTypeId: 'car',
+    year: '2018',
+  }
+  expect(compatibilityInputs([row])[0]).toMatchObject({
+    yearFrom: 2018,
+    yearTo: 2018,
+  })
+  expect(compatibilityInputs([{ ...row, yearFrom: '' }])[0]).toMatchObject({
+    yearFrom: null,
+    yearTo: 2018,
+  })
 })
 
 it.each(['pcs', 'PCS', ' pcs ', 'szt.'])(

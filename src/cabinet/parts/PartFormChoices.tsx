@@ -3,9 +3,14 @@ import { X } from 'lucide-react'
 import { Button, Field, Notice, TextInput } from '@/components/app'
 import { cn } from '@/lib/utils'
 import { useLocale, useT } from '@/i18n'
-import { VehicleCatalogPicker } from '../cars/CarsScreen'
+import { VehicleEquipmentFields } from '../cars/VehicleEquipmentFields'
 import { partFormMessages } from './part-form-messages'
-import { rowProblem, type CompatibilityRow } from './compatibility-rows'
+import {
+  rowProblem,
+  yearFromText,
+  yearToText,
+  type CompatibilityRow,
+} from './compatibility-rows'
 
 /** One optional vehicle in the compatibility list. */
 export function CompatibilityRowCard({
@@ -19,8 +24,9 @@ export function CompatibilityRowCard({
   onRemove: () => void
   row: CompatibilityRow
 }) {
-  // The picker keeps the make's own id so it can list that make's models.
-  const [makeId, setMakeId] = useState<number | null>(null)
+  const [yearsOpen, setYearsOpen] = useState(() =>
+    Boolean(yearFromText(row).trim() || yearToText(row).trim()),
+  )
   const t = useT(partFormMessages)
   const { locale } = useLocale()
   const problem = rowProblem(row, locale)
@@ -35,37 +41,32 @@ export function CompatibilityRowCard({
         </Button>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <VehicleCatalogPicker
-          disabled={false}
-          label={t('make')}
-          onSelect={(option) => {
-            setMakeId(option.id)
-            onChange({ brand: option.name, model: '' })
-          }}
-          type="make"
-          value={row.brand}
-        />
-        <VehicleCatalogPicker
-          disabled={row.brand === ''}
-          label={t('model')}
-          makeId={makeId}
-          makeName={row.brand}
-          onSelect={(option) => {
-            onChange({ model: option.name })
-          }}
-          type="model"
-          value={row.model}
-        />
-        <Field label={t('year')}>
-          <TextInput
-            inputMode="numeric"
-            onChange={(event) => {
-              onChange({ year: event.target.value })
-            }}
-            value={row.year}
-          />
-        </Field>
+        <VehicleEquipmentFields row={row} onChange={onChange} />
       </div>
+      <details
+        open={yearsOpen}
+        onToggle={(event) => setYearsOpen(event.currentTarget.open)}
+      >
+        <summary className="rz-caption cursor-pointer">
+          {t('narrowYears')}
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label={t('yearFrom')}>
+            <TextInput
+              inputMode="numeric"
+              onChange={(event) => onChange({ yearFrom: event.target.value })}
+              value={yearFromText(row)}
+            />
+          </Field>
+          <Field label={t('yearTo')}>
+            <TextInput
+              inputMode="numeric"
+              onChange={(event) => onChange({ yearTo: event.target.value })}
+              value={yearToText(row)}
+            />
+          </Field>
+        </div>
+      </details>
 
       {problem === null ? null : <Notice tone="danger">{problem}</Notice>}
     </section>

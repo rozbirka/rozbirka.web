@@ -1,12 +1,7 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
 
-/**
- * The yard's own equipment catalogue. Nothing picks from it directly — the
- * part form offers the same vehicle list the car form does — but compatibility
- * is stored against these identifiers, so a chosen name has to be looked up
- * here before it can be saved.
- */
+/** Core catalog identifiers used to store part compatibility. */
 export interface EquipmentType {
   id: string
   code: string
@@ -23,6 +18,15 @@ export interface EquipmentModel {
   id: string
   makeId: string
   name: string
+  aliases?: string[]
+}
+
+export interface EquipmentGeneration {
+  id: string
+  modelId: string
+  name: string
+  yearFrom?: number | null
+  yearTo?: number | null
 }
 
 const requestConfig = (options: RequestOptions) =>
@@ -64,4 +68,27 @@ export const equipmentApi = {
       })
     ).data
   },
+  async generations(
+    modelId: string,
+    options: RequestOptions = {},
+  ): Promise<EquipmentGeneration[]> {
+    return (
+      await apiClient.get<EquipmentGeneration[]>('/equipment-generations', {
+        params: { model_id: modelId },
+        ...requestConfig(options),
+      })
+    ).data
+  },
+}
+
+export interface VehicleEquipmentSelection {
+  brand: string
+  model: string
+  equipmentTypeId?: string
+  makeId?: string
+  modelId?: string | undefined
+  generation?: string
+  generationId?: string | undefined
+  generationYearFrom?: number | null
+  generationYearTo?: number | null
 }

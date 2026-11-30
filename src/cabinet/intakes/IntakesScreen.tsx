@@ -1,3 +1,4 @@
+import { PartCategoryPicker } from '../parts/PartCategoryPicker'
 import { CabinetLoadingContent } from '../loading-screen'
 import {
   useEffect,
@@ -86,9 +87,8 @@ import { partFormMessages } from '../parts/part-form-messages'
 import { conditionLabel } from '../parts/part-labels'
 import {
   emptyRow,
-  resolveCompatibility,
+  compatibilityInputs,
   rowsProblem,
-  unknownBrandsMessage,
   type CompatibilityRow,
 } from '../parts/compatibility-rows'
 import type { MediaUploadResult } from '@/api/media'
@@ -1607,6 +1607,7 @@ function PartForm({
     Boolean(cabinet.snapshot?.permissions.has('inventory.zones.manage'))
   const emptyPosition = {
     name: '',
+    categoryId: null as number | null,
     partType: '',
     oemCode: '',
     condition: 'good',
@@ -1707,6 +1708,7 @@ function PartForm({
     setProblem(null)
     const request: AddIntakePartRequest = {
       name: values.name.trim(),
+      ...(values.categoryId != null ? { categoryId: values.categoryId } : {}),
       partType: values.partType.trim() || null,
       oemCode: values.oemCode.trim() || null,
       condition: values.condition || null,
@@ -1729,15 +1731,8 @@ function PartForm({
       }
       const intakeScope = intakeMutation.requireLatestMutation({ quota: false })
       partMutation.requireLatestMutation({ permission: 'parts.view' })
-      const resolved = await resolveCompatibility(compatRows, {
-        signal: intakeScope.signal,
-      })
-      if (resolved.kind === 'unknown') {
-        setProblem(unknownBrandsMessage(resolved.brands, locale))
-        setBusy(false)
-        return
-      }
-      const needsPartManage = pricing || resolved.kind === 'ready'
+      const compatibility = compatibilityInputs(compatRows)
+      const needsPartManage = pricing || compatibility.length > 0
       const partScope = needsPartManage
         ? partMutation.requireLatestMutation({
             permission: 'parts.manage',
@@ -1752,14 +1747,14 @@ function PartForm({
           })
         ).id
       pendingCreatedId.current = createdId
-      if (resolved.kind === 'ready') {
+      if (compatibility.length > 0) {
         const current = await partsApi.compatibilities(createdId, {
           signal: partScope!.signal,
         })
         await partsApi.replaceCompatibilities(
           createdId,
           current.version,
-          resolved.items,
+          compatibility,
         )
       }
       // The intake endpoint carries no price, so the asking price is set on the
@@ -1800,6 +1795,7 @@ function PartForm({
       setValues((current) => ({
         ...current,
         name: '',
+        categoryId: null,
         partType: '',
         oemCode: '',
         quantity: 1,
@@ -1894,6 +1890,14 @@ function PartForm({
                 value={values.name}
               />
             </Field>
+            <PartCategoryPicker
+              suggest
+              name={values.name}
+              value={values.categoryId}
+              onChange={(categoryId) =>
+                setValues((current) => ({ ...current, categoryId }))
+              }
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={tf('partType')}>
                 <TextInput
