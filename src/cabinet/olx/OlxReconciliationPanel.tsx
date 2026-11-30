@@ -32,20 +32,32 @@ import { useFormat, useT } from '@/i18n'
 import { useCabinet } from '../CabinetContext'
 import { RedesignTitle } from '../redesign-shell'
 import { tenantRequestScope } from '../tenant-request-scope'
+import { olxAdvertLinkError } from './olx-advert-link-error'
 import { filterOlxAdverts } from './olx-advert-search'
 import {
   olxAdvertStatuses,
   olxAdvertTone,
   olxLiveMessages,
 } from './olx-live-messages'
+import { olxPublicationMessages } from './olx-publication-messages'
 import { olxReconciliationMessages } from './olx-reconciliation-messages'
-import { readOlxAdvertCollection } from './use-olx-advert-collection'
+import {
+  readOlxAdvertCollection,
+  useOlxAdvertSearch,
+} from './use-olx-advert-collection'
 
 const filters = ['all', 'unlinked', 'linked'] as const
 type Filter = (typeof filters)[number]
 type Action = 'link' | 'complete'
 type Message = keyof typeof olxReconciliationMessages.uk
+type DialogError =
+  | { reconciliation: Message }
+  | { publication: keyof typeof olxPublicationMessages.uk }
 const desktopLayout = '(min-width: 64rem)'
+
+function canSelectAdvert(advert: OlxAdvert) {
+  return !advert.linkedPart && advert.status !== 'deleted'
+}
 
 function subscribeToLayout(change: () => void) {
   const media = window.matchMedia?.(desktopLayout)
@@ -78,8 +90,10 @@ export function OlxReconciliationPanel({
 }) {
   const t = useT(olxReconciliationMessages)
   const tl = useT(olxLiveMessages)
+  const tp = useT(olxPublicationMessages)
   const { number } = useFormat()
   const { targetTenant } = useCabinet()
+  const tenantSignal = tenantRequestScope.signal
   const desktop = useSyncExternalStore(
     subscribeToLayout,
     usesDesktopLayout,
@@ -87,6 +101,8 @@ export function OlxReconciliationPanel({
   )
   const [request, setRequest] = useState({ page: 1, all: false })
   const [result, setResult] = useState<{
+    accountId: string
+    tenantSignal: AbortSignal
     request: typeof request
     items: OlxAdvert[]
     hasMore: boolean
@@ -94,11 +110,12 @@ export function OlxReconciliationPanel({
   } | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
+  const advertSearch = useOlxAdvertSearch(search, accountId)
   const [advertId, setAdvertId] = useState<string | null>(null)
   const [partQuery, setPartQuery] = useState('')
   const [part, setPart] = useState<{ id: string; name: string } | null>(null)
   const [confirm, setConfirm] = useState<Action | null>(null)
-  const [error, setError] = useState<Message | null>(null)
+  const [error, setError] = useState<DialogError | null>(null)
   const [busy, setBusy] = useState(false)
   const [linkedNotice, setLinkedNotice] = useState(false)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
@@ -109,10 +126,23 @@ export function OlxReconciliationPanel({
   const completedNotice = useRef<HTMLDivElement>(null)
   const dialogTrigger = useRef<HTMLButtonElement | null>(null)
   const advertTrigger = useRef<HTMLButtonElement | null>(null)
-  const loaded = result?.request === request
-  const items = result?.items ?? []
+  const browseResult =
+    result?.accountId === accountId && result.tenantSignal === tenantSignal
+      ? result
+      : null
+  const browseLoaded = browseResult?.request === request
+  const browseItems = browseResult?.items ?? []
+  const loaded = advertSearch.active
+    ? advertSearch.current !== undefined
+    : browseLoaded
+  const failed = advertSearch.active
+    ? advertSearch.current === null
+    : browseResult?.failed === true
+  const items = advertSearch.active
+    ? (advertSearch.current?.adverts ?? [])
+    : browseItems
   const selected = items.find(
-    (item) => item.id === advertId && !item.linkedPart,
+    (item) => item.id === advertId && canSelectAdvert(item),
   )
   const canLink = canReadParts && canWrite
   const visible = filterOlxAdverts(items, search).filter(
@@ -122,22 +152,23 @@ export function OlxReconciliationPanel({
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([
-      controller.signal,
-      tenantRequestScope.signal,
-    ])
+    const signal = AbortSignal.any([controller.signal, tenantSignal])
     void readOlxAdvertCollection(request, accountId, false, signal).then(
       (page) => {
         if (signal.aborted) return
         setResult((previous) => {
           const adverts = new Map(
-            (request.page === 1 ? [] : (previous?.items ?? [])).map((item) => [
-              item.id,
-              item,
-            ]),
+            (request.page > 1 &&
+            previous?.accountId === accountId &&
+            previous.tenantSignal === tenantSignal
+              ? previous.items
+              : []
+            ).map((item) => [item.id, item]),
           )
           for (const advert of page.adverts) adverts.set(advert.id, advert)
           return {
+            accountId,
+            tenantSignal,
             request,
             items: [...adverts.values()],
             hasMore: page.hasMore,
@@ -148,15 +179,24 @@ export function OlxReconciliationPanel({
       () => {
         if (!signal.aborted)
           setResult((previous) => ({
+            accountId,
+            tenantSignal,
             request,
-            items: previous?.items ?? [],
-            hasMore: previous?.hasMore ?? false,
+            items:
+              previous?.accountId === accountId &&
+              previous.tenantSignal === tenantSignal
+                ? previous.items
+                : [],
+            hasMore:
+              previous?.accountId === accountId &&
+              previous.tenantSignal === tenantSignal &&
+              previous.hasMore,
             failed: true,
           }))
       },
     )
     return () => controller.abort()
-  }, [request, accountId])
+  }, [request, accountId, tenantSignal])
 
   useEffect(() => () => mutation.current?.abort(), [])
 
@@ -176,6 +216,13 @@ export function OlxReconciliationPanel({
     setRequest({ page, all })
   }
 
+  function refreshResults(page: number, all = false) {
+    if (advertSearch.active) {
+      chooseAdvert(null)
+      advertSearch.retry()
+    } else refresh(page, all)
+  }
+
   function markReviewed(id: string) {
     setReviewed((current) =>
       current.has(id) ? current : new Set(current).add(id),
@@ -183,32 +230,31 @@ export function OlxReconciliationPanel({
   }
 
   function recordLink(advert: OlxAdvert, matched: NonNullable<typeof part>) {
-    setResult(
-      (current) =>
-        current && {
-          ...current,
-          items: current.items.map((item) =>
-            item.id === advert.id
-              ? {
-                  ...item,
-                  linkedPart: { partId: matched.id, partName: matched.name },
-                }
-              : item,
-          ),
-        },
+    setResult((current) =>
+      current?.accountId === accountId && current.tenantSignal === tenantSignal
+        ? {
+            ...current,
+            items: current.items.map((item) =>
+              item.id === advert.id
+                ? {
+                    ...item,
+                    linkedPart: { partId: matched.id, partName: matched.name },
+                  }
+                : item,
+            ),
+          }
+        : current,
     )
     markReviewed(advert.id)
     chooseAdvert(null)
     setLinkedNotice(true)
+    if (advertSearch.active) advertSearch.retry()
   }
 
   async function submit() {
     if (mutation.current || !confirm) return
     const controller = new AbortController()
-    const signal = AbortSignal.any([
-      controller.signal,
-      tenantRequestScope.signal,
-    ])
+    const signal = AbortSignal.any([controller.signal, tenantSignal])
     mutation.current = controller
     setBusy(true)
     setError(null)
@@ -223,8 +269,16 @@ export function OlxReconciliationPanel({
       } else if (confirm === 'link' && canLink && selected && part) {
         const publication = await olxLiveApi.publication(part.id, { signal })
         if (signal.aborted) return
-        if (!publication.canLinkExisting) {
-          setError('selectAnother')
+        if (!publication.canLinkExisting && !publication.canWrite) {
+          setError({ reconciliation: 'writeRequired' })
+          return
+        }
+        if (
+          !publication.canLinkExisting &&
+          (publication.advertId ||
+            !['draft', 'rejected'].includes(publication.state))
+        ) {
+          setError({ reconciliation: 'selectAnother' })
           return
         }
         try {
@@ -251,34 +305,35 @@ export function OlxReconciliationPanel({
     } catch (problem) {
       if (signal.aborted) return
       const code = normalizeApiProblem(problem).code
-      setError(
-        code === 'OLX_CONNECTION_CHANGED' || code === 'OLX_RECONNECT_REQUIRED'
-          ? 'accountChanged'
-          : confirm === 'complete'
-            ? 'completeError'
-            : code === 'OLX_ADVERT_ALREADY_LINKED'
-              ? 'advertUsed'
-              : code === 'OLX_ALREADY_CREATED' || code === 'OLX_DRAFT_CHANGED'
-                ? 'selectAnother'
-                : 'linkError',
-      )
+      if (confirm === 'link')
+        setError({ publication: olxAdvertLinkError(problem) })
+      else
+        setError({
+          reconciliation:
+            code === 'OLX_CONNECTION_CHANGED' ||
+            code === 'OLX_RECONNECT_REQUIRED'
+              ? 'accountChanged'
+              : 'completeError',
+        })
     } finally {
       mutation.current = null
       if (!signal.aborted) setBusy(false)
     }
   }
 
-  const linked = items.filter((item) => item.linkedPart).length
-  const accountTotalKnown = loaded && !result.failed && !result.hasMore
+  const linked = browseItems.filter((item) => item.linkedPart).length
+  const accountTotalKnown =
+    browseLoaded && !browseResult.failed && !browseResult.hasMore
   const progress = accountTotalKnown
     ? t('accountCount', {
         reviewed:
-          number(items.filter((item) => reviewed.has(item.id)).length) ?? '',
-        total: number(items.length) ?? '',
+          number(browseItems.filter((item) => reviewed.has(item.id)).length) ??
+          '',
+        total: number(browseItems.length) ?? '',
         linked: number(linked) ?? '',
       })
     : t('count', {
-        loaded: number(items.length) ?? '',
+        loaded: number(browseItems.length) ?? '',
         linked: number(linked) ?? '',
       })
   const selectedLabel = selected
@@ -309,7 +364,7 @@ export function OlxReconciliationPanel({
           markReviewed(selected.id)
           const next = visible
             .slice(visible.indexOf(selected) + 1)
-            .find((item) => !item.linkedPart)
+            .find(canSelectAdvert)
           chooseAdvert(next?.id ?? null)
           if (desktop && !next) listStart.current?.focus()
         }}
@@ -318,7 +373,7 @@ export function OlxReconciliationPanel({
       </Button>
       <Button
         variant="primary"
-        disabled={!part || busy || !loaded}
+        disabled={!part || busy || !loaded || failed}
         onClick={(event) => {
           dialogTrigger.current = event.currentTarget
           setError(null)
@@ -336,7 +391,7 @@ export function OlxReconciliationPanel({
         <RedesignTitle
           title="OLX"
           aside={
-            result && (
+            browseResult && (
               <span className="rz-caption" role="status">
                 {progress}
               </span>
@@ -358,7 +413,7 @@ export function OlxReconciliationPanel({
               <div className="self-start max-sm:basis-full max-sm:pl-6">
                 <Button
                   size="sm"
-                  disabled={!loaded || result.failed}
+                  disabled={!browseLoaded || browseResult.failed}
                   onClick={(event) => {
                     dialogTrigger.current = event.currentTarget
                     setError(null)
@@ -393,6 +448,7 @@ export function OlxReconciliationPanel({
             className="w-full sm:max-w-80"
             placeholder={t('search')}
             value={search}
+            disabled={busy}
             onChange={(event) => {
               setSearch(event.currentTarget.value)
               chooseAdvert(null)
@@ -402,7 +458,11 @@ export function OlxReconciliationPanel({
             as="toggle"
             name="olx-link-filter"
             label={t('linkColumn')}
-            options={filters.map((value) => ({ value, label: t(value) }))}
+            options={filters.map((value) => ({
+              value,
+              label: t(value),
+              disabled: busy,
+            }))}
             value={filter}
             onChange={(value) => {
               setFilter(value)
@@ -418,7 +478,7 @@ export function OlxReconciliationPanel({
             <>
               {t('advertsTitle')}{' '}
               <span className="rz-caption font-normal">
-                {accountTotalKnown
+                {!advertSearch.active && accountTotalKnown
                   ? t('accountUnlinked', {
                       count: number(items.length - linked) ?? '',
                     })
@@ -429,7 +489,7 @@ export function OlxReconciliationPanel({
             </>
           }
           aside={
-            !showHeader && result ? (
+            !showHeader && browseResult ? (
               <span className="rz-caption" role="status">
                 {progress}
               </span>
@@ -462,14 +522,14 @@ export function OlxReconciliationPanel({
                         }
                       />
                     )
-                    return item.linkedPart || !canLink ? (
+                    return !canSelectAdvert(item) || !canLink ? (
                       identity
                     ) : (
                       <button
                         aria-pressed={selected?.id === item.id}
                         aria-haspopup={desktop ? undefined : 'dialog'}
                         className="hover:text-app-accent w-full min-w-0 py-2 text-left"
-                        disabled={busy || !loaded}
+                        disabled={busy || !loaded || failed}
                         onClick={(event) => {
                           advertTrigger.current = event.currentTarget
                           chooseAdvert(item.id)
@@ -529,52 +589,66 @@ export function OlxReconciliationPanel({
             <div className="rz-card__body">
               <SkeletonRows rows={3} label={tl('loading')} />
             </div>
-          ) : result.failed ? (
+          ) : failed ? (
             <ErrorState
               title={t('loadError')}
               description={t('loadHint')}
-              onRetry={() => refresh(request.page, request.all)}
+              onRetry={() => refreshResults(request.page, request.all)}
             />
           ) : visible.length === 0 ? (
             <EmptyState
-              title={t(
-                accountTotalKnown && items.length === 0
-                  ? 'empty'
-                  : accountTotalKnown
-                    ? 'noMatchesAll'
-                    : 'noMatches',
-              )}
+              title={
+                advertSearch.exactId && items.length === 0
+                  ? tp('linkAdvertUnavailable')
+                  : t(
+                      !advertSearch.active &&
+                        accountTotalKnown &&
+                        items.length === 0
+                        ? 'empty'
+                        : advertSearch.active || accountTotalKnown
+                          ? 'noMatchesAll'
+                          : 'noMatches',
+                    )
+              }
             />
           ) : null}
-          {result && (
+          {(browseResult !== null || advertSearch.active) && (
             <PanelFooter
-              leading={result.hasMore ? t('searchScope') : undefined}
+              leading={
+                !advertSearch.active && browseResult?.hasMore
+                  ? t('searchScope')
+                  : undefined
+              }
             >
               <Button
                 disabled={!loaded || busy}
                 size="sm"
-                onClick={() => refresh(1, request.all || accountTotalKnown)}
+                onClick={() =>
+                  refreshResults(1, request.all || accountTotalKnown)
+                }
               >
                 <RefreshCw aria-hidden /> {tl('refresh')}
               </Button>
-              {result.hasMore && !result.failed && (
-                <>
-                  <Button
-                    disabled={!loaded || busy}
-                    size="sm"
-                    onClick={() => refresh(request.page + 1)}
-                  >
-                    {t('loadMore')}
-                  </Button>
-                  <Button
-                    disabled={!loaded || busy}
-                    size="sm"
-                    onClick={() => refresh(1, true)}
-                  >
-                    {tl('advertLoadAll')}
-                  </Button>
-                </>
-              )}
+              {!advertSearch.active &&
+                browseResult?.hasMore &&
+                !browseResult.failed && (
+                  <>
+                    <Button
+                      disabled={!loaded || busy}
+                      size="sm"
+                      onClick={() => refresh(request.page + 1)}
+                    >
+                      {t('loadMore')}
+                    </Button>
+                    <Button
+                      disabled={!loaded || busy}
+                      size="sm"
+                      onClick={() => refresh(1, true)}
+                    >
+                      {tl('advertLoadAll')}
+                    </Button>
+                  </>
+                )}
             </PanelFooter>
           )}
         </Card>
@@ -655,7 +729,13 @@ export function OlxReconciliationPanel({
         confirmLabel={t(confirm === 'complete' ? 'complete' : 'link')}
         destructive={false}
         pending={busy}
-        error={error ? t(error) : null}
+        error={
+          error
+            ? 'publication' in error
+              ? tp(error.publication)
+              : t(error.reconciliation)
+            : null
+        }
         onConfirm={() => void submit()}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

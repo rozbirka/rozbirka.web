@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   remove: vi.fn(),
   city: vi.fn(),
   adverts: vi.fn(),
+  advertDetails: vi.fn(),
   localAdverts: vi.fn(),
   setExclusion: vi.fn(),
   preparation: vi.fn(),
@@ -88,6 +89,11 @@ beforeEach(() => {
     hasMore: false,
     checkedAt: '2026-11-18T12:00:00Z',
   })
+  api.advertDetails.mockResolvedValue({
+    advert: { id: '123', status: 'new', title: 'Фара на OLX' },
+    photos: [],
+    attributes: [],
+  })
   api.preparation.mockResolvedValue({
     part,
     suggestions: [
@@ -114,7 +120,7 @@ beforeEach(() => {
   })
 })
 
-it('searches the whole account on demand and excludes the selected part without removing its advert', async () => {
+it('searches the whole account automatically and excludes the selected part without removing its advert', async () => {
   const checkedAt = '2026-11-23T12:30:00Z'
   const second = {
     id: '456',
@@ -173,10 +179,6 @@ it('searches the whole account on demand and excludes the selected part without 
     target: { value: '5G6807421' },
   })
   expect(api.adverts).toHaveBeenCalledTimes(1)
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Завантажити весь список' }),
-  )
-
   const row = await screen.findByRole('row', { name: /Бампер задній/ })
   expect(row).toHaveTextContent('5G6807421')
   expect(within(row).getByText('Обмежене', { exact: true })).toBeVisible()
@@ -219,24 +221,85 @@ it('reads real adverts on opening and refreshes only after an explicit action', 
   ).not.toBeInTheDocument()
 })
 
-it('combines search and status filters within the loaded OLX page', async () => {
-  api.adverts.mockResolvedValue({
-    items: [
+it('loads the selected OLX advert details even when it is not linked to a part', async () => {
+  api.advertDetails.mockResolvedValueOnce({
+    advert: {
+      id: '123',
+      status: 'active',
+      title: 'Фара на OLX',
+      price: 1200,
+      currency: 'UAH',
+    },
+    description: 'Фара з цілими кріпленнями.',
+    cityName: 'Львів',
+    categoryName: 'Запчастини / Фари',
+    photos: ['https://ireland.apollo.olxcdn.com/advert.jpg'],
+    attributes: [
+      { code: 'state', label: 'Стан', values: ['Вживане'] },
       {
-        id: '88124502',
-        title: 'Фара Volkswagen',
-        linkedPart: { partId: 'part-1', partName: 'Фара передня ліва' },
-        status: 'active',
-        price: 1200,
-        currency: 'UAH',
+        code: 'compatibility_list',
+        label: 'Список сумісності',
+        values: [
+          'Volkswagen ID.4',
+          'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
+          'urn:olxua:vehicleparts:model:example',
+        ],
       },
-      { id: '88124519', title: 'Бампер', status: 'unpaid' },
-      { id: '88124526', title: 'Фара права', status: 'new' },
     ],
+  })
+
+  render(<OlxLiveWorkspace canReadParts={false} accountId="seller-1" />)
+  const advert = await screen.findByRole('button', { name: 'Фара на OLX' })
+  expect(api.advertDetails).not.toHaveBeenCalled()
+  fireEvent.click(advert)
+
+  const drawer = within(screen.getByRole('dialog'))
+  expect(await drawer.findByText('Фара з цілими кріпленнями.')).toBeVisible()
+  expect(drawer.getByText('Запчастини / Фари')).toBeVisible()
+  expect(drawer.getByText('Львів')).toBeVisible()
+  expect(drawer.getByText('Вживане')).toBeVisible()
+  expect(drawer.getByText('Сумісні авто')).toBeVisible()
+  expect(drawer.getByText('Volkswagen ID.4')).toBeVisible()
+  expect(drawer.getByText('Деякі назви моделей недоступні')).toBeVisible()
+  expect(
+    drawer.queryByText(/[ou]rn:olxua:vehicleparts:/),
+  ).not.toBeInTheDocument()
+  expect(drawer.getByRole('list', { name: 'Фото з OLX' })).toBeVisible()
+  expect(api.advertDetails).toHaveBeenCalledWith('123', 'seller-1', {
+    signal: expect.any(AbortSignal),
+  })
+})
+
+it('loads exact OLX numbers directly, then filters the full account by title and status', async () => {
+  const front = {
+    id: '88124502',
+    title: 'Фара Volkswagen',
+    linkedPart: { partId: 'part-1', partName: 'Фара передня ліва' },
+    status: 'active',
+    price: 1200,
+    currency: 'UAH',
+  }
+  const first = {
+    items: [front, { id: '88124519', title: 'Бампер', status: 'unpaid' }],
     page: 1,
     hasMore: true,
     checkedAt: '2026-11-18T12:00:00Z',
-  })
+  }
+  api.adverts.mockImplementation(
+    (page: number, options: { advertId?: string } = {}) =>
+      Promise.resolve(
+        options.advertId
+          ? { ...first, items: [front], hasMore: false }
+          : page === 1
+            ? first
+            : {
+                ...first,
+                items: [{ id: '88124526', title: 'Фара права', status: 'new' }],
+                page,
+                hasMore: false,
+              },
+      ),
+  )
   render(<OlxLiveWorkspace canReadParts={false} />)
 
   expect(
@@ -244,15 +307,19 @@ it('combines search and status filters within the loaded OLX page', async () => 
   ).toBeInTheDocument()
   const search = screen.getByRole('searchbox', { name: 'Пошук оголошень OLX' })
 
-  fireEvent.change(search, { target: { value: '№ 8812 4502' } })
+  fireEvent.change(search, { target: { value: 'Оголошення № 8812 4502' } })
   expect(
-    screen.getByRole('rowheader', { name: /Фара передня ліва/ }),
+    await screen.findByRole('rowheader', { name: /Фара передня ліва/ }),
   ).toBeVisible()
+  expect(api.adverts).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({ advertId: '88124502' }),
+  )
   expect(screen.queryByText('Фара права')).not.toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('radio', { name: 'Потребують уваги' }))
-  expect(screen.getByText('На цій сторінці збігів немає')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Далі' })).toBeEnabled()
+  expect(screen.getByText('В акаунті збігів немає')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Далі' })).toBeNull()
 
   fireEvent.change(search, { target: { value: '' } })
   expect(screen.getByRole('rowheader', { name: /Бампер/ })).toBeVisible()
@@ -261,9 +328,9 @@ it('combines search and status filters within the loaded OLX page', async () => 
   fireEvent.click(screen.getByRole('radio', { name: 'Активні' }))
   fireEvent.change(search, { target: { value: 'ПЕРЕДНЯ' } })
   expect(
-    screen.getByRole('rowheader', { name: /Фара передня ліва/ }),
+    await screen.findByRole('rowheader', { name: /Фара передня ліва/ }),
   ).toBeVisible()
-  expect(api.adverts).toHaveBeenCalledTimes(1)
+  expect(api.adverts).toHaveBeenCalledWith(2, expect.anything())
 })
 
 it('accepts an advert number copied from the localised link', async () => {
@@ -272,14 +339,18 @@ it('accepts an advert number copied from the localised link', async () => {
       <OlxLiveWorkspace canReadParts={false} />
     </LocaleProvider>,
   )
-  const advert = await screen.findByRole('link', { name: 'No. 123' })
+  await screen.findByRole('link', { name: 'No. 123' })
   fireEvent.change(
     screen.getByRole('searchbox', { name: 'Search OLX adverts' }),
     {
       target: { value: 'No. 123' },
     },
   )
-  expect(advert).toBeVisible()
+  expect(await screen.findByRole('link', { name: 'No. 123' })).toBeVisible()
+  expect(api.adverts).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({ advertId: '123' }),
+  )
 })
 
 function choosePartToPrepare() {

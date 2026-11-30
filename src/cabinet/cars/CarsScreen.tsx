@@ -98,7 +98,12 @@ import {
 } from '@/api/media'
 import { useCabinet } from '../CabinetContext'
 import { appMessages } from '@/components/app/app-messages'
-import { Crumbs, RedesignShell, RedesignTitle } from '../redesign-shell'
+import {
+  Crumbs,
+  FormBackLink,
+  RedesignShell,
+  RedesignTitle,
+} from '../redesign-shell'
 import { intakesMessages } from '../intakes/messages'
 import type { Permission } from '../access-types'
 import type { CabinetModuleScreenProps } from '../ModuleBoundary'
@@ -2011,31 +2016,40 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
   )
 
   const crumb = (
-    <Crumbs
-      items={[
-        t('eyebrow'),
-        <Link className="text-app-muted" key="cars" to={base}>
-          {t('title')}
-        </Link>,
-        ...(carId && loaded !== null
-          ? [
-              <Link
-                className="text-app-muted"
-                key="car"
-                to={`${base}/${carId}`}
-              >
-                {loaded.code}
-              </Link>,
-            ]
-          : []),
-        <span
-          className="inline-block max-w-[6rem] truncate align-bottom sm:max-w-none"
-          key="title"
-        >
-          {title}
-        </span>,
-      ]}
-    />
+    <>
+      <FormBackLink to={backTo}>
+        {carId
+          ? tf('backToCar')
+          : backTo === base
+            ? t('backToCars')
+            : tc('back')}
+      </FormBackLink>
+      <Crumbs
+        items={[
+          t('eyebrow'),
+          <Link className="text-app-muted" key="cars" to={base}>
+            {t('title')}
+          </Link>,
+          ...(carId && loaded !== null
+            ? [
+                <Link
+                  className="text-app-muted"
+                  key="car"
+                  to={`${base}/${carId}`}
+                >
+                  {loaded.code}
+                </Link>,
+              ]
+            : []),
+          <span
+            className="inline-block max-w-[6rem] truncate align-bottom sm:max-w-none"
+            key="title"
+          >
+            {title}
+          </span>,
+        ]}
+      />
+    </>
   )
 
   if (loading)
@@ -2050,23 +2064,15 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
       <form aria-busy={busy} onSubmit={(event) => void submit(event)}>
         <RedesignShell
           actions={
-            <>
-              <Button asChild variant="quiet">
-                <Link to={backTo}>
-                  {carId ? <ArrowLeft aria-hidden /> : <X aria-hidden />}
-                  {carId ? tf('backToCar') : tc('cancel')}
-                </Link>
-              </Button>
-              <Button
-                aria-busy={busy}
-                disabled={busy || vinLoading}
-                type="submit"
-                variant="primary"
-              >
-                <Check aria-hidden />
-                {carId ? tf('saveChanges') : tf('createCar')}
-              </Button>
-            </>
+            <Button
+              aria-busy={busy}
+              disabled={busy || vinLoading}
+              type="submit"
+              variant="primary"
+            >
+              <Check aria-hidden />
+              {carId ? tf('saveChanges') : tf('createCar')}
+            </Button>
           }
           crumb={crumb}
           width="record"
@@ -2343,7 +2349,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
               hint={tf('purchaseHint')}
               title={tf('purchaseTitle')}
             >
-              <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid items-start gap-3 sm:grid-cols-2">
                 <Field
                   hint={priceLocked ? tf('purchasePriceLocked') : price.hint}
                   label={tf('checkPrice')}
@@ -2362,17 +2368,6 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
                 <Field label={tf('acquiredAt')}>
                   <TextInput {...bind('acquiredAt')} type="date" />
                 </Field>
-                {financeManage && !carId ? (
-                  <div className="grid content-start gap-1.5 sm:col-span-2">
-                    <NewCarExpenses
-                      busy={busy}
-                      completed={completedExpenseIds}
-                      expenses={expenses}
-                      onChange={setExpenses}
-                      price={price}
-                    />
-                  </div>
-                ) : null}
               </div>
               {priceLocked ? null : price.note}
               {priceEditable ? (
@@ -2380,7 +2375,17 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
               ) : null}
             </CarStep>
 
-            <div className="grid items-start gap-4 lg:grid-cols-2">
+            {financeManage && !carId ? (
+              <NewCarExpenses
+                busy={busy}
+                completed={completedExpenseIds}
+                expenses={expenses}
+                onChange={setExpenses}
+                price={price}
+              />
+            ) : null}
+
+            <div className="grid items-start gap-4 lg:grid-cols-2 lg:items-stretch lg:gap-y-0 lg:*:row-span-2 lg:*:grid lg:*:grid-rows-subgrid lg:[&_.rz-card__body]:content-start">
               <CarStep hint={tf('photosHint')} title={tf('photosTitle')}>
                 {carId ? (
                   <fieldset className="grid gap-3" disabled={busy}>
@@ -2500,6 +2505,7 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
                 <Field hiddenLabel label={tf('notesTitle')}>
                   <TextArea
                     {...bind('notes')}
+                    className={carId ? undefined : 'lg:min-h-28'}
                     placeholder={tf('notesPlaceholder')}
                     rows={4}
                   />
@@ -2557,15 +2563,17 @@ function CarForm({ carId, title }: { carId?: string; title: string }) {
   )
 }
 
-/** One card of the car form, with its own explanation under the title. */
+/** One card of the car form. */
 function CarStep({
+  action,
   title,
   hint,
   foot,
   children,
 }: {
+  action?: ReactNode
   title: string
-  hint: string
+  hint?: string
   /** A `.rz-card__foot` row: the total counted from the card's own fields. */
   foot?: ReactNode
   children: ReactNode
@@ -2578,8 +2586,11 @@ function CarStep({
           <h2 className="rz-h-card" id={titleId}>
             {title}
           </h2>
-          <p className="rz-caption m-0 text-pretty">{hint}</p>
+          {hint === undefined ? null : (
+            <p className="rz-caption m-0 text-pretty">{hint}</p>
+          )}
         </span>
+        {action}
       </header>
       <div className="rz-card__body grid gap-3">{children}</div>
       {foot}
@@ -2621,12 +2632,11 @@ function NewCarExpenses({
 }) {
   const tf = useT(carFormMessages)
   const tc = useT(commonMessages)
+  const currencyHintId = useId()
   return (
-    <>
-      <div className="flex items-center justify-between gap-2">
-        <p className="rz-label m-0">{tf('extraExpensesTitle')}</p>
+    <CarStep
+      action={
         <Button
-          className="-my-1.5"
           disabled={busy}
           onClick={() =>
             onChange((current) => [
@@ -2634,30 +2644,31 @@ function NewCarExpenses({
               { id: Date.now(), name: '', amount: '' },
             ])
           }
-          size="sm"
-          variant="quiet"
         >
           <Plus aria-hidden />
           {tf('addExpense')}
         </Button>
-      </div>
-      {expenses.length === 0 ? (
-        <p className="rz-hint m-0 flex min-h-[var(--rz-control-h-lg)] items-center">
-          {tf('noNewExpenses')}
+      }
+      title={tf('extraExpensesTitle')}
+    >
+      {expenses.length > 0 && price.hint ? (
+        <p className="sr-only" id={currencyHintId}>
+          {price.hint}
         </p>
+      ) : null}
+      {expenses.length === 0 ? (
+        <p className="rz-hint m-0">{tf('noExpenses')}</p>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
           {expenses.map((expense, index) => {
             const saved = completed.has(expense.id)
             return (
               <li
-                className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)_auto] sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto] items-start gap-2"
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,6rem)_auto] items-start gap-x-2 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_auto]"
                 key={expense.id}
               >
-                {/* The column is named once above the rows; the number that
-                    keeps each row apart is carried in the accessible name. */}
                 <Field
-                  hiddenLabel
+                  className="row-span-2 min-w-0 grid-rows-subgrid"
                   label={tf('expenseNameLabel')}
                   srLabel={tf('expenseRowSr', { number: index + 1 })}
                 >
@@ -2677,12 +2688,12 @@ function NewCarExpenses({
                   />
                 </Field>
                 <Field
-                  hiddenLabel
-                  hint={index === 0 ? price.hint : undefined}
+                  className="row-span-2 min-w-0 grid-rows-subgrid"
                   label={tf('expenseAmountLabel')}
                   srLabel={tf('expenseRowSr', { number: index + 1 })}
                 >
                   <MoneyInput
+                    aria-describedby={price.hint ? currencyHintId : undefined}
                     className="font-mono"
                     currency={price.currency}
                     disabled={busy || saved || price.disabled}
@@ -2700,7 +2711,7 @@ function NewCarExpenses({
                     value={expense.amount}
                   />
                 </Field>
-                <div className="flex min-h-[var(--rz-control-h-lg)] items-center justify-end gap-2">
+                <div className="col-start-3 row-start-2 flex items-center justify-end gap-2 self-center">
                   {saved ? (
                     <StatusPill tone="ok">{tc('saved')}</StatusPill>
                   ) : null}
@@ -2723,7 +2734,7 @@ function NewCarExpenses({
           })}
         </ul>
       )}
-    </>
+    </CarStep>
   )
 }
 

@@ -1164,7 +1164,7 @@ it('opens add-part as a standalone page and returns to the intake', async () => 
   expect(
     screen.queryByRole('heading', { name: 'Липнева партія' }),
   ).not.toBeInTheDocument()
-  await user.click(within(drawer).getByRole('button', { name: 'Назад' }))
+  await user.click(within(drawer).getByRole('link', { name: 'До приймання' }))
   expect(screen.queryByRole('region', { name: 'Додати деталь' })).toBeNull()
   expect(screen.getByRole('heading', { name: 'Липнева партія' })).toBeVisible()
 })

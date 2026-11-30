@@ -8,10 +8,13 @@ import {
   type OlxLivePublication,
 } from '@/api/olx-live'
 import { tenantRequestScope } from '../tenant-request-scope'
+import { exactOlxAdvertId } from './olx-advert-search'
 
 interface ListingRequest {
   page: number
   all: boolean
+  advertId?: string
+  allowPartialLocal?: boolean
 }
 
 interface Listing {
@@ -41,6 +44,7 @@ export async function readOlxAdvertCollection(
       ? olxLiveApi.adverts(page, {
           signal,
           ...(accountId ? { expectedAccountId: accountId } : {}),
+          ...(request.advertId ? { advertId: request.advertId } : {}),
         })
       : Promise.resolve(null)
     const localPage: Promise<OlxLocalAdvertPage | null> =
@@ -57,16 +61,22 @@ export async function readOlxAdvertCollection(
     hasRemote = remote?.hasMore ?? false
     if (remote) {
       checkedAt = remote.checkedAt
+      const previousCount = adverts.size
       for (const item of remote.items) adverts.set(item.id, item)
+      if (request.all && hasRemote && adverts.size === previousCount)
+        throw new Error('The OLX adverts feed stopped advancing.')
     }
     if (localResult.status === 'rejected') {
-      if (request.all) throw localResult.reason
+      if (request.all && !request.allowPartialLocal) throw localResult.reason
       localFailed = true
       hasLocal = false
     } else {
       hasLocal = localResult.value?.hasMore ?? false
+      const previousCount = local.size
       for (const item of localResult.value?.items ?? [])
         local.set(item.partId, item)
+      if (request.all && hasLocal && local.size === previousCount)
+        throw new Error('The local OLX adverts feed stopped advancing.')
     }
     if (!request.all) break
   }
@@ -80,73 +90,178 @@ export async function readOlxAdvertCollection(
   }
 }
 
+function updateAdvertStatus<T extends { value: Listing | null }>(
+  entry: T | null,
+  publication: OlxLivePublication,
+): T | null {
+  const { advertId, checkedAt, observedStatus } = publication
+  if (
+    !advertId ||
+    !checkedAt ||
+    !entry?.value ||
+    !(Date.parse(checkedAt) >= Date.parse(entry.value.checkedAt))
+  )
+    return entry
+
+  return {
+    ...entry,
+    value: {
+      ...entry.value,
+      adverts: entry.value.adverts.map((item) => {
+        if (item.id !== advertId) return item
+        const linkedPart = item.linkedPart
+        return {
+          ...item,
+          status: observedStatus ?? item.status,
+          ...(linkedPart && {
+            linkedPart: {
+              ...linkedPart,
+              publicationState: publication.state,
+              error: publication.error ?? null,
+              moderationReason: publication.moderationReason ?? null,
+              excluded: publication.excluded ?? linkedPart.excluded ?? false,
+            },
+          }),
+        }
+      }),
+    },
+  }
+}
+
+export function useOlxAdvertSearch(
+  query: string,
+  accountId: string | undefined,
+  includeLocal = false,
+) {
+  const exactId = exactOlxAdvertId(query)
+  const lookup = exactId ?? (query.trim() ? 'title' : null)
+  const tenantSignal = tenantRequestScope.signal
+  const [attempt, setAttempt] = useState(0)
+  const [entry, setEntry] = useState<{
+    lookup: string
+    accountId: string | undefined
+    includeLocal: boolean
+    tenantSignal: AbortSignal
+    attempt: number
+    value: Listing | null
+  } | null>(null)
+  const current =
+    entry?.lookup === lookup &&
+    entry.accountId === accountId &&
+    entry.includeLocal === includeLocal &&
+    entry.tenantSignal === tenantSignal &&
+    entry.attempt === attempt
+      ? entry.value
+      : undefined
+  const pending = lookup !== null && current === undefined
+
+  useEffect(() => {
+    if (!pending || !lookup) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, tenantSignal])
+    const timer = window.setTimeout(() => {
+      void readOlxAdvertCollection(
+        {
+          page: 1,
+          all: true,
+          allowPartialLocal: true,
+          ...(exactId ? { advertId: exactId } : {}),
+        },
+        accountId,
+        includeLocal,
+        signal,
+      ).then(
+        (value) => {
+          if (!signal.aborted)
+            setEntry({
+              lookup,
+              accountId,
+              includeLocal,
+              tenantSignal,
+              attempt,
+              value,
+            })
+        },
+        () => {
+          if (!signal.aborted)
+            setEntry({
+              lookup,
+              accountId,
+              includeLocal,
+              tenantSignal,
+              attempt,
+              value: null,
+            })
+        },
+      )
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [lookup, exactId, accountId, includeLocal, pending, tenantSignal, attempt])
+
+  const recordPublication = useCallback((publication: OlxLivePublication) => {
+    setEntry((entry) => updateAdvertStatus(entry, publication))
+  }, [])
+
+  return {
+    active: lookup !== null,
+    exactId,
+    current,
+    retry: () => setAttempt((value) => value + 1),
+    recordPublication,
+  }
+}
+
 export function useOlxAdvertCollection(
   accountId: string | undefined,
   includeLocal: boolean,
 ) {
+  const tenantSignal = tenantRequestScope.signal
   const [request, setRequest] = useState<ListingRequest>({
     page: 1,
     all: false,
   })
   const [entry, setEntry] = useState<{
     request: ListingRequest
+    accountId: string | undefined
+    includeLocal: boolean
+    tenantSignal: AbortSignal
     value: Listing | null
   } | null>(null)
-  const current = entry?.request === request ? entry.value : undefined
+  const current =
+    entry?.request === request &&
+    entry.accountId === accountId &&
+    entry.includeLocal === includeLocal &&
+    entry.tenantSignal === tenantSignal
+      ? entry.value
+      : undefined
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([
-      controller.signal,
-      tenantRequestScope.signal,
-    ])
+    const signal = AbortSignal.any([controller.signal, tenantSignal])
     void readOlxAdvertCollection(request, accountId, includeLocal, signal).then(
       (value) => {
-        if (!signal.aborted) setEntry({ request, value })
+        if (!signal.aborted)
+          setEntry({ request, accountId, includeLocal, tenantSignal, value })
       },
       () => {
-        if (!signal.aborted) setEntry({ request, value: null })
+        if (!signal.aborted)
+          setEntry({
+            request,
+            accountId,
+            includeLocal,
+            tenantSignal,
+            value: null,
+          })
       },
     )
     return () => controller.abort()
-  }, [request, accountId, includeLocal])
+  }, [request, accountId, includeLocal, tenantSignal])
 
   const recordPublication = useCallback((publication: OlxLivePublication) => {
-    const { advertId, checkedAt, observedStatus } = publication
-    if (!advertId || !checkedAt) return
-    setEntry((current) => {
-      if (
-        !current?.value ||
-        !(Date.parse(checkedAt) >= Date.parse(current.value.checkedAt))
-      )
-        return current
-      return {
-        ...current,
-        value: {
-          ...current.value,
-          adverts: current.value.adverts.map((item) => {
-            if (item.id !== advertId) return item
-            const linkedPart = item.linkedPart
-            return {
-              ...item,
-              status: observedStatus ?? item.status,
-              ...(linkedPart
-                ? {
-                    linkedPart: {
-                      ...linkedPart,
-                      publicationState: publication.state,
-                      error: publication.error ?? null,
-                      moderationReason: publication.moderationReason ?? null,
-                      excluded:
-                        publication.excluded ?? linkedPart.excluded ?? false,
-                    },
-                  }
-                : {}),
-            }
-          }),
-        },
-      }
-    })
+    setEntry((entry) => updateAdvertStatus(entry, publication))
   }, [])
 
   return {

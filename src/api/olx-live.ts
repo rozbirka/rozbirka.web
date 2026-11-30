@@ -5,10 +5,12 @@ import type { components } from './generated/core'
 type Schema = components['schemas']
 export type OlxAdvertPage = Schema['OlxAdvertPage']
 export type OlxAdvert = Schema['OlxAdvertView']
+export type OlxAdvertDetails = Schema['OlxAdvertDetailsView']
 export type OlxLocalAdvert = Schema['OlxLocalAdvertView']
 export type OlxLocalAdvertPage = Schema['OlxLocalAdvertPage']
 export type OlxCategory = Schema['OlxCategoryView']
 export type OlxAttribute = Schema['OlxAttributeView']
+export type OlxVehicleOption = Schema['OlxVehicleOptionView']
 export type OlxCity = Schema['OlxCityView']
 export type OlxDistrict = Schema['OlxDistrictView']
 export type OlxPreparation = Schema['OlxPreparationView']
@@ -226,13 +228,14 @@ export const olxLiveApi = {
     page: number,
     {
       expectedAccountId,
+      advertId,
       ...options
-    }: RequestOptions & { expectedAccountId?: string } = {},
+    }: RequestOptions & { expectedAccountId?: string; advertId?: string } = {},
   ): Promise<OlxAdvertPage> {
     return (
       await apiClient.get<OlxAdvertPage>(`${live}/adverts`, {
         ...options,
-        params: { page, expectedAccountId },
+        params: { page, expectedAccountId, advertId },
         timeout: 45000,
       })
     ).data
@@ -249,15 +252,41 @@ export const olxLiveApi = {
       })
     ).data
   },
+  async advertDetails(
+    id: string,
+    expectedAccountId: string | undefined,
+    options: RequestOptions = {},
+  ): Promise<OlxAdvertDetails> {
+    return (
+      await apiClient.get<OlxAdvertDetails>(
+        `${live}/adverts/${encodeURIComponent(id)}`,
+        { ...options, params: { expectedAccountId }, timeout: 45000 },
+      )
+    ).data
+  },
   async preparation(
     id: string,
-    options: RequestOptions = {},
+    {
+      includeSellerType,
+      ...options
+    }: RequestOptions & { includeSellerType?: boolean } = {},
   ): Promise<OlxPreparation> {
     return (
       await apiClient.get<OlxPreparation>(
         `${live}/parts/${encodeURIComponent(id)}/preparation`,
-        { ...options, timeout: 45000 },
+        { ...options, params: { includeSellerType }, timeout: 45000 },
       )
+    ).data
+  },
+  async compatibilityModels(
+    params: { q?: string; code?: string },
+    options: RequestOptions = {},
+  ): Promise<OlxVehicleOption[]> {
+    return (
+      await apiClient.get<OlxVehicleOption[]>(`${live}/compatibility-models`, {
+        ...options,
+        params,
+      })
     ).data
   },
   async categories(options: RequestOptions = {}): Promise<OlxCategory[]> {

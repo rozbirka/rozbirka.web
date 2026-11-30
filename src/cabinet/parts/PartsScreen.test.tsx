@@ -1,6 +1,10 @@
 import type { partsApi } from '@/api/parts'
 import { StrictMode } from 'react'
-import type { PartSearchRequest, UpdatePartRequest } from '@/api/parts'
+import type {
+  PartDetail,
+  PartSearchRequest,
+  UpdatePartRequest,
+} from '@/api/parts'
 import { FeatureFlagsProvider } from '../FeatureFlags'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -32,6 +36,10 @@ const olxMocks = vi.hoisted(() => ({
   link: vi.fn(),
   categories: vi.fn(),
   attributes: vi.fn(),
+  compatibilityModels: vi.fn(),
+  city: vi.fn(),
+  cities: vi.fn(),
+  districts: vi.fn(),
   saveDraft: vi.fn(),
   preview: vi.fn(),
   refreshPublication: vi.fn(),
@@ -1648,13 +1656,17 @@ it('guards duplicate creates with aria-busy and exposes mutation failures', asyn
   fireEvent.change(screen.getByLabelText('Назва'), {
     target: { value: 'Bumper' },
   })
+  expect(screen.getByRole('link', { name: 'До запчастин' })).toHaveAttribute(
+    'href',
+    '/app/yard/parts',
+  )
   const submit = screen.getByRole('button', { name: 'Створити деталь' })
   fireEvent.click(submit)
   fireEvent.click(submit)
   expect(submit).toHaveAttribute('aria-busy', 'true')
   expect(submit).toBeDisabled()
   const cancel = screen.getByRole('button', { name: 'Скасувати' })
-  expect(screen.getByRole('button', { name: 'Назад' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'До запчастин' })).toBeDisabled()
   expect(cancel).toBeDisabled()
   fireEvent.click(cancel)
   expect(screen.getByRole('region', { name: 'Нова деталь' })).toBeVisible()
@@ -4548,6 +4560,7 @@ function openPartWithNotes(
   notes: string | null = 'Стара нотатка',
   olx = false,
   qrCode?: string,
+  overrides: Partial<PartDetail> = {},
 ) {
   const part = {
     id: 'part-1',
@@ -4566,6 +4579,7 @@ function openPartWithNotes(
     effectiveSalePrice: null,
     createdByName: 'Olena',
     createdAt: '2026-08-28T12:00:00Z',
+    ...overrides,
   }
   partMocks.get.mockResolvedValue(part)
   partMocks.update.mockImplementation(
@@ -4678,93 +4692,41 @@ const connectedOlx = {
   scope: 'v2 read write',
 }
 
-it.each([false, true])(
-  'saves a part before its optional OLX draft (draft rejected: %s)',
-  async (draftRejected) => {
-    cabinetMock.snapshot.permissions.add('olx.publications.manage')
-    olxMocks.connection.mockResolvedValue({
-      ...connectedOlx,
-      accountId: 'seller-1',
-    })
-    olxMocks.categories.mockResolvedValue([
-      { id: 2544, name: 'Бампери', path: 'Кузов / Бампери' },
-    ])
-    olxMocks.attributes.mockResolvedValue([
+it('creates a part without showing or saving the OLX marketplace draft', async () => {
+  cabinetMock.snapshot.permissions.add('olx.publications.manage')
+  olxMocks.connection.mockResolvedValue({
+    ...connectedOlx,
+    accountId: 'seller-1',
+  })
+  const router = createMemoryRouter(
+    [
       {
-        code: 'state',
-        label: 'Стан OLX',
-        required: true,
-        numeric: false,
-        multiple: false,
-        values: [{ code: 'used', label: 'Вживане' }],
+        path: '/app/:tenant/parts/new',
+        element: <PartsScreen definition={partsDefinition as never} />,
       },
-      {
-        code: 'position',
-        label: 'Розташування OLX',
-        required: true,
-        numeric: false,
-        multiple: false,
-        values: [{ code: 'rear', label: 'Заднє' }],
-      },
-    ])
-    olxMocks.saveDraft.mockImplementation(() => {
-      expect(partMocks.create).toHaveBeenCalledTimes(1)
-      return draftRejected
-        ? Promise.reject(new Error('Unavailable'))
-        : Promise.resolve({})
-    })
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/app/:tenant/parts/new',
-          element: <PartsScreen definition={partsDefinition as never} />,
-        },
-        { path: '/app/:tenant/parts/:partId', element: <p>Картка деталі</p> },
-      ],
-      { initialEntries: ['/app/yard/parts/new?car_id=car-1'] },
-    )
-    render(<RouterProvider router={router} />)
-    const user = userEvent.setup()
-    await user.type(screen.getByLabelText('Назва'), 'Бампер задній Volkswagen')
-    await user.type(screen.getByLabelText('Публічний опис'), 'Короткий опис')
-    await user.click(await screen.findByRole('button', { name: 'Налаштувати' }))
-    const sheet = within(
-      await screen.findByRole('dialog', {
-        name: 'OLX · категорія й характеристики',
-      }),
-    )
-    await sheet.findByText('Категорія OLX', { exact: true })
-    await chooseDropdown('Категорія OLX', 'Бампери')
-    await sheet.findByText('Стан OLX', { exact: true })
-    await chooseDropdown('Стан OLX', 'Вживане')
-    await user.click(sheet.getByRole('button', { name: 'Застосувати' }))
-    expect(
-      screen.getByText(/Не вистачає:.*Розташування OLX.*Опис/),
-    ).toBeVisible()
-    expect(olxMocks.saveDraft).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Створити деталь' }))
-    expect(await screen.findByText('Картка деталі')).toBeVisible()
-    expect(router.state.location.state).toEqual({
-      olxDraftFailed: draftRejected,
-    })
-    expect(partMocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ publicDescription: 'Короткий опис' }),
-      expect.anything(),
-    )
-    expect(partMocks.create.mock.calls[0]![0]).not.toHaveProperty('olxDraft')
-    expect(olxMocks.saveDraft).toHaveBeenCalledWith(
-      'part-1',
-      expect.objectContaining({
-        categoryId: 2544,
-        categoryConfirmed: true,
-        attributes: { state: ['used'] },
-      }),
-      null,
-      expect.objectContaining({ expectedAccountId: 'seller-1' }),
-    )
-    expect(olxMocks.publish).not.toHaveBeenCalled()
-  },
-)
+      { path: '/app/:tenant/parts/:partId', element: <p>Картка деталі</p> },
+    ],
+    { initialEntries: ['/app/yard/parts/new?car_id=car-1'] },
+  )
+  render(<RouterProvider router={router} />)
+  const user = userEvent.setup()
+  await user.type(screen.getByLabelText('Назва'), 'Бампер задній Volkswagen')
+  await user.type(screen.getByLabelText('Публічний опис'), 'Короткий опис')
+  expect(
+    screen.queryByRole('region', { name: 'Майданчики' }),
+  ).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Створити деталь' }))
+
+  expect(await screen.findByText('Картка деталі')).toBeVisible()
+  expect(partMocks.create).toHaveBeenCalledWith(
+    expect.objectContaining({ publicDescription: 'Короткий опис' }),
+    expect.anything(),
+  )
+  expect(olxMocks.connection).not.toHaveBeenCalled()
+  expect(olxMocks.saveDraft).not.toHaveBeenCalled()
+  expect(olxMocks.publish).not.toHaveBeenCalled()
+})
 
 it('shows the OLX state, provider reason and a link to the OLX tab in the part overview', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
@@ -5193,7 +5155,7 @@ it('fills shared OLX attributes only where missing in selected drafts', async ()
   await user.click(retry)
   await user.click(await screen.findByRole('button', { name: 'Стан' }))
   await user.click(await screen.findByRole('option', { name: 'Вживане' }))
-  expect(screen.queryByRole('textbox', { name: 'Номер запчастини' })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'OEM-код' })).toBeNull()
 
   await user.click(screen.getByRole('button', { name: 'Категорія OLX' }))
   await user.click(await screen.findByRole('option', { name: /Крила/ }))
@@ -5607,10 +5569,456 @@ async function openOlxDetails() {
   return within(await screen.findByRole('region', { name: 'Публікація OLX' }))
 }
 
+it('lets the part OLX draft override the shared contact and location', async () => {
+  cabinetMock.snapshot.permissions.add('olx.publications.manage')
+  olxMocks.connection.mockResolvedValue({
+    ...connectedOlx,
+    accountId: 'seller-1',
+  })
+  olxMocks.publication.mockResolvedValue({
+    state: 'draft',
+    canWrite: true,
+    content: null,
+  })
+  olxMocks.categories.mockResolvedValue([])
+  olxMocks.preparation.mockResolvedValue({
+    part: { title: 'Передня фара Volkswagen', status: 'available', photos: [] },
+    suggestions: [],
+    listingSettings: {
+      contactName: 'Спільний контакт',
+      contactPhone: '+380500000000',
+      cityId: 1,
+      districtId: 11,
+    },
+  })
+  olxMocks.city.mockResolvedValue({
+    id: 1,
+    name: 'Львів',
+    region: 'Львівська область',
+  })
+  olxMocks.cities.mockResolvedValue([
+    { id: 2, name: 'Київ', region: 'Київська область' },
+  ])
+  olxMocks.districts.mockImplementation((id: number) =>
+    Promise.resolve(
+      id === 1
+        ? [{ id: 11, name: 'Личаківський' }]
+        : [{ id: 22, name: 'Подільський' }],
+    ),
+  )
+  olxMocks.saveDraft.mockResolvedValue({
+    state: 'draft',
+    canWrite: true,
+    revision: 'saved',
+  })
+
+  const page = await openOlxDetails()
+  const user = userEvent.setup()
+  const contact = await page.findByRole('textbox', {
+    name: 'Ім’я контактної особи',
+  })
+  const phone = page.getByRole('textbox', { name: 'Телефон (необов’язково)' })
+  expect(contact).toHaveValue('Спільний контакт')
+  expect(phone).toHaveValue('+380500000000')
+  expect(
+    await page.findByRole('button', { name: 'Район міста' }),
+  ).toHaveTextContent('Личаківський')
+  await user.clear(contact)
+  await user.type(contact, 'Контакт оголошення')
+  await user.clear(phone)
+  await user.click(page.getByRole('button', { name: 'Місто OLX' }))
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'Ки' },
+  })
+  await user.click(await screen.findByRole('option', { name: /Київ/ }))
+  const district = await page.findByRole('button', { name: 'Район міста' })
+  expect(district).not.toHaveTextContent('Личаківський')
+  await user.click(district)
+  await user.click(await screen.findByRole('option', { name: 'Подільський' }))
+  const check = page.getByRole('button', { name: 'Перевірити дані' })
+  const save = page.getByRole('button', { name: 'Зберегти чернетку' })
+  expect(check.compareDocumentPosition(save)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+  await user.click(save)
+
+  expect(olxMocks.saveDraft).toHaveBeenCalledWith(
+    'part-1',
+    expect.objectContaining({
+      useDraftSellerDetails: true,
+      contactName: 'Контакт оголошення',
+      contactPhone: '',
+      cityId: 2,
+      districtId: 22,
+    }),
+    null,
+    expect.anything(),
+  )
+})
+
+it('keeps the OLX draft open while the category catalogue is unavailable', async () => {
+  cabinetMock.snapshot.permissions.add('olx.publications.manage')
+  olxMocks.connection.mockResolvedValue(connectedOlx)
+  olxMocks.publication.mockResolvedValue({ state: 'draft', canWrite: true })
+  olxMocks.preparation.mockResolvedValue({
+    part: { title: 'Скло лобове Model Y', status: 'available', photos: [] },
+    suggestions: [],
+  })
+  const catalogue = [
+    {
+      id: 3987,
+      name: 'Скло вітрове (лобове)',
+      path: 'Автоскло / Скло вітрове (лобове)',
+    },
+  ]
+  olxMocks.categories
+    .mockRejectedValueOnce(new Error('Catalogue unavailable'))
+    .mockResolvedValue(catalogue)
+  olxMocks.attributes.mockResolvedValue([])
+  openPartWithNotes(undefined, true, undefined, { name: 'Скло лобове Model Y' })
+
+  const draft = within(
+    await screen.findByRole('region', { name: 'Чернетка оголошення' }),
+  )
+  const description = draft.getByLabelText(/Публічний опис/)
+  expect(description).toBeEnabled()
+  fireEvent.change(description, { target: { value: 'Змінений опис' } })
+  const category = within(
+    screen.getByRole('region', { name: 'Категорія та характеристики' }),
+  )
+  expect(category.getByRole('button', { name: 'Категорія OLX' })).toBeDisabled()
+  expect(
+    category.getByText('Не вдалося завантажити каталог категорій OLX.'),
+  ).toBeVisible()
+  await userEvent.click(
+    category.getByRole('button', { name: 'Спробувати ще раз' }),
+  )
+
+  await vi.waitFor(() =>
+    expect(
+      category.getByRole('button', { name: 'Категорія OLX' }),
+    ).toHaveTextContent(catalogue[0]!.name),
+  )
+  expect(screen.getByLabelText(/Публічний опис/)).toHaveValue('Змінений опис')
+  expect(olxMocks.preparation).toHaveBeenCalledOnce()
+  expect(olxMocks.categories).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['Скло лобове Model Y вертикальний обігрів', true],
+  ['Кріплення лобового скла Model Y', false],
+] as const)(
+  'uses an exact OLX catalogue match for %s',
+  async (name, exactMatch) => {
+    cabinetMock.snapshot.permissions.add('olx.publications.manage')
+    olxMocks.connection.mockResolvedValue(connectedOlx)
+    olxMocks.publication.mockResolvedValue({ state: 'draft', canWrite: true })
+    const windshield = {
+      id: 3987,
+      name: 'Скло вітрове (лобове)',
+      path: 'Запчастини / Автозапчастини / Деталі кузова / Скло вітрове (лобове)',
+    }
+    const suggestions = [
+      {
+        id: 1,
+        name: 'Інші автоаксесуари',
+        path: 'Запчастини / Аксесуари для авто',
+      },
+      { id: 2, name: 'Запчастини для вантажівок', path: 'Запчастини' },
+    ]
+    olxMocks.categories.mockResolvedValue([...suggestions, windshield])
+    olxMocks.preparation.mockResolvedValue({
+      part: { title: name, status: 'available', photos: [] },
+      suggestions,
+    })
+    olxMocks.attributes.mockResolvedValue([
+      {
+        code: 'glass_color',
+        label: 'Колір скла',
+        values: [{ code: 'clear', label: 'Прозоре' }],
+      },
+      {
+        code: 'stripe_color',
+        label: 'Колір смуги',
+        values: [{ code: 'grey', label: 'Сірий' }],
+      },
+      { code: 'part_number', label: 'Номер запчастини', values: [] },
+      { code: 'compatibility_list', label: 'Список сумісності', values: [] },
+    ])
+    openPartWithNotes(undefined, true, undefined, { name, categoryId: null })
+
+    const category = await screen.findByRole('button', {
+      name: 'Категорія OLX',
+    })
+    expect(category).toHaveTextContent(
+      exactMatch ? windshield.name : 'Оберіть зі списку',
+    )
+    if (exactMatch) {
+      expect(category).toHaveAccessibleDescription(windshield.path)
+      expect(
+        screen.queryByRole('button', { name: /Інші автоаксесуари/ }),
+      ).toBeNull()
+      await vi.waitFor(() =>
+        expect(olxMocks.attributes).toHaveBeenCalledWith(
+          windshield.id,
+          expect.anything(),
+        ),
+      )
+      const oem = await screen.findByRole('textbox', { name: 'OEM-код' })
+      const model = screen.getByRole('button', { name: 'Модель або покоління' })
+      const glass = screen.getByRole('button', { name: 'Колір скла' })
+      const stripe = screen.getByRole('button', { name: 'Колір смуги' })
+      expect(oem.compareDocumentPosition(model)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(model.compareDocumentPosition(glass)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(glass.compareDocumentPosition(stripe)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    } else {
+      expect(olxMocks.attributes).not.toHaveBeenCalled()
+      const suggestion = screen.getByRole('button', {
+        name: /Інші автоаксесуари/,
+      })
+      await userEvent.click(suggestion)
+      expect(category).toHaveTextContent('Інші автоаксесуари')
+      expect(suggestion).not.toBeInTheDocument()
+    }
+  },
+)
+
+it.each([
+  { hasDraft: false, quantityAvailable: 1, partType: null },
+  { hasDraft: true, quantityAvailable: 1, partType: null },
+  { hasDraft: false, quantityAvailable: 0, partType: 'analog' },
+])(
+  'fills the OLX tab with stock $quantityAvailable and saved draft $hasDraft',
+  async ({ hasDraft, quantityAvailable, partType }) => {
+    cabinetMock.snapshot.permissions.add('olx.publications.manage')
+    olxMocks.connection.mockResolvedValue({
+      ...connectedOlx,
+      accountId: 'seller-1',
+    })
+    const lights = { id: 2544, name: 'Фари', path: 'Запчастини / Фари' }
+    const mirrors = {
+      id: 2545,
+      name: 'Дзеркала',
+      path: 'Запчастини / Дзеркала',
+    }
+    const existing = hasDraft
+      ? {
+          ...batchContent,
+          publicDescription: 'Мій збережений опис',
+          advertiserType: 'private',
+          categoryId: mirrors.id,
+          cityId: null,
+          attributes: {
+            state: ['used'],
+            part_number: ['MANUAL-001'],
+            parts_type: ['analog'],
+          },
+        }
+      : null
+    partMocks.categories.mockResolvedValueOnce([
+      { id: 7, olxCategoryId: lights.id, name: 'Фари', isLeaf: true },
+    ])
+    olxMocks.categories.mockResolvedValue([lights, mirrors])
+    olxMocks.publication.mockResolvedValue({
+      state: 'draft',
+      canWrite: true,
+      content: existing,
+    })
+    const status = quantityAvailable > 0 ? 'available' : 'reserved'
+    const part = { title: 'Фара передня Volkswagen', status, photos: [] }
+    const vehicle =
+      quantityAvailable === 0
+        ? {
+            code: 'orn:olxua:vehicleparts:model:3e7036dc-c4ff-4d5b-84ce-f3ebbecd30e8',
+            label: 'Rivian R1S',
+            make: 'Rivian',
+          }
+        : {
+            code: 'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
+            label: 'Volkswagen ID.4',
+            make: 'Volkswagen',
+          }
+    olxMocks.preparation.mockResolvedValue({
+      part,
+      suggestions: [mirrors],
+      suggestedAdvertiserType: 'business',
+      suggestedVehicle: vehicle,
+    })
+    olxMocks.attributes.mockResolvedValue([
+      {
+        code: 'state',
+        label: 'Стан OLX',
+        values: [
+          { code: 'used', label: 'Вживане' },
+          { code: 'new', label: 'Нове' },
+        ],
+      },
+      { code: 'part_number', label: 'Номер запчастини', values: [] },
+      { code: 'part_num', label: 'Код запчастини', values: [] },
+      {
+        code: 'parts_type',
+        label: 'Тип запчастини',
+        values: [
+          { code: 'original', label: 'Оригінал' },
+          { code: 'analog', label: 'Аналог' },
+        ],
+      },
+      {
+        code: 'car_brand',
+        label: 'Підходить для авто',
+        values: [
+          { code: 'volkswagen', label: 'Volkswagen' },
+          { code: 'other', label: 'Інша марка' },
+          { code: 'bmw', label: 'BMW' },
+        ],
+      },
+      { code: 'compatibility_list', label: 'Список сумісності', values: [] },
+    ])
+
+    openPartWithNotes(undefined, true, undefined, {
+      categoryId: 7,
+      condition: 'new',
+      oemCode: 'VW-001',
+      externalCode: 'RZ-001',
+      carBrand: vehicle.make,
+      partType,
+      quantityAvailable,
+      status,
+    })
+    const page = within(
+      await screen.findByRole('region', { name: 'Публікація OLX' }),
+    )
+    expect(
+      await page.findByRole('button', { name: 'Стан OLX' }),
+    ).toHaveTextContent(hasDraft ? 'Вживане' : 'Нове')
+    expect(
+      page.getByRole('button', { name: 'Категорія OLX' }),
+    ).toHaveTextContent(hasDraft ? 'Дзеркала' : 'Фари')
+    const manufacturerPartNumber = page.getByRole('textbox', {
+      name: 'OEM-код',
+    })
+    expect(manufacturerPartNumber).toHaveAccessibleDescription(
+      'Шукайте на деталі або в каталозі виробника.',
+    )
+    expect(manufacturerPartNumber).toHaveValue(
+      hasDraft ? 'MANUAL-001' : 'VW-001',
+    )
+    expect(
+      page.getByRole('button', { name: 'Тип продавця' }),
+    ).toHaveTextContent(hasDraft ? 'Приватна особа' : 'Бізнес')
+    expect(
+      page.getByRole('button', { name: 'Тип запчастини' }),
+    ).toHaveTextContent(hasDraft || partType ? 'Аналог' : 'Оригінал')
+    const vehiclePicker = page.getByRole('button', {
+      name: 'Модель або покоління',
+    })
+    expect(vehiclePicker).toHaveTextContent(
+      hasDraft ? 'Оберіть зі списку' : vehicle.label,
+    )
+    const description = (
+      page.getByLabelText(/Публічний опис/) as HTMLTextAreaElement
+    ).value
+    if (!hasDraft) {
+      expect(
+        page.getByRole('button', { name: 'Підходить для авто' }),
+      ).toHaveTextContent(
+        quantityAvailable === 0 ? 'Rivian (Інша марка)' : 'Volkswagen',
+      )
+      const stockReference = page.getByRole('textbox', {
+        name: 'Складський артикул',
+      })
+      expect(stockReference).toHaveAccessibleDescription(
+        'Ваш код для обліку деталі, наприклад RZ-001.',
+      )
+      expect(stockReference).toHaveValue('RZ-001')
+      expect(description).not.toContain('напишіть у чат OLX')
+    }
+    expect(description).toContain(hasDraft ? 'Мій збережений опис' : 'VW-001')
+    expect(olxMocks.saveDraft).not.toHaveBeenCalled()
+    expect(olxMocks.publish).not.toHaveBeenCalled()
+    if (quantityAvailable === 0) {
+      expect(page.getByText(/Доступний залишок — 0/)).toBeVisible()
+      expect(page.getByLabelText(/Публічний опис/)).toBeEnabled()
+      expect(page.getByRole('button', { name: 'Категорія OLX' })).toBeEnabled()
+      const generation = {
+        code: 'orn:olxua:vehicleparts:model:19e77057-4cd7-4a85-b77f-977486294cc0',
+        label: 'BMW Seria 3 F30/F31 (2012–2020)',
+        make: 'BMW',
+      }
+      olxMocks.preview.mockResolvedValue({ part, issues: [] })
+      await userEvent.click(
+        page.getByRole('button', { name: 'Перевірити дані' }),
+      )
+      expect(olxMocks.preview).toHaveBeenCalledWith(
+        'part-1',
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            car_brand: ['other'],
+            compatibility_list: [vehicle.code],
+          }),
+        }),
+        expect.anything(),
+      )
+      olxMocks.compatibilityModels.mockResolvedValue([generation])
+      await userEvent.click(vehiclePicker)
+      fireEvent.change(await screen.findByRole('searchbox'), {
+        target: { value: 'BMW F30' },
+      })
+      await userEvent.click(
+        await screen.findByRole('option', { name: generation.label }),
+      )
+      expect(vehiclePicker).toHaveTextContent(generation.label)
+      expect(
+        page.getByRole('button', { name: 'Підходить для авто' }),
+      ).toHaveTextContent('BMW')
+      olxMocks.preview.mockResolvedValue({ part, issues: [] })
+      await userEvent.click(
+        page.getByRole('button', { name: 'Перевірити дані' }),
+      )
+      await vi.waitFor(() => expect(olxMocks.preview).toHaveBeenCalled())
+      expect(
+        page.getByRole('button', { name: 'Опублікувати на OLX' }),
+      ).toBeDisabled()
+      olxMocks.saveDraft.mockResolvedValue({
+        state: 'draft',
+        canWrite: true,
+        revision: 'saved',
+      })
+      await userEvent.click(
+        page.getByRole('button', { name: 'Зберегти чернетку' }),
+      )
+      expect(olxMocks.saveDraft).toHaveBeenCalledOnce()
+      expect(olxMocks.saveDraft).toHaveBeenCalledWith(
+        'part-1',
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            car_brand: ['bmw'],
+            compatibility_list: [generation.code],
+          }),
+        }),
+        null,
+        expect.anything(),
+      )
+      expect(olxMocks.publish).not.toHaveBeenCalled()
+    }
+  },
+)
+
 it('lets a manager grant publication access while the part form is still loading', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   cabinetMock.snapshot.permissions.add('olx.integration.manage')
-  olxMocks.connection.mockResolvedValue({ ...connectedOlx, scope: 'v2 read' })
+  const account = { ...connectedOlx, scope: 'v2 read' }
+  let resolveConnection!: (value: typeof account) => void
+  const connection = new Promise<typeof account>((resolve) => {
+    resolveConnection = resolve
+  })
+  olxMocks.connection.mockReturnValue(connection)
   olxMocks.preparation.mockReturnValue(new Promise(() => undefined))
   const start = {
     launchUrl: 'https://api.example.test/api/v1/integrations/olx/oauth/launch',
@@ -5619,10 +6027,26 @@ it('lets a manager grant publication access while the part form is still loading
   }
   olxMocks.startWriteOAuth.mockResolvedValue(start)
 
-  const publication = await openOlxDetails()
-  const grant = await publication.findByRole('button', {
+  openPartWithNotes(undefined, true)
+  const connectionLoading = await screen.findByRole('region', {
+    name: 'Завантажуємо стан OLX…',
+  })
+  expect(connectionLoading).toHaveAttribute('aria-busy', 'true')
+  expect(
+    within(connectionLoading).getByText('Чернетка оголошення'),
+  ).toBeVisible()
+  resolveConnection(account)
+  const grant = await screen.findByRole('button', {
     name: 'Дозволити публікацію в OLX',
   })
+  const publication = within(
+    screen.getByRole('region', { name: 'Публікація OLX' }),
+  )
+  const formLoading = publication.getByRole('region', {
+    name: 'Завантажуємо форму публікації OLX',
+  })
+  expect(formLoading).toHaveAttribute('aria-busy', 'true')
+  expect(within(formLoading).getByText('З картки запчастини')).toBeVisible()
   expect(publication.queryByLabelText(/Публічний опис/)).toBeNull()
   expect(olxMocks.startWriteOAuth).not.toHaveBeenCalled()
   await userEvent.click(grant)
@@ -5631,7 +6055,7 @@ it('lets a manager grant publication access while the part form is still loading
   expect(olxMocks.publish).not.toHaveBeenCalled()
 })
 
-it('links a selected account advert from the part card without publishing a duplicate', async () => {
+it('links an older account advert found by exact number without publishing a duplicate', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   cabinetMock.snapshot.permissions.delete('parts.manage')
   olxMocks.connection.mockResolvedValue(connectedOlx)
@@ -5642,22 +6066,29 @@ it('links a selected account advert from the part card without publishing a dupl
     canLinkExisting: true,
     revision: 'draft-1',
   })
-  olxMocks.adverts.mockResolvedValue({
-    page: 1,
-    hasMore: false,
-    items: [
-      { id: '123', title: 'Фара з кабінету OLX', status: 'active' },
-      {
-        id: '456',
-        title: 'Прив’язана фара',
-        status: 'active',
-        linkedPart: { partId: 'another-part', partName: 'Фара права' },
-      },
-    ],
-  })
+  olxMocks.adverts
+    .mockResolvedValueOnce({
+      page: 1,
+      hasMore: false,
+      items: [
+        {
+          id: '456',
+          title: 'Прив’язана фара',
+          status: 'active',
+          linkedPart: { partId: 'another-part', partName: 'Фара права' },
+        },
+      ],
+    })
+    .mockResolvedValue({
+      page: 1,
+      hasMore: false,
+      items: [
+        { id: '922092133', title: 'Фара з кабінету OLX', status: 'active' },
+      ],
+    })
   const linked = {
     state: 'update_pending',
-    advertId: '123',
+    advertId: '922092133',
     canWrite: true,
     canLinkExisting: false,
     revision: 'revision-2',
@@ -5682,17 +6113,26 @@ it('links a selected account advert from the part card without publishing a dupl
   })
   expect(confirm.closest('.rz-sheet__foot')).not.toBeNull()
   expect(confirm).toBeDisabled()
-  expect(sheet.getByRole('radio', { name: /Прив’язана фара/ })).toBeDisabled()
+  expect(
+    await sheet.findByRole('radio', { name: /Прив’язана фара/ }),
+  ).toBeDisabled()
+  fireEvent.change(sheet.getByRole('searchbox'), {
+    target: { value: 'Оголошення № 922092133' },
+  })
   await user.click(
     await sheet.findByRole('radio', { name: /Фара з кабінету OLX/ }),
+  )
+  expect(olxMocks.adverts).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({ advertId: '922092133' }),
   )
   expect(sheet.getByText(/Телефон і місто/)).toBeVisible()
   expect(olxMocks.link).not.toHaveBeenCalled()
   await user.click(confirm)
-  expect(await card.findByText('№ 123')).toBeVisible()
+  expect(await card.findByText('№ 922092133')).toBeVisible()
   expect(olxMocks.link).toHaveBeenCalledExactlyOnceWith(
     'part-1',
-    '123',
+    '922092133',
     'draft-1',
     expect.anything(),
   )

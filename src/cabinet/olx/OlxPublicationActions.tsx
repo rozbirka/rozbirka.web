@@ -166,7 +166,7 @@ export function OlxPublicationActions({
       inFlight.current ||
       !signal ||
       signal.aborted ||
-      (action === 'publish' && publication.excluded)
+      (action === 'publish' && (!partAvailable || publication.excluded))
     )
       return
     inFlight.current = true
@@ -430,6 +430,7 @@ export function OlxPublicationActions({
           disabled={
             busy ||
             blocked === true ||
+            !partAvailable ||
             !publication.canWrite ||
             publication.excluded === true
           }
@@ -674,6 +675,7 @@ export function OlxPublicationActions({
                     busy ||
                     blocked === true ||
                     !canEdit ||
+                    !partAvailable ||
                     !publication.canWrite ||
                     preview?.issues.length !== 0 ||
                     (state === 'rejected' && issues.length > 0)
@@ -742,8 +744,8 @@ export function OlxPublicationActions({
         {editor?.actionsTarget &&
           createPortal(
             <>
-              {saveButton}
               {editor.checkAction}
+              {saveButton}
             </>,
             editor.actionsTarget,
           )}

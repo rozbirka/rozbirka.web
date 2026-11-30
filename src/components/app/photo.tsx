@@ -460,15 +460,22 @@ function photoGridClassName(
 }
 
 /** Pending record photos use the exact same tracks as the loaded strip. */
-export function PhotoStripSkeleton() {
+export function PhotoStripSkeleton({
+  variant = 'tiles',
+}: {
+  variant?: 'compact' | 'tiles'
+}) {
   return (
     <div
       aria-hidden
-      className={photoGridClassName('tiles', 'strip', 'overflow-hidden')}
+      className={photoGridClassName(variant, 'strip', 'overflow-hidden')}
     >
       {[0, 1, 2, 3].map((index) => (
         <Skeleton
-          className="aspect-4/3 h-auto w-full rounded-control"
+          className={cn(
+            'h-auto w-full rounded-control',
+            variant === 'tiles' ? 'aspect-4/3' : 'aspect-square',
+          )}
           key={index}
         />
       ))}

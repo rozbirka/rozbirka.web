@@ -23,7 +23,6 @@ import { FEATURE_FLAGS } from '@/api/feature-flags'
 import {
   ArrowLeft,
   Check,
-  ChevronLeft,
   ChevronRight,
   Lock,
   Inbox,
@@ -79,7 +78,12 @@ import { intakeFormMessages } from './intake-form-messages'
 import { intakesMessages } from './messages'
 import { useCabinet } from '../CabinetContext'
 import { Kpi, KpiStrip } from '../redesign-kpi'
-import { Crumbs, RedesignShell, RedesignTitle } from '../redesign-shell'
+import {
+  Crumbs,
+  FormBackLink,
+  RedesignShell,
+  RedesignTitle,
+} from '../redesign-shell'
 import type { CabinetModuleScreenProps } from '../ModuleBoundary'
 import { MediaPicker } from '../cars/CarsScreen'
 import { CompatibilityRowCard, ConditionTile } from '../parts/PartFormChoices'
@@ -1053,21 +1057,6 @@ function IntakeDetail({ base, intakeId }: { base: string; intakeId: string }) {
   )
 }
 
-/**
- * The way back, at the head of the breadcrumb: a quiet small button, so the
- * crumb trail after it still reads as the path.
- */
-function BackLink({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Button asChild size="sm" variant="quiet">
-      <Link to={to}>
-        <ChevronLeft aria-hidden />
-        {children}
-      </Link>
-    </Button>
-  )
-}
-
 function IntakeForm({
   title,
   intakeId,
@@ -1278,9 +1267,13 @@ function IntakeForm({
         }
         crumb={
           <>
-            <BackLink to={backTo}>
-              {intakeId ? tf('backToIntake') : t('backToIntakes')}
-            </BackLink>
+            <FormBackLink to={backTo}>
+              {intakeId
+                ? tf('backToIntake')
+                : backTo === base
+                  ? t('backToIntakes')
+                  : tc('back')}
+            </FormBackLink>
             <span className="hidden min-w-0 items-center gap-1.5 sm:flex">
               <span>{t('eyebrow')}</span>
               <ChevronRight aria-hidden className="size-3" />
@@ -1822,6 +1815,7 @@ function PartForm({
   return (
     <FormPage
       backTo={backTo}
+      backLabel={tf('backToIntake')}
       busy={busy}
       description={
         <>

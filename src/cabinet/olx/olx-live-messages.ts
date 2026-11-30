@@ -58,6 +58,8 @@ export const olxLiveMessages = defineMessages({
     coreDescriptionHint: 'Опис береться з картки запчастини.',
     listingDefaultsHint:
       'Поля зі спільних налаштувань застосовуються до нових оголошень.',
+    listingEditableDefaultsHint:
+      'Підставлені значення можна змінити для цього оголошення.',
     listingSuffixHint:
       'Спільний текст із налаштувань додається наприкінці опису.',
     advertsPagination: 'Сторінки оголошень',
@@ -136,6 +138,7 @@ export const olxLiveMessages = defineMessages({
       'Для цієї назви немає підказок OLX. Скористайтеся пошуком у списку категорій.',
     categoryError:
       'Не вдалося завантажити характеристики. Повторіть запит для вибраної категорії.',
+    categoryCatalogueError: 'Не вдалося завантажити каталог категорій OLX.',
     description: 'Публічний опис',
     fillDescriptionFromPart: 'Заповнити з картки',
     fillDescriptionFailed:
@@ -177,6 +180,10 @@ export const olxLiveMessages = defineMessages({
     coreHint: 'Назва й ціна зберігаються в картці запчастини.',
     multipleHint: 'Можна вибрати кілька значень.',
     searchAttribute: 'Пошук значення',
+    stockReference: 'Складський артикул',
+    stockReferenceHint: 'Ваш код для обліку деталі, наприклад RZ-001.',
+    manufacturerPartNumber: 'OEM-код',
+    manufacturerPartNumberHint: 'Шукайте на деталі або в каталозі виробника.',
     multipleTextHint: 'Кожне значення з нового рядка.',
     unknown: 'Невідомий статус: {status}',
     new: 'На модерації',
@@ -216,6 +223,10 @@ export const olxLiveMessages = defineMessages({
     compatibilityListHint:
       'Вибір авто з каталогу OLX тут недоступний. Залиште поле порожнім і вкажіть марку та модель у публічному описі.',
     clearCompatibilityList: 'Очистити список',
+    compatibilityVehicle: 'Модель або покоління',
+    compatibilityVehicleSearch: 'Введіть марку, модель або покоління',
+    compatibilityVehicleUnknown: 'Назва моделі недоступна',
+    compatibilityVehicleError: 'Не вдалося завантажити каталог авто.',
     checkIssue: 'Перевірте дані оголошення.',
   },
   'en-GB': {
@@ -224,6 +235,8 @@ export const olxLiveMessages = defineMessages({
     coreDescriptionHint: 'This description comes from the spare part record.',
     listingDefaultsHint:
       'Shared listing settings supply these fields for new adverts.',
+    listingEditableDefaultsHint:
+      'You can change the suggested values for this advert.',
     listingSuffixHint:
       'The shared text from settings is added at the end of the description.',
     advertsPagination: 'Advert pages',
@@ -302,6 +315,7 @@ export const olxLiveMessages = defineMessages({
       'OLX has no suggestions for this title. Search the category list to choose one.',
     categoryError:
       'Could not load attributes. Retry for the selected category.',
+    categoryCatalogueError: 'Could not load the OLX category catalogue.',
     description: 'Public description',
     fillDescriptionFromPart: 'Fill from part record',
     fillDescriptionFailed:
@@ -344,6 +358,12 @@ export const olxLiveMessages = defineMessages({
     coreHint: 'The name and price are saved to the part record.',
     multipleHint: 'You can choose more than one value.',
     searchAttribute: 'Search values',
+    stockReference: 'Stock reference',
+    stockReferenceHint:
+      'Your inventory code for this part, for example RZ-001.',
+    manufacturerPartNumber: 'OEM code',
+    manufacturerPartNumberHint:
+      'Find it on the part or in the manufacturer’s catalogue.',
     multipleTextHint: 'Enter each value on a new line.',
     unknown: 'Unknown status: {status}',
     new: 'Awaiting moderation',
@@ -383,6 +403,10 @@ export const olxLiveMessages = defineMessages({
     compatibilityListHint:
       'The OLX vehicle catalogue is unavailable here. Leave this field blank and add the make and model to the public description.',
     clearCompatibilityList: 'Clear the list',
+    compatibilityVehicle: 'Model or generation',
+    compatibilityVehicleSearch: 'Enter a make, model or generation',
+    compatibilityVehicleUnknown: 'Model name unavailable',
+    compatibilityVehicleError: 'Could not load the vehicle catalogue.',
     checkIssue: 'Check the advert details.',
   },
   pl: {
@@ -391,6 +415,8 @@ export const olxLiveMessages = defineMessages({
     coreDescriptionHint: 'Opis pochodzi z karty części.',
     listingDefaultsHint:
       'Ustawienia ogłoszeń uzupełniają te pola w nowych ogłoszeniach.',
+    listingEditableDefaultsHint:
+      'Możesz zmienić podpowiedziane wartości dla tego ogłoszenia.',
     listingSuffixHint: 'Wspólny tekst z ustawień jest dodawany na końcu opisu.',
     advertsPagination: 'Strony ogłoszeń',
     classification: 'Kategoria i parametry',
@@ -468,6 +494,7 @@ export const olxLiveMessages = defineMessages({
       'OLX nie ma sugestii dla tej nazwy. Wyszukaj kategorię na liście.',
     categoryError:
       'Nie udało się wczytać cech. Ponów pobieranie dla wybranej kategorii.',
+    categoryCatalogueError: 'Nie udało się wczytać katalogu kategorii OLX.',
     description: 'Opis publiczny',
     fillDescriptionFromPart: 'Uzupełnij danymi części',
     fillDescriptionFailed:
@@ -511,6 +538,11 @@ export const olxLiveMessages = defineMessages({
     coreHint: 'Nazwa i cena są zapisywane w karcie części.',
     multipleHint: 'Możesz wybrać kilka wartości.',
     searchAttribute: 'Szukaj wartości',
+    stockReference: 'Indeks magazynowy',
+    stockReferenceHint: 'Twój kod ewidencyjny części, na przykład RZ-001.',
+    manufacturerPartNumber: 'Kod OEM',
+    manufacturerPartNumberHint:
+      'Znajdziesz go na części lub w katalogu producenta.',
     multipleTextHint: 'Każda wartość w nowym wierszu.',
     unknown: 'Nieznany status: {status}',
     new: 'Oczekuje na moderację',
@@ -550,6 +582,10 @@ export const olxLiveMessages = defineMessages({
     compatibilityListHint:
       'Katalog pojazdów OLX jest tutaj niedostępny. Pozostaw to pole puste i podaj markę oraz model w publicznym opisie.',
     clearCompatibilityList: 'Wyczyść listę',
+    compatibilityVehicle: 'Model lub generacja',
+    compatibilityVehicleSearch: 'Wpisz markę, model lub generację',
+    compatibilityVehicleUnknown: 'Nazwa modelu niedostępna',
+    compatibilityVehicleError: 'Nie udało się wczytać katalogu pojazdów.',
     checkIssue: 'Sprawdź dane ogłoszenia.',
   },
 })

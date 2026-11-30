@@ -1,9 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { ChevronLeft } from 'lucide-react'
-import { Button, PanelFooter } from '@/components/app'
-import { commonMessages, useT } from '@/i18n'
-import { Crumbs, RedesignShell, RedesignTitle } from './redesign-shell'
+import { PanelFooter } from '@/components/app'
+import {
+  Crumbs,
+  FormBackLink,
+  RedesignShell,
+  RedesignTitle,
+} from './redesign-shell'
 
 /** A route-based form using the same page, sections and actions as the cabinet. */
 export function FormPage({
@@ -11,6 +13,7 @@ export function FormPage({
   context,
   description,
   backTo,
+  backLabel,
   busy = false,
   actions,
   footerNote,
@@ -20,13 +23,12 @@ export function FormPage({
   context: ReactNode
   description?: ReactNode
   backTo: string
+  backLabel: string
   busy?: boolean
   actions: ReactNode
   footerNote?: ReactNode
   children: ReactNode
 }) {
-  const navigate = useNavigate()
-  const t = useT(commonMessages)
   const page = useRef<HTMLElement>(null)
   useEffect(() => {
     const heading = page.current?.querySelector('h1')
@@ -45,10 +47,9 @@ export function FormPage({
       <RedesignShell
         crumb={
           <>
-            <Button disabled={busy} onClick={() => void navigate(backTo)}>
-              <ChevronLeft aria-hidden />
-              {t('back')}
-            </Button>
+            <FormBackLink to={backTo} disabled={busy}>
+              {backLabel}
+            </FormBackLink>
             <Crumbs items={[context, title]} />
           </>
         }
