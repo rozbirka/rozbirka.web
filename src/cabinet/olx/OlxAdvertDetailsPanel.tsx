@@ -149,9 +149,9 @@ function AdvertContentSkeleton() {
 function AdvertContent({ details }: { details: OlxAdvertDetails }) {
   const t = useT(olxAdvertDetailsMessages)
   const values = [
-    ['category', details.categoryName || details.categoryId],
-    ['city', details.cityName || details.cityId],
-    ['district', details.districtName || details.districtId],
+    ['category', details.categoryName ?? details.categoryId],
+    ['city', details.cityName ?? details.cityId],
+    ['district', details.districtName ?? details.districtId],
     [
       'advertiserType',
       details.advertiserType === 'private'

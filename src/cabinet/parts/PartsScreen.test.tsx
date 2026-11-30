@@ -5921,9 +5921,8 @@ it.each([
     expect(vehiclePicker).toHaveTextContent(
       hasDraft ? 'Оберіть зі списку' : vehicle.label,
     )
-    const description = (
-      page.getByLabelText(/Публічний опис/) as HTMLTextAreaElement
-    ).value
+    const description =
+      page.getByLabelText<HTMLTextAreaElement>(/Публічний опис/).value
     if (!hasDraft) {
       expect(
         page.getByRole('button', { name: 'Підходить для авто' }),
@@ -5957,13 +5956,15 @@ it.each([
       )
       expect(olxMocks.preview).toHaveBeenCalledWith(
         'part-1',
-        expect.objectContaining({
-          attributes: expect.objectContaining({
-            car_brand: ['other'],
-            compatibility_list: [vehicle.code],
-          }),
-        }),
         expect.anything(),
+        expect.anything(),
+      )
+      expect(olxMocks.preview.mock.calls[0]?.[1]).toHaveProperty(
+        'attributes',
+        expect.objectContaining({
+          car_brand: ['other'],
+          compatibility_list: [vehicle.code],
+        }),
       )
       olxMocks.compatibilityModels.mockResolvedValue([generation])
       await userEvent.click(vehiclePicker)
@@ -5996,14 +5997,16 @@ it.each([
       expect(olxMocks.saveDraft).toHaveBeenCalledOnce()
       expect(olxMocks.saveDraft).toHaveBeenCalledWith(
         'part-1',
-        expect.objectContaining({
-          attributes: expect.objectContaining({
-            car_brand: ['bmw'],
-            compatibility_list: [generation.code],
-          }),
-        }),
+        expect.anything(),
         null,
         expect.anything(),
+      )
+      expect(olxMocks.saveDraft.mock.calls[0]?.[1]).toHaveProperty(
+        'attributes',
+        expect.objectContaining({
+          car_brand: ['bmw'],
+          compatibility_list: [generation.code],
+        }),
       )
       expect(olxMocks.publish).not.toHaveBeenCalled()
     }

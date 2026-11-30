@@ -265,9 +265,15 @@ it('loads the selected OLX advert details even when it is not linked to a part',
     drawer.queryByText(/[ou]rn:olxua:vehicleparts:/),
   ).not.toBeInTheDocument()
   expect(drawer.getByRole('list', { name: 'Фото з OLX' })).toBeVisible()
-  expect(api.advertDetails).toHaveBeenCalledWith('123', 'seller-1', {
-    signal: expect.any(AbortSignal),
-  })
+  expect(api.advertDetails).toHaveBeenCalledWith(
+    '123',
+    'seller-1',
+    expect.anything(),
+  )
+  expect(api.advertDetails.mock.calls[0]?.[2]).toHaveProperty(
+    'signal',
+    expect.any(AbortSignal),
+  )
 })
 
 it('loads exact OLX numbers directly, then filters the full account by title and status', async () => {
