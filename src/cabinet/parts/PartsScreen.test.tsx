@@ -1150,7 +1150,7 @@ it('opens part editing as a standalone page and returns to the card', async () =
   ).not.toBeInTheDocument()
   await user.keyboard('{Escape}')
   expect(router.state.location.pathname).toBe('/app/yard/parts/part-1/edit')
-  await user.click(within(drawer).getByRole('button', { name: 'Назад' }))
+  await user.click(within(drawer).getByRole('link', { name: 'До деталі' }))
   expect(router.state.location.pathname).toBe('/app/yard/parts/part-1')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
@@ -6359,7 +6359,7 @@ it('keeps the linked advert status usable when the OLX category catalogue fails'
   })
   const publication = await openOlxDetails()
   expect(await publication.findByText('На модерації')).toBeVisible()
-  expect(publication.getByText('Ще не перевірено')).toBeVisible()
+  expect(publication.getByText('№ 123')).toBeVisible()
   await userEvent.click(
     publication.getByRole('button', { name: 'Оновити статус' }),
   )
