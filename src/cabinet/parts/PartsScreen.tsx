@@ -5,7 +5,7 @@ import { PartCategoryPicker } from './PartCategoryPicker'
 import { PartSourceFilter } from './PartSourceFilter'
 import { PartLocationCard } from './PartLocationCard'
 import { PartNotesCard } from './PartNotesCard'
-import { PartOlxPage } from './PartOlxPage'
+import { PartOlxLoading, PartOlxPage } from './PartOlxPage'
 import { PartOlxDiagnostics } from './PartOlxDiagnostics'
 import { PartOlxListStatus } from './PartOlxListStatus'
 import { PartMarketplaceCard } from './PartMarketplaceCard'
@@ -421,7 +421,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
   const hasOlxIntegrationPermission =
     canReadPartOlx && snapshot.permissions.has('olx.integration.manage')
   const canCheckOlx =
-    (canPublishOlx || hasOlxIntegrationPermission) && (Boolean(partId) || isNew)
+    (canPublishOlx || hasOlxIntegrationPermission) && Boolean(partId)
   const { result: olxConnection } = usePartOlxConnection(canCheckOlx)
   const olxAvailable = olxConnection?.available === true
   const canViewOlx = canPublishOlx && olxAvailable
@@ -768,7 +768,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
   if (isNew)
     return (
       <PartForm
-        canViewOlx={canViewOlx}
         canViewCars={links.cars}
         canViewIntakes={links.intakes}
         requireLatestMutation={requireLatestMutation}
@@ -809,6 +808,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
         canManage={canManage}
         isOlx={isOlx}
         canViewOlx={canViewOlx}
+        isOlxLoading={canPublishOlx && olxConnection === undefined}
         showOlxMarketplace={!canCheckOlx || olxAvailable}
         olxScopeKey={JSON.stringify([targetTenant?.id, snapshot?.generation])}
         olxSettingsHref={olxSettingsHref}
@@ -1751,6 +1751,7 @@ function PartDetailScreen({
   canManage,
   isOlx,
   canViewOlx,
+  isOlxLoading,
   olxScopeKey,
   olxSettingsHref,
   showOlxMarketplace,
@@ -1769,6 +1770,7 @@ function PartDetailScreen({
   canManage: boolean
   isOlx: boolean
   canViewOlx: boolean
+  isOlxLoading: boolean
   olxScopeKey: string
   olxSettingsHref: string | null
   showOlxMarketplace: boolean
@@ -2119,19 +2121,22 @@ function PartDetailScreen({
           )}
         </div>
 
-        {detail && (canViewOlx || olxSettingsHref) && (
-          <nav className="rz-tabs" aria-label={t('partSections')}>
-            <Link to={partHref} aria-current={!isOlx ? 'page' : undefined}>
-              {t('overviewTab')}
-            </Link>
-            <Link
-              to={`${partHref}/olx`}
-              aria-current={isOlx ? 'page' : undefined}
-            >
-              OLX
-            </Link>
-          </nav>
-        )}
+        {detail &&
+          (canViewOlx ||
+            olxSettingsHref !== null ||
+            (isOlx && isOlxLoading)) && (
+            <nav className="rz-tabs" aria-label={t('partSections')}>
+              <Link to={partHref} aria-current={!isOlx ? 'page' : undefined}>
+                {t('overviewTab')}
+              </Link>
+              <Link
+                to={`${partHref}/olx`}
+                aria-current={isOlx ? 'page' : undefined}
+              >
+                OLX
+              </Link>
+            </nav>
+          )}
 
         {deleteError !== null && !confirmingDelete ? (
           <Notice tone="danger">{deleteError}</Notice>
@@ -2154,6 +2159,8 @@ function PartDetailScreen({
             description={t('loadErrorDescription')}
             title={t('loadErrorTitle')}
           />
+        ) : isOlx && (isOlxLoading || (canViewOlx && detail === null)) ? (
+          <PartOlxLoading />
         ) : detail === null ? (
           <CabinetLoadingContent
             module="parts"
@@ -4134,13 +4141,11 @@ function validFormNumbers(values: PartFormValues) {
 
 function PartForm({
   title,
-  canViewOlx,
   canViewCars,
   canViewIntakes,
   requireLatestMutation,
 }: {
   title: string
-  canViewOlx: boolean
   canViewCars: boolean
   canViewIntakes: boolean
   requireLatestMutation: ReturnType<
@@ -4386,15 +4391,6 @@ function PartForm({
           placementFailed = true
         }
       }
-      const olxSaved = await savePartOlxDraft(
-        created.id,
-        values.olxDraft,
-        () =>
-          requireLatestMutation({
-            permission: 'olx.publications.manage',
-            quota: false,
-          }).signal,
-      )
       if (scope.signal.aborted) return
       guard.afterSave(pricing)
       toast?.show({
@@ -4403,10 +4399,7 @@ function PartForm({
       })
       void navigate(
         cabinetPath(cabinet.targetTenant!.slug, 'parts', created.id),
-        {
-          replace: true,
-          state: { olxDraftFailed: !olxSaved },
-        },
+        { replace: true },
       )
     } catch (failure) {
       setError(createFailureMessage(failure, locale))
@@ -4440,6 +4433,7 @@ function PartForm({
   return (
     <FormPage
       backTo={base}
+      backLabel={t('backToParts')}
       busy={pending}
       footerNote={
         <div className="grid gap-2">
@@ -4541,21 +4535,6 @@ function PartForm({
           }
           variant="panel"
         />
-        {canViewOlx && (
-          <PartMarketplaceForm
-            part={{
-              name: values.name,
-              publicDescription: values.publicDescription,
-              price: price.disabled ? null : validFormNumbers(values).price,
-              photoCount: mediaItems.length,
-            }}
-            value={values.olxDraft}
-            onChange={(olxDraft) =>
-              setValues((current) => ({ ...current, olxDraft }))
-            }
-            disabled={pending}
-          />
-        )}
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
     </FormPage>
@@ -4861,6 +4840,7 @@ function PartEdit({
   return (
     <FormPage
       backTo={backTo}
+      backLabel={t('backToPart')}
       busy={pending || deleting}
       description={
         detail?.name ??

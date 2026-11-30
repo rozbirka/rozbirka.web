@@ -16,6 +16,7 @@ import {
 import { commonMessages, useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { tenantRequestScope } from '../tenant-request-scope'
+import { olxAdvertLinkError } from './olx-advert-link-error'
 import { filterOlxAdverts } from './olx-advert-search'
 import {
   olxAdvertStatuses,
@@ -24,7 +25,10 @@ import {
 } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
 import { olxReconciliationMessages } from './olx-reconciliation-messages'
-import { useOlxAdvertCollection } from './use-olx-advert-collection'
+import {
+  useOlxAdvertCollection,
+  useOlxAdvertSearch,
+} from './use-olx-advert-collection'
 
 export function OlxLinkAdvertPanel({
   partId,
@@ -53,11 +57,13 @@ export function OlxLinkAdvertPanel({
   const tc = useT(commonMessages)
   const {
     request,
-    current: result,
+    current: browsed,
     setRequest,
   } = useOlxAdvertCollection(accountId, false)
   const { page, all } = request
   const [search, setSearch] = useState('')
+  const lookup = useOlxAdvertSearch(search, accountId)
+  const result = lookup.active ? lookup.current : browsed
   const [selected, setSelected] = useState('')
   const radioGroup = useId()
   const [busy, setBusy] = useState(false)
@@ -67,7 +73,8 @@ export function OlxLinkAdvertPanel({
   const mutating = useRef<AbortController | null>(null)
   const visible = filterOlxAdverts(result?.adverts ?? [], search)
   const chosen = visible.find(
-    (item) => item.id === selected && !item.linkedPart,
+    (item) =>
+      item.id === selected && !item.linkedPart && item.status !== 'deleted',
   )
 
   useEffect(() => () => mutating.current?.abort(), [])
@@ -97,7 +104,7 @@ export function OlxLinkAdvertPanel({
       if (!signal.aborted) onLinked(value)
     } catch (problem) {
       if (signal.aborted) return
-      const { code, kind } = normalizeApiProblem(problem)
+      const { kind } = normalizeApiProblem(problem)
       // An interrupted response may have committed the link.
       if (kind === 'network' || kind === 'timeout') {
         try {
@@ -111,16 +118,7 @@ export function OlxLinkAdvertPanel({
           if (signal.aborted) return
         }
       }
-      setError(
-        code === 'OLX_ADVERT_ALREADY_LINKED'
-          ? 'linkAlreadyUsed'
-          : code === 'OLX_CONNECTION_CHANGED' ||
-              code === 'OLX_RECONNECT_REQUIRED'
-            ? 'reconnectRequired'
-            : code === 'OLX_ALREADY_CREATED' || code === 'OLX_DRAFT_CHANGED'
-              ? 'linkPartChanged'
-              : 'linkError',
-      )
+      setError(olxAdvertLinkError(problem))
     } finally {
       mutating.current = null
       if (!signal.aborted) {
@@ -172,9 +170,9 @@ export function OlxLinkAdvertPanel({
         <ErrorState
           title={tl('loadError')}
           description={tl('readError')}
-          onRetry={() => changePage(page, all)}
+          onRetry={lookup.active ? lookup.retry : () => changePage(page, all)}
           actions={
-            page > 1 || all ? (
+            !lookup.active && (page > 1 || all) ? (
               <>
                 <Button onClick={() => changePage(page, all)}>
                   {tc('retry')}
@@ -194,9 +192,15 @@ export function OlxLinkAdvertPanel({
               <EmptyState title={tl('empty')} description={tl('emptyHint')} />
             ) : (
               <EmptyState
-                title={tr(
-                  result.hasMore || page > 1 ? 'noMatches' : 'noMatchesAll',
-                )}
+                title={
+                  lookup.exactId
+                    ? t('linkAdvertUnavailable')
+                    : tr(
+                        result.hasMore || (!lookup.active && page > 1)
+                          ? 'noMatches'
+                          : 'noMatchesAll',
+                      )
+                }
               />
             )
           ) : (
@@ -204,6 +208,8 @@ export function OlxLinkAdvertPanel({
               <legend className="text-app-muted mb-2">{t('linkAdvert')}</legend>
               <div className="border-app-line bg-app-raised rounded-panel divide-app-line divide-y overflow-hidden border">
                 {visible.map((advert) => {
+                  const linkable =
+                    !advert.linkedPart && advert.status !== 'deleted'
                   const status = olxAdvertStatuses.find(
                     (value) => value === advert.status,
                   )
@@ -212,7 +218,7 @@ export function OlxLinkAdvertPanel({
                       key={advert.id}
                       className={cn(
                         'grid min-h-row grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2',
-                        !advert.linkedPart &&
+                        linkable &&
                           'hover:bg-app-hover has-checked:bg-app-selected cursor-pointer',
                       )}
                     >
@@ -221,7 +227,7 @@ export function OlxLinkAdvertPanel({
                         className="rz-radio"
                         name={radioGroup}
                         checked={selected === advert.id}
-                        disabled={Boolean(advert.linkedPart)}
+                        disabled={!linkable}
                         onChange={() => {
                           setSelected(advert.id)
                           setError(null)
@@ -267,7 +273,7 @@ export function OlxLinkAdvertPanel({
               </div>
             </fieldset>
           )}
-          {!all && (page > 1 || result.hasMore) && (
+          {!lookup.active && !all && (page > 1 || result.hasMore) && (
             <div className="grid gap-2">
               <p className="rz-caption m-0">{tr('searchScope')}</p>
               <div className="flex flex-wrap items-center gap-2">
@@ -295,6 +301,20 @@ export function OlxLinkAdvertPanel({
                 </Button>
               </div>
             </div>
+          )}
+          {lookup.active && (
+            <Button
+              size="sm"
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                setSelected('')
+                setError(null)
+                lookup.retry()
+              }}
+            >
+              {tl('refresh')}
+            </Button>
           )}
           {visible.length > 0 && (
             <Notice tone={available ? 'info' : 'warn'}>

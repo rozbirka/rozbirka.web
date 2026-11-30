@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Link } from 'react-router'
+import { Button } from '@/components/app'
 import { cn } from '@/lib/utils'
 
 /**
@@ -86,6 +88,33 @@ export function Crumbs({
         )
       })}
     </nav>
+  )
+}
+
+/** Quiet return navigation at the start of a cabinet form's breadcrumb. */
+export function FormBackLink({
+  to,
+  disabled = false,
+  children,
+}: {
+  to: string
+  disabled?: boolean
+  children: ReactNode
+}) {
+  const content = (
+    <>
+      <ChevronLeft aria-hidden />
+      {children}
+    </>
+  )
+  return disabled ? (
+    <Button disabled size="sm" variant="quiet">
+      {content}
+    </Button>
+  ) : (
+    <Button asChild size="sm" variant="quiet">
+      <Link to={to}>{content}</Link>
+    </Button>
   )
 }
 

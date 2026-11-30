@@ -18,6 +18,8 @@ import { clearOlxPartReturn, saveOlxPartReturn } from './olx-part-oauth-return'
 const mocks = vi.hoisted(() => ({
   liveAdverts: vi.fn(),
   localAdverts: vi.fn(),
+  livePublication: vi.fn(),
+  linkAdvert: vi.fn(),
   listingSettings: vi.fn(),
   completeReconciliation: vi.fn(),
   connection: vi.fn(),
@@ -60,6 +62,8 @@ vi.mock('@/api/olx-live', () => ({
   olxLiveApi: {
     adverts: mocks.liveAdverts,
     localAdverts: mocks.localAdverts,
+    publication: mocks.livePublication,
+    link: mocks.linkAdvert,
     completeReconciliation: mocks.completeReconciliation,
   },
 }))
@@ -218,6 +222,90 @@ it('opens the catalog immediately after reconciliation and remembers completion 
   fireEvent.click(screen.getByRole('link', { name: 'Прив’язування' }))
   expect(await screen.findByText('Звірку завершено.')).toBeInTheDocument()
   expect(mocks.connection).toHaveBeenCalledOnce()
+})
+
+it('searches older OLX adverts for reconciliation and refreshes an exact result before linking', async () => {
+  mocks.connection.mockResolvedValue({
+    available: true,
+    connected: true,
+    accountId: 'seller-1',
+    mode: 'oauth',
+    scope: 'v2 read write',
+  })
+  const first = { id: '222222222', title: 'Капот', status: 'active' }
+  const older = {
+    id: '922092133',
+    title: 'Старе лобове скло',
+    status: 'active',
+  }
+  mocks.liveAdverts.mockImplementation(
+    (page: number, options?: { advertId?: string }) =>
+      Promise.resolve({
+        items: options?.advertId ? [older] : page === 1 ? [first] : [older],
+        page,
+        hasMore: !options?.advertId && page === 1,
+        checkedAt: '2026-11-18T12:00:00Z',
+      }),
+  )
+  mocks.livePublication.mockResolvedValue({
+    canLinkExisting: true,
+    canWrite: true,
+  })
+  mocks.linkAdvert.mockRejectedValue({
+    kind: 'not-found',
+    code: 'OLX_ADVERT_UNAVAILABLE',
+    message: 'Unavailable',
+  })
+  render(
+    <MemoryRouter initialEntries={['/app/test/olx/reconcile']}>
+      <Routes>
+        <Route path="/app/test/olx/reconcile" element={<OlxAlphaScreen />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  const search = await screen.findByRole('searchbox', {
+    name: 'Назва або номер оголошення',
+  })
+  await screen.findByText(first.title)
+  fireEvent.change(search, { target: { value: 'лобове' } })
+  expect(await screen.findByText(older.title)).toBeVisible()
+  expect(screen.queryByText(first.title)).not.toBeInTheDocument()
+  expect(mocks.liveAdverts).toHaveBeenCalledWith(
+    2,
+    expect.objectContaining({ expectedAccountId: 'seller-1' }),
+  )
+
+  fireEvent.change(search, { target: { value: `Оголошення № ${older.id}` } })
+  await screen.findByText(older.title)
+  expect(mocks.liveAdverts).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({
+      advertId: older.id,
+      expectedAccountId: 'seller-1',
+    }),
+  )
+  older.status = 'outdated'
+  fireEvent.click(screen.getByRole('button', { name: 'Оновити оголошення' }))
+  expect(await screen.findByText('Термін закінчився')).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(older.title) }))
+  fireEvent.click(screen.getByRole('button', { name: 'Вибрати крило' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Прив’язати' }))
+  const confirm = await screen.findByRole('dialog', {
+    name: 'Прив’язати оголошення?',
+  })
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Прив’язати' }))
+  expect(
+    await within(confirm).findByText(
+      'Оголошення недоступне в підключеному акаунті OLX.',
+    ),
+  ).toBeVisible()
+  expect(mocks.linkAdvert).toHaveBeenCalledWith(
+    'part-1',
+    older.id,
+    null,
+    expect.objectContaining({ expectedAccountId: 'seller-1' }),
+  )
 })
 
 it('shows a clearly labelled simulator and refreshes the selected advert lazily', async () => {

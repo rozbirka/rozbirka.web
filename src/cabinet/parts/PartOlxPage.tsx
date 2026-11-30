@@ -5,16 +5,11 @@ import { normalizeApiProblem } from '@/api/errors'
 import { launchOlxOAuth, olxApi, type OlxConnection } from '@/api/olx'
 import type { OlxLivePublication } from '@/api/olx-live'
 import type { PartDetail } from '@/api/parts'
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  Notice,
-  SkeletonRows,
-} from '@/components/app'
+import { Button, EmptyState, ErrorState, Notice } from '@/components/app'
 import { useT } from '@/i18n'
 import { useCabinet } from '../CabinetContext'
 import { OlxLinkAdvertPanel } from '../olx/OlxLinkAdvertPanel'
+import { OlxPartPublicationSkeleton } from '../olx/OlxPartPublicationLayout'
 import { OlxPreparationPanel } from '../olx/OlxPreparationPanel'
 import { OlxPublicationReadiness } from '../olx/OlxPublicationReadiness'
 import { olxConnectionMessages } from '../olx/olx-connection-messages'
@@ -28,6 +23,17 @@ import {
 import { olxPublicationMessages } from '../olx/olx-publication-messages'
 import { tenantRequestScope } from '../tenant-request-scope'
 
+export function PartOlxLoading() {
+  const t = useT(olxPublicationMessages)
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <h2 className="rz-h-title">{t('title')}</h2>
+      <OlxPartPublicationSkeleton label={t('loadingPublication')} />
+    </div>
+  )
+}
+
 export function PartOlxPage({
   partId,
   partDetails,
@@ -38,7 +44,7 @@ export function PartOlxPage({
   onPartSaved,
 }: {
   partId: string
-  partDetails: Pick<PartDetail, 'condition' | 'name' | 'oemCode'>
+  partDetails: PartDetail
   available: boolean
   quantityAvailable: number
   canEditPart: boolean
@@ -231,7 +237,7 @@ export function PartOlxPage({
           }}
         />
       ) : !connection ? (
-        <SkeletonRows rows={3} label={t('loadingPublication')} />
+        <OlxPartPublicationSkeleton label={t('loadingPublication')} />
       ) : connectionNotice ? (
         <EmptyState
           title={t('partTabDisconnected')}
@@ -258,7 +264,13 @@ export function PartOlxPage({
               !available &&
               publication &&
               !publication.advertId && (
-                <Notice tone="warn">{t('partUnavailable')}</Notice>
+                <Notice tone="warn">
+                  {t(
+                    quantityAvailable <= 0
+                      ? 'partOutOfStock'
+                      : 'partUnavailable',
+                  )}
+                </Notice>
               )}
             <div className="contents" inert={grantBusy}>
               <OlxPreparationPanel
@@ -266,7 +278,7 @@ export function PartOlxPage({
                 key={editorRevision}
                 id={partId}
                 partDetails={partDetails}
-                canEdit={canEditPart && available}
+                canEdit={canEditPart}
                 actionsTarget={null}
                 page={{
                   partAvailable: available,

@@ -5113,16 +5113,14 @@ test('OLX adverts load an account search and manage selected listings', async ({
   ).toHaveAttribute('href', `/app/koval/parts/${localPart}/olx`)
   const search = page.getByRole('searchbox', { name: 'Пошук оголошень OLX' })
   await search.fill('5G6807421')
-  await expect(
-    page.getByRole('heading', { name: 'На цій сторінці збігів немає' }),
-  ).toBeVisible()
-  expect(reads).toBe(1)
-  await page.getByRole('button', { name: 'Завантажити весь список' }).click()
   const row = table.getByRole('row', { name: /Бампер задній Volkswagen/ })
   await expect(row.getByText('Обмежене', { exact: true })).toBeVisible()
   await expect(row.getByText('2', { exact: true })).toBeVisible()
   await expect(page.getByText('Показано 1 із 4 в акаунті')).toBeVisible()
+  expect(reads).toBe(3)
   await search.clear()
+  await page.getByRole('button', { name: 'Завантажити весь список' }).click()
+  await expect(row).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('olx-adverts-1280.png'),
     fullPage: true,
@@ -6580,7 +6578,7 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
   const partId = '11111111-1111-1111-1111-111111111111'
   let linked = false
   let completedAt: string | null = null
-  let advertReads = 0
+  const exactAdvertReads: string[] = []
   let firstFullReadFails = true
   let links = 0
   await page.route('**/api/v1/integrations/olx/**', (route) => {
@@ -6597,11 +6595,24 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
     if (path.endsWith('/adverts/local'))
       return fulfillData(route, { items: [], page: 1, hasMore: false })
     if (path.endsWith('/adverts')) {
-      expect(
-        new URL(route.request().url()).searchParams.get('expectedAccountId'),
-      ).toBe('reconcile-account')
-      advertReads++
-      if (new URL(route.request().url()).searchParams.get('page') === '2') {
+      const params = new URL(route.request().url()).searchParams
+      expect(params.get('expectedAccountId')).toBe('reconcile-account')
+      const advertId = params.get('advertId')
+      const bumper = {
+        id: '789',
+        title: 'Бампер зі сторінки 2',
+        status: 'active',
+      }
+      if (advertId) {
+        exactAdvertReads.push(advertId)
+        return fulfillData(route, {
+          items: advertId === bumper.id ? [bumper] : [],
+          page: 1,
+          hasMore: false,
+          checkedAt: '2026-11-19T12:00:00Z',
+        })
+      }
+      if (params.get('page') === '2') {
         if (firstFullReadFails) {
           firstFullReadFails = false
           return route.fulfill({
@@ -6611,7 +6622,7 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
         }
         return fulfillData(route, {
           items: [
-            { id: '789', title: 'Бампер зі сторінки 2', status: 'active' },
+            bumper,
             {
               id: '456',
               title: 'Раніше пов’язаний диск',
@@ -6746,7 +6757,6 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
   expect(links).toBe(1)
   await expect(picker).toHaveCount(0)
   await expect(page.getByText('Переглянуто 1 з 3 · прив’язано 2')).toBeVisible()
-  const readsBeforeSearch = advertReads
   await page
     .getByRole('searchbox', { name: 'Назва або номер оголошення' })
     .fill('№ 789')
@@ -6757,7 +6767,7 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
   await bumper.click()
   await picker.getByRole('button', { name: 'Пропустити оголошення' }).click()
   await expect(page.getByText('Переглянуто 2 з 3 · прив’язано 2')).toBeVisible()
-  expect(advertReads).toBe(readsBeforeSearch)
+  expect(exactAdvertReads).toEqual(['789'])
   await page
     .getByRole('button', { name: 'Завершити звірку', exact: true })
     .click()
@@ -7603,6 +7613,7 @@ for (const { writeAccess, partCard, linkExisting } of [
     })
     let attributeReads = 0
     let reads = 0
+    const exactAdvertReads: string[] = []
     let previews = 0
     let creates = 0
     let links = 0
@@ -7646,9 +7657,40 @@ for (const { writeAccess, partCard, linkExisting } of [
           verifiedAt: '2026-11-18T12:00:00Z',
           reconnectRequired: false,
         })
+      const advert = {
+        id: '123',
+        title: 'Фара на OLX',
+        status: publication.advertId === '123' ? 'active' : 'new',
+        linkedPart:
+          publication.advertId === '123'
+            ? { partId: id, partName: 'Фара тестова' }
+            : null,
+        url: 'https://www.olx.ua/d/uk/obyavlenie/test.html',
+        price: 1200,
+        currency: 'UAH',
+      }
+      if (path.endsWith('/adverts/123')) {
+        return fulfillData(route, {
+          advert,
+          description: 'Фара з цілими кріпленнями.',
+          photos: [],
+          attributes: [],
+        })
+      }
       if (path.endsWith('/adverts')) {
         reads++
         const params = new URL(route.request().url()).searchParams
+        const advertId = params.get('advertId')
+        if (advertId) {
+          expect(params.get('expectedAccountId')).toBe('synthetic-seller-live')
+          exactAdvertReads.push(advertId)
+          return fulfillData(route, {
+            items: advertId === advert.id ? [advert] : [],
+            page: 1,
+            hasMore: false,
+            checkedAt: '2026-11-18T12:00:00Z',
+          })
+        }
         if (linkExisting && !publication.advertId) {
           expect(params.get('expectedAccountId')).toBe('synthetic-seller-live')
           if (params.get('page') === '1')
@@ -7667,20 +7709,7 @@ for (const { writeAccess, partCard, linkExisting } of [
             })
         }
         return fulfillData(route, {
-          items: [
-            {
-              id: '123',
-              title: 'Фара на OLX',
-              status: publication.advertId === '123' ? 'active' : 'new',
-              linkedPart:
-                publication.advertId === '123'
-                  ? { partId: id, partName: 'Фара тестова' }
-                  : null,
-              url: 'https://www.olx.ua/d/uk/obyavlenie/test.html',
-              price: 1200,
-              currency: 'UAH',
-            },
-          ],
+          items: [advert],
           page: linkExisting && !publication.advertId ? 2 : 1,
           hasMore: false,
           checkedAt: '2026-11-18T12:00:00Z',
@@ -8001,25 +8030,21 @@ for (const { writeAccess, partCard, linkExisting } of [
           name: 'Назва або номер оголошення',
         })
         await search.fill('без збігів')
+        await expect(linkPage.getByText('Збігів не знайдено.')).toBeVisible()
         await expect(linkPage.getByRole('radio')).toHaveCount(0)
         await search.fill('фара')
         await expect(
-          linkPage.getByText('Серед завантажених оголошень збігів немає.'),
-        ).toBeVisible()
-        await linkPage
-          .getByRole('button', { name: 'Завантажити весь список' })
-          .click()
-        await expect(
           linkPage.getByRole('radio', { name: /Фара на OLX/ }),
         ).toBeVisible()
-        await search.fill('№ 1 23')
         await linkPage.getByRole('radio', { name: /Фара на OLX/ }).check()
         await search.clear()
         await expect(confirm).toBeDisabled()
         await expect(
           linkPage.getByRole('radio', { name: /Крило на OLX/ }),
         ).toBeDisabled()
+        await search.fill('№ 1 23')
         await linkPage.getByRole('radio', { name: /Фара на OLX/ }).check()
+        expect(exactAdvertReads).toEqual(['123'])
         await expect(linkPage.getByText(/Телефон і місто/)).toBeVisible()
         const linkAccessibility = await new AxeBuilder({ page })
           .include('.rz-sheet')
@@ -8035,7 +8060,7 @@ for (const { writeAccess, partCard, linkExisting } of [
         await expect(sheet.getByText('Очікує оновлення OLX')).toBeVisible()
         await expect(page.getByRole('dialog')).toHaveCount(0)
         expect({ reads, links, creates, refreshes }).toEqual({
-          reads: 3,
+          reads: 4,
           links: 1,
           creates: 0,
           refreshes: 0,
@@ -8049,14 +8074,17 @@ for (const { writeAccess, partCard, linkExisting } of [
           name: 'Оголошення OLX',
           exact: true,
         })
-        const advertStatus = advertSheet.getByRole('region', {
-          name: 'Статус оголошення OLX',
-        })
+        const advertStatus = advertSheet
+          .getByRole('region', { name: 'Статус оголошення OLX' })
+          .filter({ has: page.getByRole('button', { name: 'Оновити статус' }) })
         await expect(
-          advertSheet.getByText('№ 123', { exact: true }),
+          advertStatus.getByText('№ 123', { exact: true }),
         ).toBeVisible()
         await expect(
-          advertSheet.getByText('Активне', { exact: true }),
+          advertStatus.getByText('Активне', { exact: true }),
+        ).toBeVisible()
+        await expect(
+          advertSheet.getByText('Фара з цілими кріпленнями.'),
         ).toBeVisible()
         await expect(
           advertSheet.getByRole('link', { name: 'Відкрити запчастину' }),
@@ -8222,15 +8250,9 @@ for (const { writeAccess, partCard, linkExisting } of [
         name: 'Публічний опис',
         exact: true,
       })
-      const fillDescription = sheet.getByRole('button', {
-        name: 'Заповнити з картки',
-      })
-      await fillDescription.click()
       await expect(descriptionInput).toHaveValue(
         'Цапфа RL Rivian\nСтан — Хороший.\nOEM 5G1941006\n\nПідтверджена сумісність\nRivian R1T (2022 – 2023)',
       )
-      await expect(descriptionInput).toBeFocused()
-      await expect(fillDescription).toHaveCount(0)
       await descriptionInput.clear()
       await checklist.getByRole('button', { name: 'Заповніть опис' }).click()
       await expect(descriptionInput).toBeFocused()
@@ -8368,30 +8390,18 @@ for (const { writeAccess, partCard, linkExisting } of [
         sheet.getByText(/Не вдалося завантажити характеристики/),
       ).toBeVisible()
       await sheet.getByRole('button', { name: 'Спробувати ще раз' }).click()
-      await expect(suggestedCategory).toHaveAttribute('aria-pressed', 'true')
-      const otherCategory = sheet.getByRole('button', {
-        name: /^Ліхтарі.*Запчастини/,
-      })
-      await expect(otherCategory).toHaveAttribute('aria-pressed', 'false')
-      const unselectedBorder = await otherCategory.evaluate(
-        (item) => getComputedStyle(item).borderTopColor,
-      )
-      await expect(suggestedCategory).not.toHaveCSS(
-        'border-top-color',
-        unselectedBorder,
-      )
+      await expect(
+        sheet.getByRole('button', { name: 'Категорія OLX', exact: true }),
+      ).toHaveText('Фари')
+      await expect(suggestedCategory).toHaveCount(0)
     }
     await sheet.getByRole('button', { name: 'Стан', exact: true }).click()
     await page.getByRole('option', { name: 'Вживане', exact: true }).click()
-    const compatibility = sheet.getByRole('textbox', {
-      name: 'Список сумісності',
-    })
-    await expect(compatibility).toHaveValue('')
-    await expect(compatibility).toHaveAttribute('readonly', '')
-    await expect(compatibility).toHaveAccessibleDescription(
-      /Залиште поле порожнім.*публічному описі/,
-    )
     if (editsPrice) {
+      const compatibility = sheet.getByRole('button', {
+        name: 'Модель або покоління',
+      })
+      await expect(compatibility).toContainText('Оберіть зі списку')
       const brands = sheet.getByRole('button', { name: 'Підходить для авто' })
       await brands.click()
       const vw = page.getByRole('option', { name: 'Volkswagen', exact: true })
@@ -8402,6 +8412,15 @@ for (const { writeAccess, partCard, linkExisting } of [
       await expect(audi).toHaveAttribute('aria-selected', 'true')
       await brands.click()
       await expect(brands).toContainText('Volkswagen, Audi')
+    } else {
+      const compatibility = sheet.getByRole('textbox', {
+        name: 'Список сумісності',
+      })
+      await expect(compatibility).toHaveValue('')
+      await expect(compatibility).toHaveAttribute('readonly', '')
+      await expect(compatibility).toHaveAccessibleDescription(
+        /Залиште поле порожнім.*публічному описі/,
+      )
     }
     await page
       .getByRole('textbox', { name: 'Публічний опис', exact: true })

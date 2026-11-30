@@ -170,12 +170,24 @@ export function OlxAttributeField({
         ]}
       />
     )
+  const partIdentifierCopy =
+    !attribute.multiple && attribute.code === 'part_num'
+      ? { label: t('stockReference'), hint: t('stockReferenceHint') }
+      : !attribute.multiple && attribute.code === 'part_number'
+        ? {
+            label: t('manufacturerPartNumber'),
+            hint: t('manufacturerPartNumberHint'),
+          }
+        : null
   return (
     <Field
-      label={attribute.label}
+      label={partIdentifierCopy?.label ?? attribute.label}
       required={attribute.required}
       error={error}
-      hint={attribute.multiple ? t('multipleTextHint') : undefined}
+      hint={
+        partIdentifierCopy?.hint ??
+        (attribute.multiple ? t('multipleTextHint') : undefined)
+      }
     >
       {attribute.multiple ? (
         <TextArea

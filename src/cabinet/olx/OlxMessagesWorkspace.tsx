@@ -399,9 +399,9 @@ export function OlxMessagesWorkspace({
                     const name =
                       thread.interlocutorName ??
                       t('buyer', { id: thread.interlocutorId })
-                    const advert = t('advert', { id: thread.advertId })
+                    const advert =
+                      thread.advertTitle ?? t('advert', { id: thread.advertId })
                     const unread = thread.unreadCount > 0
-                    const linked = canReadParts ? thread.linkedPart : null
                     return (
                       <li key={thread.id}>
                         <Button
@@ -444,8 +444,11 @@ export function OlxMessagesWorkspace({
                                 </span>
                               )}
                             </span>
-                            <span className="rz-caption truncate">
-                              {linked?.name ?? advert}
+                            <span
+                              className="rz-caption truncate"
+                              title={advert}
+                            >
+                              {advert}
                             </span>
                             <time
                               className="rz-caption"
@@ -643,7 +646,7 @@ function ConversationPanel({
   const sending = pendingAction === 'reply'
   const name =
     thread.interlocutorName ?? t('buyer', { id: thread.interlocutorId })
-  const advert = t('advert', { id: thread.advertId })
+  const advert = thread.advertTitle ?? t('advert', { id: thread.advertId })
 
   useEffect(() => {
     if (unconfirmedReadAt !== undefined && !needsReadRefresh)
@@ -861,7 +864,7 @@ function ConversationPanel({
           >
             {name}
             <span className="rz-caption mt-0.5 block font-normal">
-              {part?.name ? `${part.name} · ${advert}` : advert}
+              {advert}
             </span>
           </span>
         }

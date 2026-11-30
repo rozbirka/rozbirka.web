@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react'
 import { Link } from 'react-router'
 import {
   ArrowLeft,
@@ -20,13 +27,10 @@ import {
   DateValue,
   EmptyState,
   ErrorState,
-  Fact,
-  FactList,
   Notice,
   Pagination,
   SearchInput,
   Segmented,
-  SectionPanel,
   Sheet,
   SkeletonRows,
   StatusPill,
@@ -34,13 +38,14 @@ import {
   type DataColumn,
 } from '@/components/app'
 import { PartSearchPicker } from '@/components/parts/PartSearchPicker'
-import type { OlxAdvert, OlxLocalAdvert } from '@/api/olx-live'
+import type {
+  OlxAdvert,
+  OlxLivePublication,
+  OlxLocalAdvert,
+} from '@/api/olx-live'
 import { commonMessages, useFormat, useLocale, useT } from '@/i18n'
-import {
-  olxAdvertStatuses,
-  olxAdvertTone,
-  olxLiveMessages,
-} from './olx-live-messages'
+import { olxLiveMessages } from './olx-live-messages'
+import { OlxAdvertDetailsPanel } from './OlxAdvertDetailsPanel'
 import { OlxPreparationPanel } from './OlxPreparationPanel'
 import { olxPublicationMessages } from './olx-publication-messages'
 import {
@@ -49,7 +54,10 @@ import {
 } from './OlxBatchMaintenanceSheet'
 import { OlxBatchSheet, type OlxBatchPart } from './OlxBatchSheet'
 import { olxBatchMessages } from './olx-batch-messages'
-import { useOlxAdvertCollection } from './use-olx-advert-collection'
+import {
+  useOlxAdvertCollection,
+  useOlxAdvertSearch,
+} from './use-olx-advert-collection'
 import { useOlxPublicationStatus } from './use-olx-publication-status'
 import './olx-advert-table.css'
 
@@ -168,10 +176,25 @@ export function OlxLiveWorkspace({
   const { number } = useFormat()
   const searchId = useId()
   const filterName = useId()
-  const { request, current, setRequest, recordPublication } =
-    useOlxAdvertCollection(accountId, canReadParts)
+  const {
+    request,
+    current: browsed,
+    setRequest,
+    recordPublication,
+  } = useOlxAdvertCollection(accountId, canReadParts)
   const [accountPage, setAccountPage] = useState(1)
   const [search, setSearch] = useState('')
+  const lookup = useOlxAdvertSearch(search, accountId, canReadParts)
+  const recordSearchPublication = lookup.recordPublication
+  const recordAdvertPublication = useCallback(
+    (publication: OlxLivePublication) => {
+      recordPublication(publication)
+      recordSearchPublication(publication)
+    },
+    [recordPublication, recordSearchPublication],
+  )
+  const current = lookup.active ? lookup.current : browsed
+  const fullResults = lookup.active || request.all
   const [filter, setFilter] = useState<AdvertFilter>('all')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [batch, setBatch] = useState<{
@@ -199,9 +222,6 @@ export function OlxLiveWorkspace({
   const activePartId = canReadParts
     ? (activeAdvert?.linkedPart?.partId ?? null)
     : null
-  const activeAdvertStatus = olxAdvertStatuses.find(
-    (status) => status === activeAdvert?.status,
-  )
   const isAdvertOpen = activeAdvert !== null
   const editorPartId = activeAdvert ? activePartId : partId
   const activePartHref =
@@ -217,7 +237,8 @@ export function OlxLiveWorkspace({
 
   const refresh = () => {
     setPicked(new Set())
-    setRequest((value) => ({ ...value }))
+    if (lookup.active) lookup.retry()
+    else setRequest((value) => ({ ...value }))
   }
 
   function openRow(row: WorkspaceRow) {
@@ -264,17 +285,22 @@ export function OlxLiveWorkspace({
         text?.toLocaleLowerCase(locale).includes(searchText),
       ) ||
       (row.advert !== null &&
-        advertNumber.length > 0 &&
-        row.advert.id.toLocaleLowerCase(locale).includes(advertNumber)),
+        (lookup.exactId
+          ? row.advert.id === lookup.exactId
+          : advertNumber.length > 0 && row.advert.id.includes(advertNumber))),
   )
   const filtered = matching.filter((row) => matchesFilter(row, filter))
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const displayedPage = Math.min(accountPage, totalPages)
-  const visible = request.all
+  const visible = fullResults
     ? filtered.slice((displayedPage - 1) * pageSize, displayedPage * pageSize)
     : filtered
   const wholeAccount = Boolean(
-    current && !current.localFailed && !current.hasMore && request.page === 1,
+    current &&
+    !current.localFailed &&
+    !current.hasMore &&
+    !lookup.exactId &&
+    (lookup.active || request.page === 1),
   )
   const filtering = Boolean(searchText) || filter !== 'all'
   const canBatch =
@@ -285,7 +311,7 @@ export function OlxLiveWorkspace({
 
   function showPage(page: number) {
     setPicked(new Set())
-    if (request.all) setAccountPage(page)
+    if (fullResults) setAccountPage(page)
     else setRequest({ page, all: false })
   }
 
@@ -570,6 +596,7 @@ export function OlxLiveWorkspace({
               onChange={(event) => {
                 setSearch(event.target.value)
                 setAccountPage(1)
+                setPicked(new Set())
               }}
             />
           </Toolbar>
@@ -601,7 +628,7 @@ export function OlxLiveWorkspace({
                   }
                 })}
             />
-            {request.all ? (
+            {lookup.active ? null : request.all ? (
               <Button
                 size="sm"
                 variant="ghost"
@@ -618,7 +645,7 @@ export function OlxLiveWorkspace({
               )
             )}
           </div>
-          {filtering && current && !wholeAccount && (
+          {!lookup.active && filtering && current && !wholeAccount && (
             <p className="rz-caption m-0">{t('advertSearchScope')}</p>
           )}
         </>
@@ -641,11 +668,17 @@ export function OlxLiveWorkspace({
         <SkeletonRows
           rows={3}
           variant="content"
-          label={request.all ? t('advertLoadingAll') : t('loading')}
+          label={
+            fullResults && !lookup.exactId
+              ? t('advertLoadingAll')
+              : t('loading')
+          }
         />
       ) : current === null ? (
         <ErrorState
-          title={t(request.all ? 'advertIndexError' : 'loadError')}
+          title={t(
+            fullResults && !lookup.exactId ? 'advertIndexError' : 'loadError',
+          )}
           description={t('readError')}
           onRetry={refresh}
         />
@@ -676,7 +709,7 @@ export function OlxLiveWorkspace({
               }
             : {})}
           empty={
-            rows.length === 0 && wholeAccount ? (
+            rows.length === 0 && wholeAccount && !lookup.active ? (
               <EmptyState
                 className="rounded-none border-0"
                 title={t('empty')}
@@ -692,9 +725,15 @@ export function OlxLiveWorkspace({
             ) : (
               <EmptyState
                 className="rounded-none border-0"
-                title={t(
-                  wholeAccount ? 'advertNoAccountMatches' : 'advertNoMatches',
-                )}
+                title={
+                  lookup.exactId && rows.length === 0
+                    ? tp('linkAdvertUnavailable')
+                    : t(
+                        lookup.active || wholeAccount
+                          ? 'advertNoAccountMatches'
+                          : 'advertNoMatches',
+                      )
+                }
               />
             )
           }
@@ -702,7 +741,7 @@ export function OlxLiveWorkspace({
             <>
               <div className="rz-pager">
                 <span className="font-mono" role="status">
-                  {request.all
+                  {fullResults
                     ? t('advertFullCount', {
                         shown: number(filtered.length) ?? filtered.length,
                         total: number(rows.length) ?? rows.length,
@@ -719,7 +758,7 @@ export function OlxLiveWorkspace({
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   {t('checkedAt')} <DateValue value={current.checkedAt} />
                 </span>
-                {!request.all && (
+                {!fullResults && (
                   <nav
                     className="rz-pager__nav"
                     aria-label={t('advertsPagination')}
@@ -748,7 +787,7 @@ export function OlxLiveWorkspace({
                   </nav>
                 )}
               </div>
-              {request.all && totalPages > 1 && (
+              {fullResults && totalPages > 1 && (
                 <Pagination
                   page={displayedPage}
                   totalPages={totalPages}
@@ -808,9 +847,7 @@ export function OlxLiveWorkspace({
                 : t('prepare')
           }
           description={
-            activeAdvert?.linkedPart?.partName ??
-            activeAdvert?.title ??
-            (partId ? undefined : t('prepareHint'))
+            activeAdvert?.title ?? (partId ? undefined : t('prepareHint'))
           }
           pending={editorBusy}
           footer={
@@ -861,6 +898,13 @@ export function OlxLiveWorkspace({
             trigger?.focus()
           }}
         >
+          {activeAdvert && (
+            <OlxAdvertDetailsPanel
+              key={JSON.stringify([accountId, activeAdvert.id])}
+              advert={activeAdvert}
+              accountId={accountId}
+            />
+          )}
           {editorPartId ? (
             <OlxPreparationPanel
               key={editorPartId}
@@ -880,51 +924,26 @@ export function OlxLiveWorkspace({
                     }
                   : null
               }
-              onPublicationChange={recordPublication}
+              onPublicationChange={recordAdvertPublication}
               onMutationBusy={setEditorBusy}
             />
           ) : activeAdvert ? (
-            <SectionPanel
-              title={tp('statusSection')}
-              headingLevel={3}
-              variant="plain"
-              aside={
-                <StatusPill tone={olxAdvertTone(activeAdvert.status)}>
-                  {activeAdvertStatus
-                    ? t(activeAdvertStatus)
-                    : t('unknown', { status: activeAdvert.status })}
-                </StatusPill>
-              }
-            >
-              <div className="grid gap-3">
-                <FactList columns={2}>
-                  <Fact label={tp('advert')}>
-                    {t('advertNumber', { id: activeAdvert.id })}
-                  </Fact>
-                  <Fact label={t('price')}>
-                    <Amount
-                      value={activeAdvert.price}
-                      currency={activeAdvert.currency ?? null}
-                      currencyDisplay="code"
-                    />
-                  </Fact>
-                </FactList>
-                <p className="text-app-muted m-0">
-                  {tp(
-                    activeAdvert.linkedPart
-                      ? 'listingNoPartAccess'
-                      : 'listingLinkFirst',
-                  )}
-                </p>
-                {!activeAdvert.linkedPart && canReadParts && reconcileHref && (
-                  <div>
-                    <Button asChild>
-                      <Link to={reconcileHref}>{tp('listingLinkPart')}</Link>
-                    </Button>
-                  </div>
+            <div className="grid gap-3">
+              <p className="text-app-muted m-0">
+                {tp(
+                  activeAdvert.linkedPart
+                    ? 'listingNoPartAccess'
+                    : 'listingLinkFirst',
                 )}
-              </div>
-            </SectionPanel>
+              </p>
+              {!activeAdvert.linkedPart && canReadParts && reconcileHref && (
+                <div>
+                  <Button asChild>
+                    <Link to={reconcileHref}>{tp('listingLinkPart')}</Link>
+                  </Button>
+                </div>
+              )}
+            </div>
           ) : (
             <div ref={partSearch} className="min-w-0">
               <PartSearchPicker

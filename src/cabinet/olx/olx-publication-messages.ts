@@ -108,6 +108,13 @@ export const olxPublicationMessages = defineMessages({
     linkAlreadyUsed:
       'Це оголошення вже прив’язане або ним керує Розбірка. Виберіть інше.',
     linkPartChanged: 'Дані OLX цієї запчастини змінилися. Оновіть картку.',
+    linkAdvertUnavailable: 'Оголошення недоступне в підключеному акаунті OLX.',
+    linkPermission:
+      'Для прив’язування потрібні права керування оголошеннями OLX і доступ до запчастини.',
+    linkSyncUnavailable:
+      'Прив’язування зараз недоступне. Перевірте налаштування синхронізації OLX.',
+    linkProviderResponse:
+      'OLX повернув неповні дані оголошення. Перевірте його в OLX і спробуйте ще раз.',
     linkError:
       'Не вдалося прив’язати оголошення. Перевірте підключення OLX і повторіть дію.',
     channels: 'Майданчики',
@@ -152,6 +159,7 @@ export const olxPublicationMessages = defineMessages({
     settings: 'Налаштування OLX',
     loadPublicationError: 'Не вдалося завантажити стан публікації OLX.',
     partUnavailable: 'Запчастина недоступна для публікації.',
+    partOutOfStock: 'Доступний залишок — 0. Чернетку можна підготувати зараз.',
     title: 'Публікація OLX',
     partTabDraft: 'Чернетка оголошення',
     partTabRejected: 'Відхилено',
@@ -300,6 +308,14 @@ export const olxPublicationMessages = defineMessages({
     linkAlreadyUsed:
       'This advert is already linked or managed by Rozbirka. Select another advert.',
     linkPartChanged: 'The OLX details for this part changed. Reload the part.',
+    linkAdvertUnavailable:
+      'This advert is unavailable in the connected OLX account.',
+    linkPermission:
+      'Linking requires permission to manage OLX adverts and access to the part.',
+    linkSyncUnavailable:
+      'Linking is unavailable. Check the OLX synchronisation settings.',
+    linkProviderResponse:
+      'OLX returned incomplete advert data. Check the advert in OLX and try again.',
     linkError:
       'Could not link the advert. Check the OLX connection and try again.',
     channels: 'Marketplaces',
@@ -344,6 +360,8 @@ export const olxPublicationMessages = defineMessages({
     settings: 'OLX settings',
     loadPublicationError: 'Could not load the OLX publication status.',
     partUnavailable: 'This part is unavailable for publication.',
+    partOutOfStock:
+      'There is no available stock. You can prepare the draft now.',
     title: 'OLX publication',
     partTabDraft: 'Advert draft',
     partTabRejected: 'Rejected',
@@ -491,6 +509,14 @@ export const olxPublicationMessages = defineMessages({
       'To ogłoszenie jest już powiązane lub zarządza nim Rozbirka. Wybierz inne.',
     linkPartChanged:
       'Dane OLX tej części uległy zmianie. Odśwież kartę części.',
+    linkAdvertUnavailable:
+      'Ogłoszenie jest niedostępne na połączonym koncie OLX.',
+    linkPermission:
+      'Powiązanie wymaga uprawnień do zarządzania ogłoszeniami OLX i dostępu do części.',
+    linkSyncUnavailable:
+      'Powiązanie jest niedostępne. Sprawdź ustawienia synchronizacji OLX.',
+    linkProviderResponse:
+      'OLX zwrócił niepełne dane ogłoszenia. Sprawdź je w OLX i spróbuj ponownie.',
     linkError:
       'Nie udało się powiązać ogłoszenia. Sprawdź połączenie z OLX i spróbuj ponownie.',
     channels: 'Platformy',
@@ -536,6 +562,8 @@ export const olxPublicationMessages = defineMessages({
     settings: 'Ustawienia OLX',
     loadPublicationError: 'Nie udało się wczytać statusu ogłoszenia OLX.',
     partUnavailable: 'Tej części nie można opublikować.',
+    partOutOfStock:
+      'Brak dostępnych sztuk. Możesz teraz przygotować wersję roboczą.',
     title: 'Publikacja OLX',
     partTabDraft: 'Szkic ogłoszenia',
     partTabRejected: 'Odrzucono',

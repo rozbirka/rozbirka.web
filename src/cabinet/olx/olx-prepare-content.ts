@@ -24,6 +24,12 @@ export function hasAttributeValue(values: string[] = []) {
   return values.some((value) => value.trim() !== '')
 }
 
+export function isOlxVehicleCode(value: string) {
+  return /^[ou]rn:olxua:vehicleparts:model:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(
+    value.trim(),
+  )
+}
+
 export function canPrepareOlxDraft(publication: OlxLivePublication) {
   return (
     !publication.advertId && ['draft', 'rejected'].includes(publication.state)

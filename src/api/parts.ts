@@ -31,6 +31,7 @@ export interface PartDetail {
   qrCode: string
   unit: string
   source: string
+  externalCode?: string | null
   oemCode: string | null
   carId: string | null
   carCode: string | null
