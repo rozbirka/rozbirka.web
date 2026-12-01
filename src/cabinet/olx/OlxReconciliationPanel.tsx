@@ -179,8 +179,13 @@ export function OlxReconciliationPanel({
   const items = advertSearch.active
     ? (advertSearch.current?.adverts ?? [])
     : browseItems
+  const fillMissingFields = filter === 'linked'
+  const canQueueAdvert = fillMissingFields
+    ? (item: OlxAdvert) =>
+        Boolean(item.linkedPart?.partId) && item.status !== 'deleted'
+    : canImportAdvert
   const importSelection = items.filter(
-    (item) => pickedAdverts.has(item.id) && canImportAdvert(item),
+    (item) => pickedAdverts.has(item.id) && canQueueAdvert(item),
   )
   const importSelectionIds = new Set(importSelection.map(({ id }) => id))
   const importLimitExceeded = importSelection.length > maxImportAdverts
@@ -555,16 +560,16 @@ export function OlxReconciliationPanel({
               setPickedAdverts(
                 new Set([
                   ...importSelectionIds,
-                  ...visible.filter(canImportAdvert).map(({ id }) => id),
+                  ...visible.filter(canQueueAdvert).map(({ id }) => id),
                 ]),
               )
             }
-            pageCount={visible.filter(canImportAdvert).length}
+            pageCount={visible.filter(canQueueAdvert).length}
             busy={busy ? ti('processing') : undefined}
             actions={[
               {
                 key: 'import',
-                label: ti('batchAction'),
+                label: ti(fillMissingFields ? 'completeImport' : 'batchAction'),
                 unavailable: importLimitExceeded
                   ? ti('batchExceeded', { limit: maxImportAdverts })
                   : undefined,
@@ -601,6 +606,7 @@ export function OlxReconciliationPanel({
               value={filter}
               onChange={(value) => {
                 setFilter(value)
+                setPickedAdverts(new Set())
                 chooseAdvert(null)
               }}
             />
@@ -620,7 +626,7 @@ export function OlxReconciliationPanel({
       {batchAdverts && canImport && (
         <Sheet
           open
-          title={ti('batchTitle')}
+          title={ti(fillMissingFields ? 'completeImport' : 'batchTitle')}
           pending={busy}
           onOpenChange={(open) => {
             if (!open && !busy) setBatchAdverts(null)
@@ -633,6 +639,7 @@ export function OlxReconciliationPanel({
           <OlxImportBatchForm
             accountId={accountId}
             adverts={batchAdverts}
+            fillMissingFields={fillMissingFields}
             accountingCurrency={targetTenant?.accountingCurrency ?? null}
             onBack={() => setBatchAdverts(null)}
             onPendingChange={setBusy}
@@ -755,8 +762,12 @@ export function OlxReconciliationPanel({
                       rowLabel: (item: OlxAdvert) =>
                         ti('pickAdvert', { title: item.title, id: item.id }),
                       unavailable: (item: OlxAdvert) =>
-                        busy || !loaded || failed || !canImportAdvert(item)
-                          ? ti('unavailableSelection')
+                        busy || !loaded || failed || !canQueueAdvert(item)
+                          ? ti(
+                              fillMissingFields
+                                ? 'linkRequired'
+                                : 'unavailableSelection',
+                            )
                           : undefined,
                     },
                   }

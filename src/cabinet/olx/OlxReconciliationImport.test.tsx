@@ -271,4 +271,41 @@ describe('single OLX import in reconciliation', () => {
     )
     expect(mocks.importAdvert).not.toHaveBeenCalled()
   })
+
+  it('queues selected linked cards for completion without asking for stock quantity', async () => {
+    mocks.adverts.mockResolvedValue({
+      items: [
+        { ...advert, linkedPart: { partId: 'linked-part' } },
+        { ...advert, id: '941436893', title: 'Без прив’язки' },
+      ],
+      hasMore: false,
+    })
+    mocks.startImportJob.mockResolvedValue({ id: 'fill-job' })
+    const started = vi.fn()
+    show(true, started)
+
+    await screen.findByText(advert.title)
+    fireEvent.click(screen.getByRole('button', { name: 'Прив’язані' }))
+    expect(screen.queryByText('Без прив’язки')).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /Тестова задня піввісь/ }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Дозаповнити з OLX' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.queryByRole('textbox')).not.toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: 'Дозаповнити з OLX' }))
+
+    await waitFor(() =>
+      expect(started).toHaveBeenCalledWith({ id: 'fill-job' }),
+    )
+    expect(mocks.startImportJob).toHaveBeenCalledExactlyOnceWith(
+      {
+        operationId: expect.any(String) as unknown,
+        expectedAccountId: 'seller-42',
+        items: [{ advertId: advert.id, quantity: 1, fillMissingFields: true }],
+      },
+      expect.anything(),
+    )
+    expect(mocks.importAdvert).not.toHaveBeenCalled()
+  })
 })

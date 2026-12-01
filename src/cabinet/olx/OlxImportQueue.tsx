@@ -46,6 +46,7 @@ function rowFilter(
   status: string,
   stopped: boolean,
 ): Exclude<ImportFilter, 'all'> {
+  if (status === 'updated') return 'imported'
   if (status === 'imported' || status === 'existing' || status === 'failed')
     return status
   return stopped && status === 'queued' ? 'unprocessed' : 'queued'
@@ -70,6 +71,7 @@ const itemStates = {
   queued: 'queued',
   processing: 'processing',
   imported: 'imported',
+  updated: 'updated',
   existing: 'existingPart',
   failed: 'failedItem',
 } as const satisfies Record<string, ImportMessage>
@@ -221,7 +223,11 @@ function ImportQueueView({
   const labels = {
     all: tb('queueAll'),
     queued: tb('jobQueued'),
-    imported: t('imported'),
+    imported: t(
+      job?.items.every((item) => item.fillMissingFields)
+        ? 'updated'
+        : 'imported',
+    ),
     existing: t('existingPart'),
     failed: t('errors'),
     unprocessed: t('unprocessed'),
@@ -390,7 +396,9 @@ function ImportQueueView({
                     tone={
                       status === 'failed'
                         ? 'danger'
-                        : status === 'imported' || status === 'existing'
+                        : status === 'imported' ||
+                            status === 'updated' ||
+                            status === 'existing'
                           ? 'ok'
                           : status === 'processing'
                             ? 'info'
@@ -409,14 +417,16 @@ function ImportQueueView({
               {
                 key: 'result',
                 label: tb('queueResult'),
-                cell: ({ quantity, error }) => (
+                cell: ({ quantity, error, fillMissingFields }) => (
                   <div className="grid gap-1">
-                    <span className="rz-caption">
-                      {t('quantityColumn')}{' '}
-                      <span className="font-mono tabular-nums">
-                        {number(quantity) ?? '—'}
+                    {!fillMissingFields && (
+                      <span className="rz-caption">
+                        {t('quantityColumn')}{' '}
+                        <span className="font-mono tabular-nums">
+                          {number(quantity) ?? '—'}
+                        </span>
                       </span>
-                    </span>
+                    )}
                     {error && (
                       <span className="rz-caption">
                         {t(olxImportFailure(error, 'advertFailed'))}
@@ -470,7 +480,7 @@ function ImportQueueView({
       ) : !id && read?.jobs.length ? (
         <OlxQueueHistory
           refresh={refreshButton}
-          acceptedLabel={labels.imported}
+          acceptedLabel={t('succeeded')}
           failedLabel={labels.failed}
           rows={read.jobs.map((item) => {
             const outcome = importCounts(item)

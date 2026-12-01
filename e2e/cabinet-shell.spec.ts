@@ -5256,6 +5256,10 @@ test('OLX listing settings and searchable part status work from the cabinet', as
   await expect.poll(() => olxRequests).toEqual([connectionRead])
   const part = page.getByRole('row', { name: /Фара для перевірки статусу/ })
   await expect(part).toContainText('OLX · Відхилено модерацією')
+  const chip = part.getByTitle(/^OLX · Відхилено модерацією/)
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveCSS('height', '16px')
+  await expect(chip.locator('.sr-only')).toContainText('Потребує уваги')
   await page.getByRole('button', { name: 'Майданчики' }).click()
   await page.getByText('Потребують уваги', { exact: true }).click()
   await expect.poll(() => lastSearch?.olxStatus).toBe('attention')
@@ -7148,7 +7152,7 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
   ).toBeVisible()
   const history = page.getByRole('table', { name: 'Попередні завдання' })
   await expect(
-    history.getByRole('columnheader', { name: 'Імпортовано' }),
+    history.getByRole('columnheader', { name: 'Успішно' }),
   ).toBeAttached()
   await expect(history.getByText('4/4', { exact: true })).toBeVisible()
   const repeatedJob = history.getByRole('row').filter({ hasText: 'Повтор' })

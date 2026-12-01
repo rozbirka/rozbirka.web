@@ -46,6 +46,18 @@ export function defineMessages<const M extends MessageShape>(
   return catalog
 }
 
+/** Store each message key once, with translations ordered uk, en-GB, pl. */
+export function defineMessageRows<K extends string>(
+  messages: Readonly<Record<K, readonly [Message, Message, Message]>>,
+): MessageCatalog<Record<K, Message>> {
+  const entries = Object.entries<readonly [Message, Message, Message]>(messages)
+  const column = (position: 0 | 1 | 2) =>
+    Object.fromEntries(
+      entries.map(([key, row]) => [key, row[position]]),
+    ) as Record<K, Message>
+  return { uk: column(0), 'en-GB': column(1), pl: column(2) }
+}
+
 const numberFormatters = new Map<Locale, Intl.NumberFormat>()
 
 function formatParam(locale: Locale, value: string | number): string {

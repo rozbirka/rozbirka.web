@@ -1534,7 +1534,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
                   </span>
                 )
                 return part.olx ? (
-                  <div className="grid min-w-0 gap-1 py-1.5">
+                  <div className="grid min-w-0 gap-0.5 py-0.5">
                     {name}
                     <PartOlxListStatus status={part.olx} />
                   </div>

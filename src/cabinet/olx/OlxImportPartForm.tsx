@@ -72,12 +72,14 @@ export function OlxImportPartForm({
 export function OlxImportBatchForm({
   accountId,
   adverts,
+  fillMissingFields,
   accountingCurrency,
   onStarted,
   ...actions
 }: ImportFormActions & {
   accountId: string
   adverts: OlxAdvert[]
+  fillMissingFields?: boolean
   accountingCurrency: string | null
   onStarted: (job: OlxImportJob) => void
 }) {
@@ -95,38 +97,46 @@ export function OlxImportBatchForm({
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2"
             >
               <AdvertSummary advert={advert} />
-              <div
-                role="group"
-                aria-label={t('itemQuantity', { id: advert.id })}
-              >
-                <QuantityStepper
-                  label={t('itemQuantity', { id: advert.id })}
-                  min={1}
-                  max={maxQuantity}
-                  value={quantities[advert.id] ?? defaultQuantity}
-                  onChange={(value) =>
-                    setQuantities((previous) => ({
-                      ...previous,
-                      [advert.id]: value,
-                    }))
-                  }
-                />
-              </div>
+              {!fillMissingFields && (
+                <div
+                  role="group"
+                  aria-label={t('itemQuantity', { id: advert.id })}
+                >
+                  <QuantityStepper
+                    label={t('itemQuantity', { id: advert.id })}
+                    min={1}
+                    max={maxQuantity}
+                    value={quantities[advert.id] ?? defaultQuantity}
+                    onChange={(value) =>
+                      setQuantities((previous) => ({
+                        ...previous,
+                        [advert.id]: value,
+                      }))
+                    }
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      differentCurrency={adverts.some((advert) =>
-        currencyDiffers(advert, accountingCurrency),
+      differentCurrency={
+        !fillMissingFields &&
+        adverts.some((advert) => currencyDiffers(advert, accountingCurrency))
+      }
+      confirmation={t(
+        fillMissingFields ? 'completeConfirmation' : 'batchConfirmation',
+        { count: adverts.length },
       )}
-      confirmation={t('batchConfirmation', { count: adverts.length })}
-      quantityLabel={t('batchQuantity')}
+      quantityLabel={fillMissingFields ? undefined : t('batchQuantity')}
+      submitLabel={fillMissingFields ? t('completeImport') : undefined}
       quantityHint={t('batchQuantityHint')}
       failure="batchFailed"
       run={async (quantity, signal) => {
         const items = adverts.map(({ id }) => ({
           advertId: id,
           quantity: quantities[id] ?? quantity,
+          ...(fillMissingFields ? { fillMissingFields: true } : {}),
         }))
         const key = JSON.stringify(items)
         const operationId = operations.current.get(key) ?? crypto.randomUUID()
@@ -172,6 +182,7 @@ function OlxImportForm({
   confirmation,
   quantityLabel,
   quantityHint,
+  submitLabel,
   failure,
   run,
   onBack,
@@ -181,8 +192,9 @@ function OlxImportForm({
   additionalFields?: (defaultQuantity: number) => ReactNode
   differentCurrency: boolean
   confirmation: string
-  quantityLabel: string
+  quantityLabel?: string | undefined
   quantityHint?: string
+  submitLabel?: string | undefined
   failure: ImportMessage
   run: (quantity: number, signal: AbortSignal) => Promise<void>
 }) {
@@ -237,15 +249,17 @@ function OlxImportForm({
     >
       {summary}
       <fieldset disabled={busy} className="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <Field label={quantityLabel} hint={quantityHint ?? t('quantityHint')}>
-          <QuantityStepper
-            label={quantityLabel}
-            min={1}
-            max={maxQuantity}
-            value={quantity}
-            onChange={setQuantity}
-          />
-        </Field>
+        {quantityLabel && (
+          <Field label={quantityLabel} hint={quantityHint ?? t('quantityHint')}>
+            <QuantityStepper
+              label={quantityLabel}
+              min={1}
+              max={maxQuantity}
+              value={quantity}
+              onChange={setQuantity}
+            />
+          </Field>
+        )}
         {additionalFields?.(quantity)}
       </fieldset>
       {differentCurrency && <Notice>{t('differentCurrency')}</Notice>}
@@ -264,7 +278,7 @@ function OlxImportForm({
           {busy && (
             <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
           )}
-          {t('importToStock')}
+          {submitLabel ?? t('importToStock')}
         </Button>
       </div>
     </form>
