@@ -4989,65 +4989,6 @@ test('OLX messages open a new order with current stock and an unselected buyer',
   expect(orderWrites).toBe(0)
 })
 
-test('OLX shows a saved result and refreshes every searched page', async ({
-  page,
-}) => {
-  await installCabinetApiBoundary(page, { olxAlpha: true })
-  await page.route('**/api/v1/integrations/olx/connection', (route) =>
-    fulfillData(route, {
-      available: true,
-      connected: true,
-      accountId: 'synthetic-snapshots',
-      mode: 'oauth',
-      scope: 'v2 read',
-    }),
-  )
-  await page.route('**/api/v1/integrations/olx/live/adverts/local?*', (route) =>
-    fulfillData(route, { items: [], page: 1, hasMore: false }),
-  )
-  const refreshedPages: number[] = []
-  const savedAt = '2026-11-30T12:00:00Z'
-  await page.route('**/api/v1/integrations/olx/live/adverts?*', (route) => {
-    const { searchParams } = new URL(route.request().url())
-    const number = Number(searchParams.get('page'))
-    const refresh = searchParams.get('refresh') === 'true'
-    if (refresh) refreshedPages.push(number)
-    return fulfillData(route, {
-      page: number,
-      hasMore: number === 1,
-      checkedAt: number === 2 && !refresh ? savedAt : '2026-11-30T12:10:00Z',
-      isStale: number === 2 && !refresh,
-      items:
-        number === 1
-          ? [{ id: '111', title: 'Капот', status: 'active' }]
-          : [
-              {
-                id: '222',
-                title: 'Лобове скло',
-                status: refresh ? 'active' : 'limited',
-              },
-            ],
-    })
-  })
-
-  await loginFrom(page)
-  await page.goto('/app/koval/olx')
-  const search = page.getByRole('searchbox', { name: 'Пошук оголошень OLX' })
-  await search.fill('лобове')
-  const staleNotice = page
-    .getByRole('status')
-    .filter({ hasText: 'Показано збережені дані' })
-  await expect(staleNotice.locator('time')).toHaveAttribute('datetime', savedAt)
-  const result = page.getByRole('row', { name: /Лобове скло/ })
-  await expect(result.getByText('Обмежене')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Оновити оголошення' }).click()
-
-  await expect(result.getByText('Активне', { exact: true })).toBeVisible()
-  await expect(staleNotice).toHaveCount(0)
-  expect(refreshedPages).toEqual([1, 2])
-})
-
 test('OLX adverts load an account search and manage selected listings', async ({
   page,
 }, testInfo) => {

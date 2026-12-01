@@ -26,7 +26,6 @@ import {
   olxLiveMessages,
 } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
-import { OlxSnapshotNotice } from './OlxSnapshotNotice'
 
 export function OlxAdvertDetailsPanel({
   advert,
@@ -87,9 +86,6 @@ export function OlxAdvertDetailsPanel({
           </Fact>
         </FactList>
       </SectionPanel>
-      {details?.isStale && (
-        <OlxSnapshotNotice checkedAt={details.checkedAt ?? null} />
-      )}
       {failed ? (
         <Notice
           tone="warn"

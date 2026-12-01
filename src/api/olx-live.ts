@@ -229,18 +229,13 @@ export const olxLiveApi = {
     {
       expectedAccountId,
       advertId,
-      refresh,
       ...options
-    }: RequestOptions & {
-      expectedAccountId?: string
-      advertId?: string
-      refresh?: boolean
-    } = {},
+    }: RequestOptions & { expectedAccountId?: string; advertId?: string } = {},
   ): Promise<OlxAdvertPage> {
     return (
       await apiClient.get<OlxAdvertPage>(`${live}/adverts`, {
         ...options,
-        params: { page, expectedAccountId, advertId, refresh },
+        params: { page, expectedAccountId, advertId },
         timeout: 45000,
       })
     ).data

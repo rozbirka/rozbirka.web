@@ -46,7 +46,6 @@ import type {
 import { commonMessages, useFormat, useLocale, useT } from '@/i18n'
 import { olxLiveMessages } from './olx-live-messages'
 import { OlxAdvertDetailsPanel } from './OlxAdvertDetailsPanel'
-import { OlxSnapshotNotice } from './OlxSnapshotNotice'
 import { OlxPreparationPanel } from './OlxPreparationPanel'
 import { olxPublicationMessages } from './olx-publication-messages'
 import {
@@ -216,10 +215,10 @@ export function OlxLiveWorkspace({
   const returnToAdvert = useRef<string | null>(null)
   const partSearch = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
-  const currentAdvert = selectedAdvert
-    ? current?.adverts.find((item) => item.id === selectedAdvert.id)
-    : undefined
-  const activeAdvert = currentAdvert ?? selectedAdvert
+  const activeAdvert = selectedAdvert
+    ? (current?.adverts.find((item) => item.id === selectedAdvert.id) ??
+      selectedAdvert)
+    : null
   const activePartId = canReadParts
     ? (activeAdvert?.linkedPart?.partId ?? null)
     : null
@@ -239,7 +238,7 @@ export function OlxLiveWorkspace({
   const refresh = () => {
     setPicked(new Set())
     if (lookup.active) lookup.retry()
-    else setRequest((value) => ({ ...value, refresh: true }))
+    else setRequest((value) => ({ ...value }))
   }
 
   function openRow(row: WorkspaceRow) {
@@ -652,8 +651,6 @@ export function OlxLiveWorkspace({
         </>
       )}
 
-      {current?.isStale && <OlxSnapshotNotice checkedAt={current.checkedAt} />}
-
       {current?.localFailed && (
         <Notice
           tone="warn"
@@ -758,11 +755,9 @@ export function OlxLiveWorkspace({
                           loaded: number(rows.length) ?? rows.length,
                         })}
                 </span>
-                {!current.isStale && (
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    {t('checkedAt')} <DateValue value={current.checkedAt} />
-                  </span>
-                )}
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  {t('checkedAt')} <DateValue value={current.checkedAt} />
+                </span>
                 {!fullResults && (
                   <nav
                     className="rz-pager__nav"
@@ -921,11 +916,11 @@ export function OlxLiveWorkspace({
               {...(accountId ? { expectedAccountId: accountId } : {})}
               expectedAdvertId={activeAdvert?.id ?? null}
               latestAdvert={
-                currentAdvert
+                activeAdvert && current
                   ? {
-                      id: currentAdvert.id,
-                      status: currentAdvert.status,
-                      checkedAt: currentAdvert.providerCheckedAt,
+                      id: activeAdvert.id,
+                      status: activeAdvert.status,
+                      checkedAt: current.checkedAt,
                     }
                   : null
               }

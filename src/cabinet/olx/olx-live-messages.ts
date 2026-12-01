@@ -54,7 +54,6 @@ export const olxIssueKeys = [
 export const olxLiveMessages = defineMessages({
   uk: {
     checkedAt: 'Остання перевірка',
-    advertSnapshotStale: 'OLX тимчасово недоступний. Показано збережені дані.',
     attention: 'Потребує уваги',
     coreDescriptionHint: 'Опис береться з картки запчастини.',
     listingDefaultsHint:
@@ -232,7 +231,6 @@ export const olxLiveMessages = defineMessages({
   },
   'en-GB': {
     checkedAt: 'Last checked',
-    advertSnapshotStale: 'OLX is temporarily unavailable. Showing saved data.',
     attention: 'Needs attention',
     coreDescriptionHint: 'This description comes from the spare part record.',
     listingDefaultsHint:
@@ -413,8 +411,6 @@ export const olxLiveMessages = defineMessages({
   },
   pl: {
     checkedAt: 'Ostatnie sprawdzenie',
-    advertSnapshotStale:
-      'OLX jest chwilowo niedostępny. Wyświetlono zapisane dane.',
     attention: 'Wymaga uwagi',
     coreDescriptionHint: 'Opis pochodzi z karty części.',
     listingDefaultsHint:

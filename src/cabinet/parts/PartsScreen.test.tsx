@@ -5704,30 +5704,6 @@ it('keeps the OLX draft open while the category catalogue is unavailable', async
   expect(olxMocks.categories).toHaveBeenCalledTimes(2)
 })
 
-it('shows the time of saved OLX category data in the part form', async () => {
-  cabinetMock.snapshot.permissions.add('olx.publications.manage')
-  olxMocks.connection.mockResolvedValue(connectedOlx)
-  olxMocks.publication.mockResolvedValue({ state: 'draft', canWrite: true })
-  const checkedAt = '2026-11-30T12:00:00Z'
-  olxMocks.preparation.mockResolvedValue({
-    part: { title: 'Фара Volkswagen', status: 'available', photos: [] },
-    suggestions: [],
-    staleCatalogueCheckedAt: checkedAt,
-  })
-  olxMocks.categories.mockResolvedValue([
-    { id: 2544, name: 'Фари', path: 'Запчастини / Фари' },
-  ])
-  olxMocks.attributes.mockResolvedValue([])
-  openPartWithNotes(undefined, true, undefined, { name: 'Фара Volkswagen' })
-
-  const category = within(
-    await screen.findByRole('region', { name: 'Категорія та характеристики' }),
-  )
-  const notice = category.getByText(/Показано збережені дані/)
-  expect(notice.querySelector('time')).toHaveAttribute('datetime', checkedAt)
-  expect(category.getByRole('button', { name: 'Категорія OLX' })).toBeEnabled()
-})
-
 it.each([
   ['Скло лобове Model Y вертикальний обігрів', true],
   ['Кріплення лобового скла Model Y', false],
