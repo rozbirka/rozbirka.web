@@ -1,7 +1,7 @@
 {
   "version": 1,
   "core": {
-    "uri": "gs://rozbirka-ci-openapi-contracts/core/b04c00b30508c32c3060e2de65fd6f6e1b00fcdc/rozbirka-core.json",
-    "sha256": "9080df172df79980ccd61535bbc0ff8059585b30c5caa29be941e67beab0366e"
+    "uri": "gs://rozbirka-ci-openapi-contracts/core/f489cf95872eb95eb47e136ed136f8f7eb79774c/rozbirka-core.json",
+    "sha256": "9b607eb7bb20618d0bf17391da4e15ee1df4f99ab6d1b5b430257276b4767492"
   }
 }
