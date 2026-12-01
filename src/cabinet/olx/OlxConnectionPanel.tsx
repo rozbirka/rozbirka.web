@@ -70,6 +70,7 @@ export function OlxConnectionPanel({
   connection,
   canManage,
   canPublish,
+  canImport = false,
   busy,
   error,
   onAction,
@@ -80,6 +81,7 @@ export function OlxConnectionPanel({
   connection: OlxConnection
   canManage: boolean
   canPublish: boolean
+  canImport?: boolean
   busy: boolean
   error: string | null
   workspaceHref?: string
@@ -204,6 +206,11 @@ export function OlxConnectionPanel({
           <OlxPublicationReadiness
             connection={connection}
             canManage={canManage}
+            unavailableMessage={
+              canImport
+                ? 'importAvailablePublicationUnavailable'
+                : 'publicationUnavailable'
+            }
             busy={busy}
             onGrant={() => void onAction('write')}
           />

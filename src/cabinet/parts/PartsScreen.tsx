@@ -1534,7 +1534,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
                   </span>
                 )
                 return part.olx ? (
-                  <div className="grid min-w-0 gap-1 py-1.5">
+                  <div className="grid min-w-0 gap-0.5 py-0.5">
                     {name}
                     <PartOlxListStatus status={part.olx} />
                   </div>
@@ -2797,13 +2797,6 @@ function PartDetailScreen({
                   onPlacementSaved()
                 }}
               />
-              {detail.publicDescription?.trim() && (
-                <Card title={t('publicDescription')}>
-                  <p className="text-app-muted m-0 whitespace-pre-wrap break-words">
-                    {detail.publicDescription}
-                  </p>
-                </Card>
-              )}
               <PartNotesCard
                 key={partId}
                 partId={partId}

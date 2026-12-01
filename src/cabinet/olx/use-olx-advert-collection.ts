@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   olxLiveApi,
   type OlxAdvert,
@@ -15,6 +15,7 @@ interface ListingRequest {
   all: boolean
   advertId?: string
   allowPartialLocal?: boolean
+  refresh?: boolean
 }
 
 interface Listing {
@@ -45,6 +46,7 @@ export async function readOlxAdvertCollection(
           signal,
           ...(accountId ? { expectedAccountId: accountId } : {}),
           ...(request.advertId ? { advertId: request.advertId } : {}),
+          ...(request.refresh ? { refresh: true } : {}),
         })
       : Promise.resolve(null)
     const localPage: Promise<OlxLocalAdvertPage | null> =
@@ -137,6 +139,11 @@ export function useOlxAdvertSearch(
   const lookup = exactId ?? (query.trim() ? 'title' : null)
   const tenantSignal = tenantRequestScope.signal
   const [attempt, setAttempt] = useState(0)
+  const pendingRefresh = useRef<{
+    lookup: string | null
+    accountId: string | undefined
+    tenantSignal: AbortSignal
+  } | null>(null)
   const [entry, setEntry] = useState<{
     lookup: string
     accountId: string | undefined
@@ -160,12 +167,18 @@ export function useOlxAdvertSearch(
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, tenantSignal])
     const timer = window.setTimeout(() => {
+      const requested = pendingRefresh.current
+      pendingRefresh.current = null
       void readOlxAdvertCollection(
         {
           page: 1,
           all: true,
           allowPartialLocal: true,
           ...(exactId ? { advertId: exactId } : {}),
+          refresh:
+            requested?.lookup === lookup &&
+            requested.accountId === accountId &&
+            requested.tenantSignal === tenantSignal,
         },
         accountId,
         includeLocal,
@@ -209,7 +222,12 @@ export function useOlxAdvertSearch(
     active: lookup !== null,
     exactId,
     current,
-    retry: () => setAttempt((value) => value + 1),
+    retry: (refresh = false) => {
+      pendingRefresh.current = refresh
+        ? { lookup, accountId, tenantSignal }
+        : null
+      setAttempt((value) => value + 1)
+    },
     recordPublication,
   }
 }

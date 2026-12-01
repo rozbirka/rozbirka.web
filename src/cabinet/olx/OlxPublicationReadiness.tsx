@@ -7,6 +7,7 @@ import { olxPublicationMessages } from './olx-publication-messages'
 export function OlxPublicationReadiness({
   connection,
   canManage,
+  unavailableMessage = 'publicationUnavailable',
   onGrant,
   busy = false,
   error,
@@ -14,6 +15,10 @@ export function OlxPublicationReadiness({
 }: {
   connection: OlxConnection
   canManage: boolean
+  unavailableMessage?:
+    | 'publicationUnavailable'
+    | 'importAvailablePublicationUnavailable'
+    | 'linkedPublicationUnavailable'
   onGrant: () => void
   busy?: boolean
   error?: string | null
@@ -29,7 +34,7 @@ export function OlxPublicationReadiness({
     return null
 
   if (connection.writesAvailable === false)
-    return <Notice tone="info">{t('publicationUnavailable')}</Notice>
+    return <Notice tone="info">{t(unavailableMessage)}</Notice>
 
   if (connection.scope?.split(/\s+/).includes('write'))
     return showReady ? <Notice tone="ok">{t('publicationReady')}</Notice> : null

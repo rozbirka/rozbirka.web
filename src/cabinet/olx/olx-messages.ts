@@ -16,7 +16,7 @@ const states: Record<string, string> = {
   awaiting_deactivation: 'Зняття ще не підтверджене',
 }
 export const olxStatus = (value: string | null | undefined) =>
-  value ? (states[value] ?? `Невідомий статус: ${value}`) : 'Не перевірено'
+  value ? (states[value] ?? 'Невідомий статус') : 'Не перевірено'
 const errors: Record<string, string> = {
   category_confirmation_required: 'Вибери й підтвердь категорію.',
   condition_required: 'Вибери стан запчастини.',

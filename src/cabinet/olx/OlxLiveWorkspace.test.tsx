@@ -213,8 +213,13 @@ it('reads real adverts on opening and refreshes only after an explicit action', 
   )
   expect(screen.getByText('На модерації')).toBeInTheDocument()
   expect(api.adverts).toHaveBeenCalledTimes(1)
+  expect(api.adverts.mock.calls[0]?.[1]).not.toHaveProperty('refresh')
   fireEvent.click(screen.getByRole('button', { name: 'Оновити оголошення' }))
   await waitFor(() => expect(api.adverts).toHaveBeenCalledTimes(2))
+  expect(api.adverts).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ refresh: true }),
+  )
   expect(api.preparation).not.toHaveBeenCalled()
   expect(
     screen.queryByRole('button', { name: 'Опублікувати' }),

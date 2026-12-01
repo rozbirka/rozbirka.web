@@ -21,7 +21,7 @@ export function OlxPartPublicationLayout({
   children: ReactNode
 }) {
   return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22.5rem)]">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
       <div className="contents lg:col-start-2 lg:row-start-1 lg:grid lg:min-w-0 lg:gap-3">
         <div className="order-1 min-w-0">{status}</div>
         <div className="order-3 min-w-0">{source}</div>

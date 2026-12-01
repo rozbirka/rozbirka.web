@@ -2,7 +2,7 @@ import type { OlxLivePublication } from '@/api/olx-live'
 import type { StatusTone } from '@/components/app'
 import { useT } from '@/i18n'
 import {
-  olxAdvertStatuses,
+  olxAdvertStatusKey,
   olxAdvertTone,
   olxLiveMessages,
 } from './olx-live-messages'
@@ -34,15 +34,12 @@ export function useOlxPublicationStatus(
   const t = useT(olxPublicationMessages)
   const tl = useT(olxLiveMessages)
   const state = states.find((x) => x === publication?.state) ?? 'unknown'
-  const providerStatus = olxAdvertStatuses.find(
-    (status) => status === publication?.observedStatus,
-  )
+  const statusKey = olxAdvertStatusKey(publication?.observedStatus)
+  const providerStatus = statusKey === 'unknown' ? undefined : statusKey
   const providerLabel = publication?.observedStatus
     ? providerStatus === 'removed_by_user'
       ? t('removed')
-      : providerStatus
-        ? tl(providerStatus)
-        : tl('unknown', { status: publication?.observedStatus })
+      : tl(statusKey)
     : null
   const label =
     !editing && state === 'linked' && providerLabel

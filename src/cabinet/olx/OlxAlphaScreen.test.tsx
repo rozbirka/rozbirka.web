@@ -287,6 +287,10 @@ it('searches older OLX adverts for reconciliation and refreshes an exact result 
   older.status = 'outdated'
   fireEvent.click(screen.getByRole('button', { name: 'Оновити оголошення' }))
   expect(await screen.findByText('Термін закінчився')).toBeVisible()
+  expect(mocks.liveAdverts).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ advertId: older.id, refresh: true }),
+  )
 
   fireEvent.click(screen.getByRole('button', { name: new RegExp(older.title) }))
   fireEvent.click(screen.getByRole('button', { name: 'Вибрати крило' }))
@@ -789,3 +793,41 @@ it.each([
     expect(screen.queryByText('Part OLX')).toBeNull()
   },
 )
+
+it('loads the connected account adverts after a verified OAuth return', async () => {
+  mocks.connection.mockResolvedValue({
+    available: true,
+    connected: true,
+    mode: 'oauth',
+    accountId: 'verified-123',
+    scope: 'v2 read',
+    writesAvailable: false,
+  })
+  mocks.listingSettings.mockResolvedValue({ cityId: 17 })
+  mocks.liveAdverts.mockResolvedValue({
+    items: [{ id: '42', title: 'Тестова фара OLX', status: 'active' }],
+    page: 1,
+    hasMore: false,
+    checkedAt: '2026-11-18T12:00:00Z',
+  })
+  render(
+    <MemoryRouter
+      initialEntries={['/app/test/settings/integrations/olx?olx=connected']}
+    >
+      <OlxAlphaScreen />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Тестова фара OLX')).toBeVisible()
+  expect(
+    screen.getByText(
+      'Імпорт на склад доступний. Публікація через Розбірку зараз недоступна.',
+    ),
+  ).toBeVisible()
+  expect(mocks.liveAdverts).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({ expectedAccountId: 'verified-123' }),
+  )
+  expect(
+    screen.getByRole('link', { name: 'Імпортувати запчастини з OLX' }),
+  ).toHaveAttribute('href', '/app/test/olx/reconcile')
+})
