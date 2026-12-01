@@ -287,6 +287,10 @@ it('searches older OLX adverts for reconciliation and refreshes an exact result 
   older.status = 'outdated'
   fireEvent.click(screen.getByRole('button', { name: 'Оновити оголошення' }))
   expect(await screen.findByText('Термін закінчився')).toBeVisible()
+  expect(mocks.liveAdverts).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ advertId: older.id, refresh: true }),
+  )
 
   fireEvent.click(screen.getByRole('button', { name: new RegExp(older.title) }))
   fireEvent.click(screen.getByRole('button', { name: 'Вибрати крило' }))

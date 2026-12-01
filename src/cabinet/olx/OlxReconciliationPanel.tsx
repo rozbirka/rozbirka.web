@@ -42,9 +42,11 @@ import {
 import { olxPublicationMessages } from './olx-publication-messages'
 import { olxReconciliationMessages } from './olx-reconciliation-messages'
 import {
+  oldestOlxCheck,
   readOlxAdvertCollection,
   useOlxAdvertSearch,
 } from './use-olx-advert-collection'
+import { OlxSnapshotNotice } from './OlxSnapshotNotice'
 
 const filters = ['all', 'unlinked', 'linked'] as const
 type Filter = (typeof filters)[number]
@@ -99,7 +101,11 @@ export function OlxReconciliationPanel({
     usesDesktopLayout,
     () => true,
   )
-  const [request, setRequest] = useState({ page: 1, all: false })
+  const [request, setRequest] = useState({
+    page: 1,
+    all: false,
+    refresh: false,
+  })
   const [result, setResult] = useState<{
     accountId: string
     tenantSignal: AbortSignal
@@ -107,6 +113,8 @@ export function OlxReconciliationPanel({
     items: OlxAdvert[]
     hasMore: boolean
     failed: boolean
+    checkedAt: string
+    isStale: boolean
   } | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
@@ -141,6 +149,7 @@ export function OlxReconciliationPanel({
   const items = advertSearch.active
     ? (advertSearch.current?.adverts ?? [])
     : browseItems
+  const snapshot = advertSearch.active ? advertSearch.current : browseResult
   const selected = items.find(
     (item) => item.id === advertId && canSelectAdvert(item),
   )
@@ -157,13 +166,14 @@ export function OlxReconciliationPanel({
       (page) => {
         if (signal.aborted) return
         setResult((previous) => {
-          const adverts = new Map(
-            (request.page > 1 &&
+          const previousPage =
+            request.page > 1 &&
             previous?.accountId === accountId &&
             previous.tenantSignal === tenantSignal
-              ? previous.items
-              : []
-            ).map((item) => [item.id, item]),
+              ? previous
+              : null
+          const adverts = new Map(
+            (previousPage?.items ?? []).map((item) => [item.id, item]),
           )
           for (const advert of page.adverts) adverts.set(advert.id, advert)
           return {
@@ -173,26 +183,33 @@ export function OlxReconciliationPanel({
             items: [...adverts.values()],
             hasMore: page.hasMore,
             failed: false,
+            checkedAt: oldestOlxCheck(
+              previousPage?.checkedAt ?? '',
+              page.checkedAt,
+            ),
+            isStale: page.isStale || previousPage?.isStale === true,
           }
         })
       },
       () => {
         if (!signal.aborted)
-          setResult((previous) => ({
-            accountId,
-            tenantSignal,
-            request,
-            items:
+          setResult((previous) => {
+            const retained =
               previous?.accountId === accountId &&
               previous.tenantSignal === tenantSignal
-                ? previous.items
-                : [],
-            hasMore:
-              previous?.accountId === accountId &&
-              previous.tenantSignal === tenantSignal &&
-              previous.hasMore,
-            failed: true,
-          }))
+                ? previous
+                : null
+            return {
+              accountId,
+              tenantSignal,
+              request,
+              items: retained?.items ?? [],
+              hasMore: retained?.hasMore ?? false,
+              failed: true,
+              checkedAt: retained?.checkedAt ?? '',
+              isStale: retained?.isStale ?? false,
+            }
+          })
       },
     )
     return () => controller.abort()
@@ -211,16 +228,16 @@ export function OlxReconciliationPanel({
     setLinkedNotice(false)
   }
 
-  function refresh(page: number, all = false) {
+  function refresh(page: number, all = false, force = false) {
     if (page === 1) chooseAdvert(null)
-    setRequest({ page, all })
+    setRequest({ page, all, refresh: force })
   }
 
   function refreshResults(page: number, all = false) {
     if (advertSearch.active) {
       chooseAdvert(null)
       advertSearch.retry()
-    } else refresh(page, all)
+    } else refresh(page, all, true)
   }
 
   function markReviewed(id: string) {
@@ -248,7 +265,7 @@ export function OlxReconciliationPanel({
     markReviewed(advert.id)
     chooseAdvert(null)
     setLinkedNotice(true)
-    if (advertSearch.active) advertSearch.retry()
+    if (advertSearch.active) advertSearch.retry(false)
   }
 
   async function submit() {
@@ -584,6 +601,9 @@ export function OlxReconciliationPanel({
               }
               embedded
             />
+          )}
+          {loaded && snapshot?.isStale && (
+            <OlxSnapshotNotice checkedAt={snapshot.checkedAt} />
           )}
           {!loaded ? (
             <div className="rz-card__body">

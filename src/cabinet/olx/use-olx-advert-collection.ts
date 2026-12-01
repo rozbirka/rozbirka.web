@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   olxLiveApi,
   type OlxAdvert,
@@ -15,14 +15,22 @@ interface ListingRequest {
   all: boolean
   advertId?: string
   allowPartialLocal?: boolean
+  refresh?: boolean
 }
 
+type ListedAdvert = OlxAdvert & { providerCheckedAt: string }
+
 interface Listing {
-  adverts: OlxAdvert[]
+  adverts: ListedAdvert[]
   local: OlxLocalAdvert[]
   localFailed: boolean
   hasMore: boolean
   checkedAt: string
+  isStale: boolean
+}
+
+export function oldestOlxCheck(first: string, second: string) {
+  return !first || Date.parse(second) < Date.parse(first) ? second : first
 }
 
 export async function readOlxAdvertCollection(
@@ -31,12 +39,13 @@ export async function readOlxAdvertCollection(
   includeLocal: boolean,
   signal: AbortSignal,
 ): Promise<Listing> {
-  const adverts = new Map<string, OlxAdvert>()
+  const adverts = new Map<string, ListedAdvert>()
   const local = new Map<string, OlxLocalAdvert>()
   let hasRemote = true
   let hasLocal = includeLocal && Boolean(accountId)
   let localFailed = false
   let checkedAt = ''
+  let isStale = false
 
   for (let page = request.page; hasRemote || hasLocal; page++) {
     signal.throwIfAborted()
@@ -45,6 +54,7 @@ export async function readOlxAdvertCollection(
           signal,
           ...(accountId ? { expectedAccountId: accountId } : {}),
           ...(request.advertId ? { advertId: request.advertId } : {}),
+          ...(request.refresh ? { refresh: true } : {}),
         })
       : Promise.resolve(null)
     const localPage: Promise<OlxLocalAdvertPage | null> =
@@ -60,10 +70,17 @@ export async function readOlxAdvertCollection(
     const remote: OlxAdvertPage | null = remoteResult.value
     hasRemote = remote?.hasMore ?? false
     if (remote) {
-      checkedAt = remote.checkedAt
+      checkedAt = oldestOlxCheck(checkedAt, remote.checkedAt)
+      isStale ||= remote.isStale === true
       const previousCount = adverts.size
-      for (const item of remote.items) adverts.set(item.id, item)
-      if (request.all && hasRemote && adverts.size === previousCount)
+      for (const item of remote.items)
+        adverts.set(item.id, { ...item, providerCheckedAt: remote.checkedAt })
+      if (
+        request.all &&
+        hasRemote &&
+        remote.items.length > 0 &&
+        adverts.size === previousCount
+      )
         throw new Error('The OLX adverts feed stopped advancing.')
     }
     if (localResult.status === 'rejected') {
@@ -87,6 +104,7 @@ export async function readOlxAdvertCollection(
     localFailed,
     hasMore: hasRemote || hasLocal,
     checkedAt,
+    isStale,
   }
 }
 
@@ -95,11 +113,12 @@ function updateAdvertStatus<T extends { value: Listing | null }>(
   publication: OlxLivePublication,
 ): T | null {
   const { advertId, checkedAt, observedStatus } = publication
+  const observed = entry?.value?.adverts.find((item) => item.id === advertId)
   if (
-    !advertId ||
-    !checkedAt ||
     !entry?.value ||
-    !(Date.parse(checkedAt) >= Date.parse(entry.value.checkedAt))
+    !checkedAt ||
+    !observed ||
+    !(Date.parse(checkedAt) >= Date.parse(observed.providerCheckedAt))
   )
     return entry
 
@@ -113,6 +132,7 @@ function updateAdvertStatus<T extends { value: Listing | null }>(
         return {
           ...item,
           status: observedStatus ?? item.status,
+          providerCheckedAt: checkedAt,
           ...(linkedPart && {
             linkedPart: {
               ...linkedPart,
@@ -137,6 +157,12 @@ export function useOlxAdvertSearch(
   const lookup = exactId ?? (query.trim() ? 'title' : null)
   const tenantSignal = tenantRequestScope.signal
   const [attempt, setAttempt] = useState(0)
+  const refreshTarget = useRef<{
+    lookup: string
+    accountId: string | undefined
+    tenantSignal: AbortSignal
+    attempt: number
+  } | null>(null)
   const [entry, setEntry] = useState<{
     lookup: string
     accountId: string | undefined
@@ -160,11 +186,19 @@ export function useOlxAdvertSearch(
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, tenantSignal])
     const timer = window.setTimeout(() => {
+      const target = refreshTarget.current
+      const refresh =
+        target?.lookup === lookup &&
+        target.accountId === accountId &&
+        target.tenantSignal === tenantSignal &&
+        target.attempt === attempt
+      refreshTarget.current = null
       void readOlxAdvertCollection(
         {
           page: 1,
           all: true,
           allowPartialLocal: true,
+          ...(refresh ? { refresh: true } : {}),
           ...(exactId ? { advertId: exactId } : {}),
         },
         accountId,
@@ -209,7 +243,14 @@ export function useOlxAdvertSearch(
     active: lookup !== null,
     exactId,
     current,
-    retry: () => setAttempt((value) => value + 1),
+    retry: (refresh = true) => {
+      if (!lookup) return
+      const nextAttempt = attempt + 1
+      refreshTarget.current = refresh
+        ? { lookup, accountId, tenantSignal, attempt: nextAttempt }
+        : null
+      setAttempt(nextAttempt)
+    },
     recordPublication,
   }
 }
