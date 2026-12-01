@@ -78,7 +78,6 @@ import {
   OlxPartPublicationSkeleton,
 } from './OlxPartPublicationLayout'
 import { OlxPublicationActions } from './OlxPublicationActions'
-import { OlxSnapshotNotice } from './OlxSnapshotNotice'
 import {
   canPrepareOlxDraft,
   emptyOlxContent,
@@ -1381,12 +1380,6 @@ export function OlxPreparationPanel({
             </div>
           )}
       </fieldset>
-      {catalogueStatus === 'ready' &&
-        loaded.preparation.staleCatalogueCheckedAt && (
-          <OlxSnapshotNotice
-            checkedAt={loaded.preparation.staleCatalogueCheckedAt}
-          />
-        )}
       {catalogueStatus !== 'ready' && (
         <Notice
           tone="warn"

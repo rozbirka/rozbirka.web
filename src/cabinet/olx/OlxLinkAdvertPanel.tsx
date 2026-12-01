@@ -29,7 +29,6 @@ import {
   useOlxAdvertCollection,
   useOlxAdvertSearch,
 } from './use-olx-advert-collection'
-import { OlxSnapshotNotice } from './OlxSnapshotNotice'
 
 export function OlxLinkAdvertPanel({
   partId,
@@ -80,10 +79,10 @@ export function OlxLinkAdvertPanel({
 
   useEffect(() => () => mutating.current?.abort(), [])
 
-  function changePage(next: number, all = false, refresh = false) {
+  function changePage(next: number, all = false) {
     setSelected('')
     setError(null)
-    setRequest({ page: next, all, refresh })
+    setRequest({ page: next, all })
   }
 
   async function link() {
@@ -165,20 +164,17 @@ export function OlxLinkAdvertPanel({
           setError(null)
         }}
       />
-      {result?.isStale && <OlxSnapshotNotice checkedAt={result.checkedAt} />}
       {result === undefined ? (
         <SkeletonRows rows={2} label={tl('loading')} />
       ) : result === null ? (
         <ErrorState
           title={tl('loadError')}
           description={tl('readError')}
-          onRetry={() =>
-            lookup.active ? lookup.retry() : changePage(page, all, true)
-          }
+          onRetry={lookup.active ? lookup.retry : () => changePage(page, all)}
           actions={
             !lookup.active && (page > 1 || all) ? (
               <>
-                <Button onClick={() => changePage(page, all, true)}>
+                <Button onClick={() => changePage(page, all)}>
                   {tc('retry')}
                 </Button>
                 <Button onClick={() => changePage(1)}>{tc('back')}</Button>
