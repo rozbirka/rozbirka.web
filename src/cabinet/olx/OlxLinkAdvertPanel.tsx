@@ -19,7 +19,7 @@ import { tenantRequestScope } from '../tenant-request-scope'
 import { olxAdvertLinkError } from './olx-advert-link-error'
 import { filterOlxAdverts } from './olx-advert-search'
 import {
-  olxAdvertStatuses,
+  olxAdvertStatusKey,
   olxAdvertTone,
   olxLiveMessages,
 } from './olx-live-messages'
@@ -210,9 +210,6 @@ export function OlxLinkAdvertPanel({
                 {visible.map((advert) => {
                   const linkable =
                     !advert.linkedPart && advert.status !== 'deleted'
-                  const status = olxAdvertStatuses.find(
-                    (value) => value === advert.status,
-                  )
                   return (
                     <label
                       key={advert.id}
@@ -263,9 +260,7 @@ export function OlxLinkAdvertPanel({
                       >
                         {advert.linkedPart
                           ? t('advertAlreadyLinked')
-                          : status
-                            ? tl(status)
-                            : tl('unknown', { status: advert.status })}
+                          : tl(olxAdvertStatusKey(advert.status))}
                       </StatusPill>
                     </label>
                   )
@@ -310,7 +305,7 @@ export function OlxLinkAdvertPanel({
               onClick={() => {
                 setSelected('')
                 setError(null)
-                lookup.retry()
+                lookup.retry(true)
               }}
             >
               {tl('refresh')}

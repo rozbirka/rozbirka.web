@@ -4729,6 +4729,7 @@ it('creates a part without showing or saving the OLX marketplace draft', async (
 })
 
 it('shows the OLX state, provider reason and a link to the OLX tab in the part overview', async () => {
+  const publicDescription = 'Опис імпортованого оголошення'
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   cabinetMock.snapshot.permissions.add('olx.integration.manage')
   olxMocks.connection.mockResolvedValue({
@@ -4743,10 +4744,11 @@ it('shows the OLX state, provider reason and a link to the OLX tab in the part o
     moderationReason: 'Категорія не відповідає запчастині.',
     checkedAt: '2026-11-19T12:00:00Z',
   })
-  openPartWithNotes()
+  openPartWithNotes(undefined, false, undefined, { publicDescription })
   const card = within(await screen.findByRole('region', { name: 'Майданчики' }))
   expect(await card.findByText('Відхилено модерацією')).toBeVisible()
   expect(card.getByText('Категорія не відповідає запчастині.')).toBeVisible()
+  expect(screen.queryByText(publicDescription)).not.toBeInTheDocument()
   expect(card.getByRole('link', { name: /OLX/ })).toHaveAttribute(
     'href',
     '/app/yard/parts/part-1/olx',
@@ -6146,6 +6148,38 @@ it('links an older account advert found by exact number without publishing a dup
   expect(card.getByText('Очікує оновлення OLX')).toBeVisible()
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+it.each([
+  { observedStatus: 'limited', label: 'Обмежене' },
+  { observedStatus: 'future_status', label: 'Невідомий статус' },
+])(
+  'confirms a linked OLX advert with $observedStatus when writing is disabled',
+  async ({ observedStatus, label }) => {
+    cabinetMock.snapshot.permissions.add('olx.publications.manage')
+    olxMocks.connection.mockResolvedValue({
+      ...connectedOlx,
+      scope: 'v2 read',
+      writesAvailable: false,
+    })
+    mockOlxPreparation()
+    olxMocks.publication.mockResolvedValue({
+      state: 'linked',
+      advertId: '123',
+      observedStatus,
+      canWrite: false,
+    })
+
+    const page = await openOlxDetails()
+    expect(
+      await page.findByText(
+        'Оголошення прив’язано до запчастини. Зміни в OLX через Розбірку зараз недоступні.',
+      ),
+    ).toBeVisible()
+    expect(page.getByText('№ 123')).toBeVisible()
+    expect(page.getByText(label, { exact: true })).toBeVisible()
+    expect(page.queryByText(observedStatus, { exact: true })).toBeNull()
+  },
+)
 
 it('shows moderation and validation reasons and refreshes payment status on demand', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')

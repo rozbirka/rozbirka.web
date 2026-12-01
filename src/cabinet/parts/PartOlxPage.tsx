@@ -256,6 +256,11 @@ export function PartOlxPage({
             <OlxPublicationReadiness
               connection={connection}
               canManage={Boolean(settingsHref)}
+              unavailableMessage={
+                publication?.advertId
+                  ? 'linkedPublicationUnavailable'
+                  : 'publicationUnavailable'
+              }
               onGrant={() => void grantPublication()}
               busy={busy || grantBusy}
               error={grantError}

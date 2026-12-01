@@ -226,6 +226,10 @@ export const olxPublicationMessages = defineMessages({
     grantByManager:
       'OLX підключено для читання. Попросіть працівника з правом керування OLX дозволити публікацію.',
     publicationUnavailable: 'Публікація через Розбірку зараз недоступна.',
+    importAvailablePublicationUnavailable:
+      'Імпорт на склад доступний. Публікація через Розбірку зараз недоступна.',
+    linkedPublicationUnavailable:
+      'Оголошення прив’язано до запчастини. Зміни в OLX через Розбірку зараз недоступні.',
     publicationReady: 'Доступ до публікації надано.',
     returnCancelled: 'Підтвердження доступу скасовано.',
     returnStorageError:
@@ -428,6 +432,10 @@ export const olxPublicationMessages = defineMessages({
       'OLX is connected for reading. Ask someone with OLX integration management permission to enable publication.',
     publicationUnavailable:
       'Publication through Rozbirka is currently unavailable.',
+    importAvailablePublicationUnavailable:
+      'You can import parts into inventory. Publication through Rozbirka is currently unavailable.',
+    linkedPublicationUnavailable:
+      'The advert is linked to this part. Changes on OLX through Rozbirka are currently unavailable.',
     publicationReady: 'Publication access has been granted.',
     returnCancelled: 'The access confirmation was cancelled.',
     returnStorageError: 'Could not prepare to return to the form. Try again.',
@@ -631,6 +639,10 @@ export const olxPublicationMessages = defineMessages({
       'OLX jest połączony w trybie odczytu. Poproś osobę z uprawnieniem do zarządzania integracją OLX o włączenie publikacji.',
     publicationUnavailable:
       'Publikacja przez Rozbirkę jest obecnie niedostępna.',
+    importAvailablePublicationUnavailable:
+      'Możesz importować części do magazynu. Publikacja przez Rozbirkę jest obecnie niedostępna.',
+    linkedPublicationUnavailable:
+      'Ogłoszenie jest powiązane z tą częścią. Wprowadzanie zmian w OLX przez Rozbirkę jest obecnie niedostępne.',
     publicationReady: 'Przyznano dostęp do publikacji.',
     returnCancelled: 'Anulowano potwierdzenie dostępu.',
     returnStorageError:

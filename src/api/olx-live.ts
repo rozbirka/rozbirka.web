@@ -4,6 +4,11 @@ import type { components } from './generated/core'
 
 type Schema = components['schemas']
 export type OlxAdvertPage = Schema['OlxAdvertPage']
+export type OlxImportAdvert = Schema['OlxImportAdvertView']
+export type ImportOlxAdvert = Schema['OlxImportAdvertRequest']
+export type OlxImportJob = Schema['OlxImportJobView']
+export type StartOlxImportJob = Schema['StartOlxImportJobRequest']
+export type RetryOlxImportJob = Schema['RetryOlxImportJobRequest']
 export type OlxAdvert = Schema['OlxAdvertView']
 export type OlxAdvertDetails = Schema['OlxAdvertDetailsView']
 export type OlxLocalAdvert = Schema['OlxLocalAdvertView']
@@ -229,15 +234,73 @@ export const olxLiveApi = {
     {
       expectedAccountId,
       advertId,
+      refresh,
       ...options
-    }: RequestOptions & { expectedAccountId?: string; advertId?: string } = {},
+    }: RequestOptions & {
+      expectedAccountId?: string
+      advertId?: string
+      refresh?: boolean
+    } = {},
   ): Promise<OlxAdvertPage> {
     return (
       await apiClient.get<OlxAdvertPage>(`${live}/adverts`, {
         ...options,
-        params: { page, expectedAccountId, advertId },
+        params: { page, expectedAccountId, advertId, refresh },
         timeout: 45000,
       })
+    ).data
+  },
+  async importAdvert(
+    advertId: string,
+    request: ImportOlxAdvert,
+    options: RequestOptions = {},
+  ): Promise<OlxImportAdvert> {
+    return (
+      await apiClient.post<OlxImportAdvert>(
+        `${live}/adverts/${encodeURIComponent(advertId)}/import`,
+        request,
+        { ...options, timeout: 120000 },
+      )
+    ).data
+  },
+  async startImportJob(
+    request: StartOlxImportJob,
+    options: RequestOptions = {},
+  ): Promise<OlxImportJob> {
+    return (
+      await apiClient.post<OlxImportJob>(
+        `${live}/import-jobs`,
+        request,
+        options,
+      )
+    ).data
+  },
+  async importJobs(options: RequestOptions = {}): Promise<OlxImportJob[]> {
+    return (await apiClient.get<OlxImportJob[]>(`${live}/import-jobs`, options))
+      .data
+  },
+  async retryImportJob(
+    id: string,
+    request: RetryOlxImportJob,
+    options: RequestOptions = {},
+  ): Promise<OlxImportJob> {
+    return (
+      await apiClient.post<OlxImportJob>(
+        `${live}/import-jobs/${encodeURIComponent(id)}/retry`,
+        request,
+        options,
+      )
+    ).data
+  },
+  async importJob(
+    id: string,
+    options: RequestOptions = {},
+  ): Promise<OlxImportJob> {
+    return (
+      await apiClient.get<OlxImportJob>(
+        `${live}/import-jobs/${encodeURIComponent(id)}`,
+        options,
+      )
     ).data
   },
   async localAdverts(

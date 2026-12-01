@@ -5620,6 +5620,7 @@ test('OLX bulk category and publication from the parts list separate ready and b
                     status: 'submitted',
                     advertId: '4503',
                     error: 'OLX_PAYMENT_REQUIRED',
+                    observedStatus: 'limited',
                   },
                   { partId: parts[4].id, status: 'skipped' },
                 ]
@@ -5861,6 +5862,7 @@ test('OLX bulk category and publication from the parts list separate ready and b
   ).toBeVisible()
   await expect(row(1).getByText('Ліміт або оплата OLX')).toBeVisible()
   await expect(row(1).getByText('Оголошення № 4503')).toBeVisible()
+  await expect(row(1).getByText('Статус OLX Обмежене')).toBeVisible()
   await expect(
     row(4).getByText('Не опрацьовано', { exact: true }),
   ).toBeVisible()
@@ -6195,7 +6197,7 @@ test('OLX queue repairs a rejected draft and retries its saved revision', async 
   completed = true
   await expect(page.getByText('Надсилається', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Оновити стан завдання' }).click()
-  await expect(page.getByText('Статус OLX new')).toBeVisible()
+  await expect(page.getByText('Статус OLX На модерації')).toBeVisible()
   await expect(page.getByText('Оголошення № 4590')).toBeVisible()
   expect(saves).toHaveLength(1)
   expect(saves[0]).toMatchObject({
@@ -6782,6 +6784,391 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
   await expect(
     page.getByText('Звірку завершено.', { exact: true }),
   ).toBeVisible()
+})
+
+test('OLX OAuth import recovers the same stock card after a lost response', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installCabinetApiBoundary(page, { olxAlpha: true })
+  const partId = '22222222-2222-2222-2222-222222222222'
+  const advertId = '741000001'
+  const title = 'Фара для тесту імпорту'
+  let connected = false
+  let linked = false
+  let imports = 0
+  let advertsRead = 0
+  await page.route('**/api/v1/integrations/olx/**', (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (path.endsWith('/oauth/start')) {
+      return fulfillData(route, {
+        launchUrl: `${appOrigin()}/api/v1/integrations/olx/oauth/launch`,
+        ticket: 'synthetic-import-ticket',
+        expiresAt: '2026-11-28T16:00:00Z',
+      })
+    }
+    if (path.endsWith('/oauth/launch')) {
+      expect(request.postData()).toBe('ticket=synthetic-import-ticket')
+      connected = true
+      return fulfillOlxCallback(route, 'connected')
+    }
+    if (path.endsWith('/connection'))
+      return fulfillData(route, {
+        available: true,
+        connected,
+        accountId: connected ? 'import-seller' : null,
+        mode: 'oauth',
+        scope: 'v2 read',
+      })
+    if (path.endsWith('/listing-settings'))
+      return fulfillData(route, { cityId: null })
+    if (path.endsWith('/live/adverts')) {
+      advertsRead++
+      expect(connected).toBe(true)
+      expect(url.searchParams.get('expectedAccountId')).toBe('import-seller')
+      return fulfillData(route, {
+        items: [
+          {
+            id: advertId,
+            title,
+            status: 'active',
+            price: 1000,
+            currency: 'UAH',
+            linkedPart: linked ? { partId, partName: title } : null,
+          },
+        ],
+        page: 1,
+        hasMore: false,
+        checkedAt: '2026-11-28T15:00:00Z',
+      })
+    }
+    if (path.endsWith(`/live/adverts/${advertId}/import`)) {
+      expect(request.method()).toBe('POST')
+      expect(request.postDataJSON()).toEqual({
+        expectedAccountId: 'import-seller',
+        quantity: 2,
+      })
+      imports++
+      if (!linked) {
+        linked = true
+        return route.abort()
+      }
+      return fulfillData(route, { partId, advertId, created: false })
+    }
+    throw new Error(`Unexpected OLX request: ${path}`)
+  })
+  await loginFrom(page)
+  await page.goto('/app/koval/settings/integrations/olx')
+  await page.getByRole('button', { name: 'Підключити OLX' }).click()
+  await expect(page).toHaveURL(/\/olx\/listing\?setup=location$/)
+  await expect(page.getByText(title, { exact: true })).toBeVisible()
+  expect(advertsRead).toBeGreaterThan(0)
+  expect(imports).toBe(0)
+
+  await page.getByRole('link', { name: 'Імпортувати запчастини з OLX' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: new RegExp(title) }).click()
+  await page
+    .getByRole('button', { name: 'Створити картку зі списку OLX' })
+    .click()
+  const sheet = page.getByRole('dialog', { name: 'Імпорт запчастин з OLX' })
+  await expect(
+    sheet.getByRole('button', { name: /Партія на складі/ }),
+  ).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Більше' }).click()
+  await expect(
+    sheet.getByRole('textbox', { name: 'Кількість на складі' }),
+  ).toHaveValue('2')
+  const confirm = sheet.getByRole('button', { name: 'Додати на склад' })
+  await confirm.click()
+  await expect(sheet.getByText(/Не вдалося створити запчастину/)).toBeVisible()
+  await confirm.click()
+  await expect(
+    page.getByText('Це оголошення вже прив’язано до запчастини.'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Відкрити запчастину' }),
+  ).toHaveAttribute('href', `/app/koval/parts/${partId}`)
+  expect(imports).toBe(2)
+  await page.reload()
+  await expect(
+    page.getByRole('row', { name: new RegExp(title) }).getByText('Прив’язано'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: new RegExp(title) }),
+  ).toHaveCount(0)
+})
+
+test('OLX bulk import opens the durable queue with per-advert results', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installCabinetApiBoundary(page, { olxAlpha: true })
+  const accountId = 'bulk-import-seller'
+  const jobId = '22222222-2222-2222-2222-222222222222'
+  const importedPart = '33333333-3333-3333-3333-333333333333'
+  const existingPart = '44444444-4444-4444-4444-444444444444'
+  const retryId = '55555555-5555-5555-5555-555555555555'
+  const recoveredPart = '66666666-6666-6666-6666-666666666666'
+  const adverts = [
+    { id: '741000101', title: 'Фара для масового імпорту' },
+    { id: '741000102', title: 'Бампер для масового імпорту' },
+    { id: '741000103', title: 'Диск для масового імпорту' },
+    { id: '741000104', title: 'Крило для масового імпорту' },
+  ].map((advert) => ({ ...advert, status: 'active', linkedPart: null }))
+  let started = false
+  let finished = false
+  const extraImports = Array.from({ length: 7 }, (_, index) => ({
+    advertId: String(741000105 + index),
+    quantity: 1,
+    status: 'imported',
+  }))
+  let largeJob = false
+  const retryAttempts: unknown[] = []
+  const job = () => ({
+    id: jobId,
+    accountId,
+    status: finished ? 'completed' : 'running',
+    createdAt: '2026-11-28T15:00:00Z',
+    updatedAt: '2026-11-28T15:00:01Z',
+    total: largeJob ? 11 : 4,
+    processed: finished ? (largeJob ? 11 : 4) : 0,
+    items: [
+      {
+        advertId: adverts[0]?.id,
+        quantity: 2,
+        status: finished ? 'imported' : 'processing',
+        partId: finished ? importedPart : null,
+      },
+      {
+        advertId: adverts[1]?.id,
+        quantity: 2,
+        status: finished ? 'existing' : 'queued',
+        partId: finished ? existingPart : null,
+      },
+      {
+        advertId: adverts[2]?.id,
+        quantity: 5,
+        status: finished ? 'failed' : 'queued',
+        error: finished ? 'OLX_INVALID_ADVERT' : null,
+      },
+      {
+        advertId: adverts[3]?.id,
+        quantity: 2,
+        status: finished ? 'failed' : 'queued',
+        error: finished ? 'OLX_IMPORT_PHOTO_UNAVAILABLE' : null,
+      },
+      ...(largeJob ? extraImports : []),
+    ],
+  })
+  const retryJob = () => ({
+    ...job(),
+    id: retryId,
+    retryOfJobId: jobId,
+    total: 1,
+    processed: 1,
+    items: [
+      {
+        advertId: adverts[2]?.id,
+        quantity: 5,
+        status: 'imported',
+        partId: recoveredPart,
+      },
+    ],
+  })
+  await page.route('**/api/v1/integrations/olx/**', (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/connection'))
+      return fulfillData(route, {
+        available: true,
+        connected: true,
+        accountId,
+        mode: 'oauth',
+        scope: 'v2 read',
+      })
+    if (path.endsWith('/live/adverts'))
+      return fulfillData(route, { items: adverts, page: 1, hasMore: false })
+    if (path.endsWith('/live/import-jobs') && request.method() === 'POST') {
+      expect(started).toBe(false)
+      expect(request.postDataJSON()).toEqual({
+        operationId: expect.any(String),
+        expectedAccountId: accountId,
+        items: adverts.map(({ id }, index) => ({
+          advertId: id,
+          quantity: index === 2 ? 5 : 2,
+        })),
+      })
+      started = true
+      return fulfillData(route, job())
+    }
+    if (path.endsWith(`/live/import-jobs/${jobId}`)) {
+      expect(started).toBe(true)
+      return fulfillData(route, job())
+    }
+    if (path.endsWith(`/live/import-jobs/${jobId}/retry`)) {
+      expect(request.method()).toBe('POST')
+      expect(request.postDataJSON()).toEqual({
+        operationId: expect.any(String),
+        advertIds: [adverts[2]?.id],
+      })
+      retryAttempts.push(request.postDataJSON())
+      if (retryAttempts.length === 1) return route.abort()
+      expect(retryAttempts[1]).toEqual(retryAttempts[0])
+      return fulfillData(route, retryJob())
+    }
+    if (path.endsWith(`/live/import-jobs/${retryId}`))
+      return fulfillData(route, retryJob())
+    if (path.endsWith('/live/import-jobs'))
+      return fulfillData(
+        route,
+        retryAttempts.length > 0 ? [retryJob(), job()] : started ? [job()] : [],
+      )
+    throw new Error(`Unexpected OLX request: ${path}`)
+  })
+  await loginFrom(page)
+  await page.goto('/app/koval/olx/reconcile')
+  for (const advert of adverts)
+    await page.getByRole('checkbox', { name: new RegExp(advert.title) }).check()
+  await page.getByRole('button', { name: 'Імпортувати вибрані' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Масовий імпорт з OLX' })
+  await expect(
+    sheet.getByRole('button', { name: /Партія на складі/ }),
+  ).toHaveCount(0)
+  await sheet
+    .getByRole('textbox', { name: 'Кількість для всіх запчастин' })
+    .fill('2')
+  await sheet
+    .getByRole('textbox', { name: 'Кількість для оголошення № 741000103' })
+    .fill('5')
+  expect(started).toBe(false)
+  await sheet.getByRole('button', { name: 'Додати на склад' }).click()
+  await expect(page).toHaveURL(
+    new RegExp(`/olx/queue\\?view=import&job=${jobId}$`),
+  )
+  await expect(
+    page.getByRole('progressbar', { name: 'Опрацьовано 0 з 4' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('row', { name: /741000101/ }).getByText('Завантажується'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Повторити вибрані' }),
+  ).toHaveCount(0)
+  finished = true
+  await page.getByRole('button', { name: 'Оновити стан завдання' }).click()
+  const processed = page.getByRole('progressbar', { name: 'Опрацьовано 4 з 4' })
+  await expect(processed).toBeVisible()
+  await expect(processed).toHaveAttribute('aria-valuenow', '4')
+  await expect(page.getByText('Завершено · потрібна увага')).toBeVisible()
+  const results = page.getByRole('table', { name: 'Результати імпорту' })
+  await expect(results).toBeVisible()
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(
+      await processed.evaluate((track) => {
+        const fill = track.firstElementChild
+        return Boolean(
+          fill &&
+          track.clientWidth > 0 &&
+          Math.abs(track.clientWidth - fill.getBoundingClientRect().width) < 1,
+        )
+      }),
+    ).toBe(true)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const search = page.getByRole('searchbox', { name: 'Номер оголошення' })
+  await page.getByRole('button', { name: 'Помилки · 2' }).click()
+  await expect(results.getByRole('row', { name: /741000101/ })).toHaveCount(0)
+  await search.fill('№ 741000104')
+  await expect(results.getByRole('row', { name: /741000104/ })).toBeVisible()
+  await expect(results.getByRole('row', { name: /741000103/ })).toHaveCount(0)
+  await search.fill('999999999')
+  await expect(page.getByText('За цими умовами позицій немає.')).toBeVisible()
+  await search.clear()
+  await page.getByRole('button', { name: 'Усі · 4' }).click()
+  await expect(
+    page
+      .getByRole('row', { name: /741000101/ })
+      .getByRole('link', { name: 'Відкрити запчастину' }),
+  ).toHaveAttribute('href', `/app/koval/parts/${importedPart}`)
+  await expect(
+    page.getByRole('row', { name: /741000102/ }).getByText('Вже на складі'),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('row', { name: /741000103/ })
+      .getByText('Помилка', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /741000101/ })).toBeDisabled()
+  await expect(page.getByRole('checkbox', { name: /741000102/ })).toBeDisabled()
+  await page.getByRole('checkbox', { name: /741000103/ }).check()
+  await expect(
+    page.getByRole('checkbox', { name: /741000104/ }),
+  ).not.toBeChecked()
+  await page.getByRole('button', { name: /Повторити вибрані/ }).click()
+  const confirmation = page.getByRole('dialog', { name: 'Повторити імпорт' })
+  const retryConfirm = confirmation.getByRole('button', {
+    name: 'Повторити імпорт',
+  })
+  expect(retryAttempts).toHaveLength(0)
+  await retryConfirm.click()
+  await expect(
+    confirmation.getByText('Не вдалося запустити повтор. Спробуйте ще раз.'),
+  ).toBeVisible()
+  await retryConfirm.click()
+  await expect(
+    page.getByRole('progressbar', { name: 'Опрацьовано 1 з 1' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Початкове завдання' }),
+  ).toHaveAttribute('href', `/app/koval/olx/queue?view=import&job=${jobId}`)
+  await expect(
+    page
+      .getByRole('row', { name: /741000103/ })
+      .getByText('5', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('row', { name: /741000104/ })).toHaveCount(0)
+  await expect(
+    page
+      .getByRole('row', { name: /741000103/ })
+      .getByRole('link', { name: 'Відкрити запчастину' }),
+  ).toHaveAttribute('href', `/app/koval/parts/${recoveredPart}`)
+  await page.getByRole('link', { name: 'Попередні завдання' }).click()
+  await page.setViewportSize({ width: 1280, height: 844 })
+  await expect(
+    page.getByRole('heading', { name: 'Попередні завдання' }),
+  ).toBeVisible()
+  const history = page.getByRole('table', { name: 'Попередні завдання' })
+  await expect(
+    history.getByRole('columnheader', { name: 'Імпортовано' }),
+  ).toBeAttached()
+  await expect(history.getByText('4/4', { exact: true })).toBeVisible()
+  const repeatedJob = history.getByRole('row').filter({ hasText: 'Повтор' })
+  await expect(repeatedJob.getByRole('link')).not.toContainText('Повтор')
+  await repeatedJob.getByRole('link').click()
+  await page.reload()
+  await expect(
+    page.getByRole('progressbar', { name: 'Опрацьовано 1 з 1' }),
+  ).toBeVisible()
+  largeJob = true
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/app/koval/olx/queue?view=import&job=${jobId}`)
+  await expect(results.getByRole('row', { name: /741000111/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Наступна сторінка' }).click()
+  await expect(results.getByRole('row', { name: /741000111/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Помилки · 2' }).click()
+  await expect(results.getByRole('row', { name: /741000103/ })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Попередня сторінка' }),
+  ).toBeDisabled()
 })
 
 test('OLX catalog review requires reconciliation and publishes only the ready parts on the checked page', async ({
@@ -7474,11 +7861,28 @@ test('the part OLX tab keeps its draft beside all publication states', async ({
   await summary.getByRole('button', { name: 'Звірити зараз' }).click()
   await expect(summary.getByRole('link', { name: '№ 4928' })).toBeVisible()
 
-  publication = { ...saved, observedStatus: 'limited' }
+  publication = { ...saved, observedStatus: 'limited', canWrite: false }
   await page.reload()
-  await expect(
-    summary.getByRole('link', { name: 'Оплатити на OLX' }),
-  ).toBeVisible()
+  const payAction = summary.getByRole('link', { name: 'Оплатити на OLX' })
+  const refreshAction = summary.getByRole('button', { name: 'Оновити статус' })
+  const moreActions = summary.getByRole('button', {
+    name: 'Інші дії з оголошенням OLX',
+  })
+  await expect(payAction).toBeVisible()
+  await expect(summary.getByText('Обмежене', { exact: true })).toBeVisible()
+  await expect(moreActions).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 940 })
+    const pay = (await payAction.boundingBox())!
+    const menu = (await moreActions.boundingBox())!
+    expect(menu.x).toBeGreaterThanOrEqual(pay.x + pay.width)
+    expect(Math.abs(menu.y - pay.y)).toBeLessThan(1)
+    if (width === 1280) {
+      const refresh = (await refreshAction.boundingBox())!
+      expect(Math.abs(refresh.y - pay.y)).toBeLessThan(1)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 940 })
   await expect(
     summary.getByRole('button', { name: 'Опублікувати на OLX' }),
   ).toHaveCount(0)

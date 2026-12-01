@@ -235,10 +235,10 @@ export function OlxLiveWorkspace({
     }
   }, [preparing, partId])
 
-  const refresh = () => {
+  const refresh = (forceRefresh = false) => {
     setPicked(new Set())
-    if (lookup.active) lookup.retry()
-    else setRequest((value) => ({ ...value }))
+    if (lookup.active) lookup.retry(forceRefresh)
+    else setRequest((value) => ({ ...value, refresh: forceRefresh }))
   }
 
   function openRow(row: WorkspaceRow) {
@@ -566,7 +566,7 @@ export function OlxLiveWorkspace({
                   size="icon"
                   aria-label={t('refresh')}
                   title={t('refresh')}
-                  onClick={refresh}
+                  onClick={() => refresh(true)}
                   disabled={current === undefined}
                 >
                   <RefreshCw aria-hidden />
@@ -655,7 +655,7 @@ export function OlxLiveWorkspace({
         <Notice
           tone="warn"
           action={
-            <Button size="sm" onClick={refresh}>
+            <Button size="sm" onClick={() => refresh(true)}>
               {t('retry')}
             </Button>
           }
@@ -680,7 +680,7 @@ export function OlxLiveWorkspace({
             fullResults && !lookup.exactId ? 'advertIndexError' : 'loadError',
           )}
           description={t('readError')}
-          onRetry={refresh}
+          onRetry={() => refresh(true)}
         />
       ) : (
         <DataTable

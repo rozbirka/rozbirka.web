@@ -5,11 +5,18 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { Link2, RefreshCw } from 'lucide-react'
+import { Link2, PackagePlus, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router'
 import { normalizeApiProblem } from '@/api/errors'
-import { olxLiveApi, type OlxAdvert } from '@/api/olx-live'
+import {
+  olxLiveApi,
+  type OlxAdvert,
+  type OlxImportAdvert,
+  type OlxImportJob,
+} from '@/api/olx-live'
 import {
   Amount,
+  BulkBar,
   Button,
   Card,
   ConfirmDialog,
@@ -35,11 +42,13 @@ import { tenantRequestScope } from '../tenant-request-scope'
 import { olxAdvertLinkError } from './olx-advert-link-error'
 import { filterOlxAdverts } from './olx-advert-search'
 import {
-  olxAdvertStatuses,
+  olxAdvertStatusKey,
   olxAdvertTone,
   olxLiveMessages,
 } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
+import { OlxImportBatchForm, OlxImportPartForm } from './OlxImportPartForm'
+import { olxImportMessages } from './olx-import-messages'
 import { olxReconciliationMessages } from './olx-reconciliation-messages'
 import {
   readOlxAdvertCollection,
@@ -54,6 +63,16 @@ type DialogError =
   | { reconciliation: Message }
   | { publication: keyof typeof olxPublicationMessages.uk }
 const desktopLayout = '(min-width: 64rem)'
+const maxImportAdverts = 100
+
+function canImportAdvert(advert: OlxAdvert) {
+  return (
+    !advert.linkedPart &&
+    (advert.status === 'active' ||
+      advert.status === 'unpaid' ||
+      advert.status === 'limited')
+  )
+}
 
 function canSelectAdvert(advert: OlxAdvert) {
   return !advert.linkedPart && advert.status !== 'deleted'
@@ -74,6 +93,10 @@ export function OlxReconciliationPanel({
   initialCompletedAt,
   canManage,
   canReadParts,
+  canImport,
+  onImportStarted,
+  importQueueHref,
+  partsHref,
   canWrite,
   tabs,
   showHeader = true,
@@ -83,6 +106,10 @@ export function OlxReconciliationPanel({
   initialCompletedAt: string | null
   canManage: boolean
   canReadParts: boolean
+  canImport: boolean
+  onImportStarted: (job: OlxImportJob) => void
+  importQueueHref?: string
+  partsHref: string
   canWrite: boolean
   tabs: ReactNode
   showHeader?: boolean
@@ -91,6 +118,7 @@ export function OlxReconciliationPanel({
   const t = useT(olxReconciliationMessages)
   const tl = useT(olxLiveMessages)
   const tp = useT(olxPublicationMessages)
+  const ti = useT(olxImportMessages)
   const { number } = useFormat()
   const { targetTenant } = useCabinet()
   const tenantSignal = tenantRequestScope.signal
@@ -99,7 +127,11 @@ export function OlxReconciliationPanel({
     usesDesktopLayout,
     () => true,
   )
-  const [request, setRequest] = useState({ page: 1, all: false })
+  const [request, setRequest] = useState({
+    page: 1,
+    all: false,
+    refresh: false,
+  })
   const [result, setResult] = useState<{
     accountId: string
     tenantSignal: AbortSignal
@@ -117,6 +149,12 @@ export function OlxReconciliationPanel({
   const [confirm, setConfirm] = useState<Action | null>(null)
   const [error, setError] = useState<DialogError | null>(null)
   const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [imported, setImported] = useState<OlxImportAdvert | null>(null)
+  const [pickedAdverts, setPickedAdverts] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
+  const [batchAdverts, setBatchAdverts] = useState<OlxAdvert[] | null>(null)
   const [linkedNotice, setLinkedNotice] = useState(false)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
   const [completedAt, setCompletedAt] = useState(initialCompletedAt)
@@ -141,6 +179,11 @@ export function OlxReconciliationPanel({
   const items = advertSearch.active
     ? (advertSearch.current?.adverts ?? [])
     : browseItems
+  const importSelection = items.filter(
+    (item) => pickedAdverts.has(item.id) && canImportAdvert(item),
+  )
+  const importSelectionIds = new Set(importSelection.map(({ id }) => id))
+  const importLimitExceeded = importSelection.length > maxImportAdverts
   const selected = items.find(
     (item) => item.id === advertId && canSelectAdvert(item),
   )
@@ -208,19 +251,21 @@ export function OlxReconciliationPanel({
     setAdvertId(id)
     setPart(null)
     setPartQuery('')
+    setImporting(false)
+    setImported(null)
     setLinkedNotice(false)
   }
 
-  function refresh(page: number, all = false) {
+  function refresh(page: number, all = false, forceRefresh = false) {
     if (page === 1) chooseAdvert(null)
-    setRequest({ page, all })
+    setRequest({ page, all, refresh: forceRefresh })
   }
 
   function refreshResults(page: number, all = false) {
     if (advertSearch.active) {
       chooseAdvert(null)
-      advertSearch.retry()
-    } else refresh(page, all)
+      advertSearch.retry(true)
+    } else refresh(page, all, true)
   }
 
   function markReviewed(id: string) {
@@ -229,7 +274,11 @@ export function OlxReconciliationPanel({
     )
   }
 
-  function recordLink(advert: OlxAdvert, matched: NonNullable<typeof part>) {
+  function recordLink(
+    advert: OlxAdvert,
+    matched: { id: string; name: string | null },
+    showNotice = true,
+  ) {
     setResult((current) =>
       current?.accountId === accountId && current.tenantSignal === tenantSignal
         ? {
@@ -247,7 +296,7 @@ export function OlxReconciliationPanel({
     )
     markReviewed(advert.id)
     chooseAdvert(null)
-    setLinkedNotice(true)
+    setLinkedNotice(showNotice)
     if (advertSearch.active) advertSearch.retry()
   }
 
@@ -339,6 +388,42 @@ export function OlxReconciliationPanel({
   const selectedLabel = selected
     ? t('advert', { id: selected.id, title: selected.title })
     : null
+  const canImportSelected = canImport && !!selected && canImportAdvert(selected)
+  const importAction = canImportSelected && !importing && (
+    <Button
+      variant={canLink ? 'ghost' : 'primary'}
+      disabled={busy || !loaded || failed}
+      onClick={() => setImporting(true)}
+    >
+      <PackagePlus aria-hidden /> {ti('create')}
+    </Button>
+  )
+  const importForm =
+    selected && canImportSelected && importing ? (
+      <OlxImportPartForm
+        key={selected.id}
+        accountId={accountId}
+        advert={selected}
+        accountingCurrency={targetTenant?.accountingCurrency ?? null}
+        onBack={() => setImporting(false)}
+        onPendingChange={setBusy}
+        onImported={(result) => {
+          recordLink(
+            selected,
+            { id: result.partId, name: result.created ? selected.title : null },
+            false,
+          )
+          setImported(result)
+          if (desktop) listStart.current?.focus()
+        }}
+      />
+    ) : null
+  const partPanelTitle =
+    importForm || (canImportSelected && !canLink)
+      ? ti('title')
+      : t('matchingPart')
+  const pairingHint =
+    canLink && (canImportSelected ? ti('pairingHint') : t('skipHint'))
   const pickPart =
     selected && canLink ? (
       <PartSearchPicker
@@ -355,35 +440,40 @@ export function OlxReconciliationPanel({
         inline
       />
     ) : null
-  const pairActions = selected && canLink && (
-    <>
-      <Button
-        variant="quiet"
-        disabled={busy}
-        onClick={() => {
-          markReviewed(selected.id)
-          const next = visible
-            .slice(visible.indexOf(selected) + 1)
-            .find(canSelectAdvert)
-          chooseAdvert(next?.id ?? null)
-          if (desktop && !next) listStart.current?.focus()
-        }}
-      >
-        {t('skip')}
-      </Button>
-      <Button
-        variant="primary"
-        disabled={!part || busy || !loaded || failed}
-        onClick={(event) => {
-          dialogTrigger.current = event.currentTarget
-          setError(null)
-          setConfirm('link')
-        }}
-      >
-        <Link2 aria-hidden /> {t('link')}
-      </Button>
-    </>
-  )
+  const pairActions = selected &&
+    (canLink || canImportSelected) &&
+    !importForm && (
+      <>
+        <Button
+          variant="quiet"
+          disabled={busy}
+          onClick={() => {
+            markReviewed(selected.id)
+            const next = visible
+              .slice(visible.indexOf(selected) + 1)
+              .find(canLink ? canSelectAdvert : canImportAdvert)
+            chooseAdvert(next?.id ?? null)
+            if (desktop && !next) listStart.current?.focus()
+          }}
+        >
+          {t('skip')}
+        </Button>
+        {importAction}
+        {canLink && (
+          <Button
+            variant="primary"
+            disabled={!part || busy || !loaded || failed}
+            onClick={(event) => {
+              dialogTrigger.current = event.currentTarget
+              setError(null)
+              setConfirm('link')
+            }}
+          >
+            <Link2 aria-hidden /> {t('link')}
+          </Button>
+        )}
+      </>
+    )
 
   return (
     <div className="grid min-w-0 gap-3.5">
@@ -413,7 +503,7 @@ export function OlxReconciliationPanel({
               <div className="self-start max-sm:basis-full max-sm:pl-6">
                 <Button
                   size="sm"
-                  disabled={!browseLoaded || browseResult.failed}
+                  disabled={busy || !browseLoaded || browseResult.failed}
                   onClick={(event) => {
                     dialogTrigger.current = event.currentTarget
                     setError(null)
@@ -440,37 +530,120 @@ export function OlxReconciliationPanel({
         </Notice>
       )}
       {linkedNotice && <Notice tone="ok">{t('linkSuccess')}</Notice>}
+      {imported && (
+        <Notice
+          tone="ok"
+          action={
+            <Button asChild size="sm">
+              <Link to={`${partsHref}/${encodeURIComponent(imported.partId)}`}>
+                {ti('openPart')}
+              </Link>
+            </Button>
+          }
+        >
+          {ti(imported.created ? 'success' : 'existing')}
+        </Notice>
+      )}
 
       <div ref={listStart} tabIndex={-1}>
-        <Toolbar>
-          <SearchInput
-            aria-label={t('search')}
-            className="w-full sm:max-w-80"
-            placeholder={t('search')}
-            value={search}
-            disabled={busy}
-            onChange={(event) => {
-              setSearch(event.currentTarget.value)
-              chooseAdvert(null)
-            }}
+        {canImport && importSelection.length > 0 ? (
+          <BulkBar
+            count={importSelection.length}
+            noun={ti('advertsNoun')}
+            onClear={() => setPickedAdverts(new Set())}
+            onSelectPage={() =>
+              setPickedAdverts(
+                new Set([
+                  ...importSelectionIds,
+                  ...visible.filter(canImportAdvert).map(({ id }) => id),
+                ]),
+              )
+            }
+            pageCount={visible.filter(canImportAdvert).length}
+            busy={busy ? ti('processing') : undefined}
+            actions={[
+              {
+                key: 'import',
+                label: ti('batchAction'),
+                unavailable: importLimitExceeded
+                  ? ti('batchExceeded', { limit: maxImportAdverts })
+                  : undefined,
+                onRun: () => {
+                  if (busy || !loaded || failed) return
+                  chooseAdvert(null)
+                  setBatchAdverts(importSelection)
+                },
+              },
+            ]}
           />
-          <Segmented
-            as="toggle"
-            name="olx-link-filter"
-            label={t('linkColumn')}
-            options={filters.map((value) => ({
-              value,
-              label: t(value),
-              disabled: busy,
-            }))}
-            value={filter}
-            onChange={(value) => {
-              setFilter(value)
-              chooseAdvert(null)
-            }}
-          />
-        </Toolbar>
+        ) : (
+          <Toolbar>
+            <SearchInput
+              aria-label={t('search')}
+              className="w-full sm:max-w-80"
+              placeholder={t('search')}
+              value={search}
+              disabled={busy}
+              onChange={(event) => {
+                setSearch(event.currentTarget.value)
+                chooseAdvert(null)
+              }}
+            />
+            <Segmented
+              as="toggle"
+              name="olx-link-filter"
+              label={t('linkColumn')}
+              options={filters.map((value) => ({
+                value,
+                label: t(value),
+                disabled: busy,
+              }))}
+              value={filter}
+              onChange={(value) => {
+                setFilter(value)
+                chooseAdvert(null)
+              }}
+            />
+            {importQueueHref && (
+              <Button asChild size="sm">
+                <Link to={importQueueHref}>{ti('queueLink')}</Link>
+              </Button>
+            )}
+          </Toolbar>
+        )}
       </div>
+      {canImport && importLimitExceeded && (
+        <Notice tone="warn">
+          {ti('batchExceeded', { limit: maxImportAdverts })}
+        </Notice>
+      )}
+      {batchAdverts && canImport && (
+        <Sheet
+          open
+          title={ti('batchTitle')}
+          pending={busy}
+          onOpenChange={(open) => {
+            if (!open && !busy) setBatchAdverts(null)
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            listStart.current?.focus()
+          }}
+        >
+          <OlxImportBatchForm
+            accountId={accountId}
+            adverts={batchAdverts}
+            accountingCurrency={targetTenant?.accountingCurrency ?? null}
+            onBack={() => setBatchAdverts(null)}
+            onPendingChange={setBusy}
+            onStarted={(job) => {
+              setBatchAdverts(null)
+              setPickedAdverts(new Set())
+              onImportStarted(job)
+            }}
+          />
+        </Sheet>
+      )}
 
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,23.75rem)]">
         <Card
@@ -522,7 +695,10 @@ export function OlxReconciliationPanel({
                         }
                       />
                     )
-                    return !canSelectAdvert(item) || !canLink ? (
+                    return !(
+                      (canLink && canSelectAdvert(item)) ||
+                      (canImport && canImportAdvert(item))
+                    ) ? (
                       identity
                     ) : (
                       <button
@@ -544,18 +720,11 @@ export function OlxReconciliationPanel({
                 {
                   key: 'status',
                   label: t('statusColumn'),
-                  cell: (item) => {
-                    const status = olxAdvertStatuses.find(
-                      (value) => value === item.status,
-                    )
-                    return (
-                      <StatusPill tone={olxAdvertTone(item.status)}>
-                        {status
-                          ? tl(status)
-                          : tl('unknown', { status: item.status })}
-                      </StatusPill>
-                    )
-                  },
+                  cell: (item) => (
+                    <StatusPill tone={olxAdvertTone(item.status)}>
+                      {tl(olxAdvertStatusKey(item.status))}
+                    </StatusPill>
+                  ),
                 },
                 {
                   key: 'link',
@@ -578,6 +747,20 @@ export function OlxReconciliationPanel({
               ]}
               rows={visible}
               rowKey={(item) => item.id}
+              {...(canImport
+                ? {
+                    selection: {
+                      selected: importSelectionIds,
+                      onChange: setPickedAdverts,
+                      rowLabel: (item: OlxAdvert) =>
+                        ti('pickAdvert', { title: item.title, id: item.id }),
+                      unavailable: (item: OlxAdvert) =>
+                        busy || !loaded || failed || !canImportAdvert(item)
+                          ? ti('unavailableSelection')
+                          : undefined,
+                    },
+                  }
+                : {})}
               activeKey={selected?.id ?? null}
               rowClassName={(item) =>
                 item.linkedPart ? 'opacity-70' : undefined
@@ -657,22 +840,24 @@ export function OlxReconciliationPanel({
             <Card
               title={
                 <span className="grid gap-1">
-                  {t('matchingPart')}
-                  {selectedLabel && (
+                  {partPanelTitle}
+                  {selectedLabel && !importForm && (
                     <span className="rz-caption font-normal">
                       {selectedLabel}
                     </span>
                   )}
                 </span>
               }
-              bodyClassName={pickPart ? 'p-0' : 'rz-muted'}
+              bodyClassName={importForm ? '' : pickPart ? 'p-0' : 'rz-muted'}
             >
-              {pickPart ?? t('chooseFirst')}
+              {importForm ?? pickPart ?? (!selected && t('chooseFirst'))}
             </Card>
             {pairActions && (
               <div className="rz-card">
                 <div className="rz-card__body grid gap-3">
-                  <p className="rz-caption m-0">{t('skipHint')}</p>
+                  {pairingHint && (
+                    <p className="rz-caption m-0">{pairingHint}</p>
+                  )}
                   <div className="flex flex-wrap gap-2">{pairActions}</div>
                 </div>
               </div>
@@ -680,10 +865,10 @@ export function OlxReconciliationPanel({
           </div>
         ) : (
           <Sheet
-            open={Boolean(pickPart)}
-            title={t('matchingPart')}
-            description={selectedLabel}
-            bodyClassName="px-0 pt-1"
+            open={pickPart !== null || canImportSelected}
+            title={partPanelTitle}
+            description={importForm ? undefined : selectedLabel}
+            bodyClassName={importForm ? '' : 'px-0 pt-1'}
             footer={pairActions}
             pending={busy}
             onOpenChange={(open) => {
@@ -695,8 +880,10 @@ export function OlxReconciliationPanel({
               ;(trigger?.isConnected ? trigger : listStart.current)?.focus()
             }}
           >
-            {pickPart}
-            <p className="rz-caption mx-4 my-0">{t('skipHint')}</p>
+            {importForm ?? pickPart}
+            {!importForm && pairingHint && (
+              <p className="rz-caption mx-4 my-0">{pairingHint}</p>
+            )}
           </Sheet>
         )}
       </div>

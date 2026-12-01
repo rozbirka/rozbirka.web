@@ -1,6 +1,6 @@
 import { defineMessages } from '@/i18n'
 
-export const olxAdvertStatuses = [
+const olxAdvertStatuses = [
   'new',
   'active',
   'limited',
@@ -12,7 +12,12 @@ export const olxAdvertStatuses = [
   'blocked',
   'disabled',
   'removed_by_moderator',
+  'deleted',
 ] as const
+
+export function olxAdvertStatusKey(status: string | null | undefined) {
+  return olxAdvertStatuses.find((value) => value === status) ?? 'unknown'
+}
 
 export function olxAdvertTone(status: string | null | undefined) {
   if (status === 'active') return 'ok'
@@ -185,7 +190,7 @@ export const olxLiveMessages = defineMessages({
     manufacturerPartNumber: 'OEM-код',
     manufacturerPartNumberHint: 'Шукайте на деталі або в каталозі виробника.',
     multipleTextHint: 'Кожне значення з нового рядка.',
-    unknown: 'Невідомий статус: {status}',
+    unknown: 'Невідомий статус',
     new: 'На модерації',
     active: 'Активне',
     limited: 'Обмежене',
@@ -197,6 +202,7 @@ export const olxLiveMessages = defineMessages({
     blocked: 'Заблоковане',
     disabled: 'Вимкнене',
     removed_by_moderator: 'Зняте модератором',
+    deleted: 'Видалене',
     part_unavailable: 'Запчастина вже недоступна для публікації.',
     title_length: 'Назва має містити 16–150 символів.',
     price_required: 'Вкажіть ціну більше нуля.',
@@ -365,7 +371,7 @@ export const olxLiveMessages = defineMessages({
     manufacturerPartNumberHint:
       'Find it on the part or in the manufacturer’s catalogue.',
     multipleTextHint: 'Enter each value on a new line.',
-    unknown: 'Unknown status: {status}',
+    unknown: 'Unknown status',
     new: 'Awaiting moderation',
     active: 'Active',
     limited: 'Limited',
@@ -377,6 +383,7 @@ export const olxLiveMessages = defineMessages({
     blocked: 'Blocked',
     disabled: 'Disabled',
     removed_by_moderator: 'Removed by moderator',
+    deleted: 'Deleted',
     part_unavailable: 'The part is no longer available for publication.',
     title_length: 'The title must contain 16–150 characters.',
     price_required: 'Set a price greater than zero.',
@@ -544,7 +551,7 @@ export const olxLiveMessages = defineMessages({
     manufacturerPartNumberHint:
       'Znajdziesz go na części lub w katalogu producenta.',
     multipleTextHint: 'Każda wartość w nowym wierszu.',
-    unknown: 'Nieznany status: {status}',
+    unknown: 'Nieznany status',
     new: 'Oczekuje na moderację',
     active: 'Aktywne',
     limited: 'Ograniczone',
@@ -556,6 +563,7 @@ export const olxLiveMessages = defineMessages({
     blocked: 'Zablokowane',
     disabled: 'Wyłączone',
     removed_by_moderator: 'Zdjęte przez moderatora',
+    deleted: 'Usunięte',
     part_unavailable: 'Część nie jest już dostępna do publikacji.',
     title_length: 'Nazwa musi mieć 16–150 znaków.',
     price_required: 'Ustaw cenę większą od zera.',

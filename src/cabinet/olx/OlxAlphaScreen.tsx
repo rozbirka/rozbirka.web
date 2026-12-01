@@ -62,6 +62,9 @@ import { OlxListingSettingsPanel } from './OlxListingSettingsPanel'
 import { OlxMessagesWorkspace } from './OlxMessagesWorkspace'
 import { OlxMessagesSkeleton } from './OlxMessagesSkeleton'
 import { OlxPublicationReadiness } from './OlxPublicationReadiness'
+import { OlxImportPreview } from './OlxImportPreview'
+import { OlxImportQueue } from './OlxImportQueue'
+import { olxImportMessages } from './olx-import-messages'
 import { OlxReconciliationPanel } from './OlxReconciliationPanel'
 import { olxReconciliationMessages } from './olx-reconciliation-messages'
 import { updateOlxNavigation } from './olx-navigation-presence'
@@ -184,6 +187,7 @@ function OlxWorkspace({
   const tb = useT(olxBatchMessages)
   const tcatalog = useT(olxCatalogMessages)
   const tm = useT(olxChatMessages)
+  const ti = useT(olxImportMessages)
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const toast = useOptionalToast()
@@ -197,6 +201,8 @@ function OlxWorkspace({
   const salesHref = cabinetPath(slug, 'olx')
   const catalogHref = `${salesHref}?view=catalog`
   const queueHref = cabinetPath(slug, 'olx', 'queue')
+  const importQueueHref = `${queueHref}?view=import`
+  const importingQueue = queue && params.get('view') === 'import'
   const messagesHref = cabinetPath(slug, 'olx', 'messages')
   const reconcileHref = cabinetPath(slug, 'olx', 'reconcile')
   const listingHref = cabinetPath(slug, 'integrations', 'olx/listing')
@@ -234,6 +240,12 @@ function OlxWorkspace({
     connection.available &&
     connection.connected &&
     !connection.reconnectRequired
+  const importAccountId =
+    returnVerified &&
+    canReadQueue &&
+    connection.scope?.split(/\s+/).includes('read')
+      ? connection.accountId
+      : null
   const verifyingReturn =
     canManage && outcome === 'connected' && !connection && !loadError
   const unconfirmedReturn =
@@ -501,10 +513,22 @@ function OlxWorkspace({
         <OlxPublicationReadiness
           connection={connection}
           canManage={canManage}
+          unavailableMessage={
+            importAccountId
+              ? 'importAvailablePublicationUnavailable'
+              : 'publicationUnavailable'
+          }
           onGrant={() => void changeConnection('write')}
           busy={busy}
           error={error}
           showReady={listing}
+        />
+      )}
+      {!sales && !params.has('olx') && importAccountId && (
+        <OlxImportPreview
+          key={`${queueOwner}:${importAccountId}`}
+          accountId={importAccountId}
+          href={reconcileHref}
         />
       )}
       {listing && canRead && connection?.available && (
@@ -589,6 +613,7 @@ function OlxWorkspace({
               connection={connection}
               canManage={canManage}
               canPublish={canPublish}
+              canImport={Boolean(importAccountId)}
               busy={busy}
               error={error}
               onAction={changeConnection}
@@ -637,20 +662,50 @@ function OlxWorkspace({
             />
           )}
           {queue && real && canReadQueue && (
-            <OlxPublicationQueue
-              canSeeDiagnostics={canManage}
-              owner={queueOwner}
-              queueHref={queueHref}
-              listingHref={listingHref}
-              activeAccountId={
-                canBrowse &&
-                connection.writesAvailable === true &&
-                connection.scope?.split(' ').includes('write')
-                  ? connection.accountId
-                  : null
-              }
-              partsHref={cabinetPath(slug, 'parts')}
-            />
+            <>
+              <nav
+                aria-label={ti('queueType')}
+                className="rz-tabs w-fit max-w-full"
+              >
+                <Link
+                  to={queueHref}
+                  aria-current={importingQueue ? undefined : 'page'}
+                >
+                  {ti('publicationQueue')}
+                </Link>
+                <Link
+                  to={importQueueHref}
+                  aria-current={importingQueue ? 'page' : undefined}
+                >
+                  {ti('importQueue')}
+                </Link>
+              </nav>
+              {importingQueue ? (
+                <OlxImportQueue
+                  key={queueOwner}
+                  href={importQueueHref}
+                  partsHref={cabinetPath(slug, 'parts')}
+                  activeAccountId={
+                    canBrowse ? (connection.accountId ?? null) : null
+                  }
+                />
+              ) : (
+                <OlxPublicationQueue
+                  canSeeDiagnostics={canManage}
+                  owner={queueOwner}
+                  queueHref={queueHref}
+                  listingHref={listingHref}
+                  activeAccountId={
+                    canBrowse &&
+                    connection.writesAvailable === true &&
+                    connection.scope?.split(' ').includes('write')
+                      ? connection.accountId
+                      : null
+                  }
+                  partsHref={cabinetPath(slug, 'parts')}
+                />
+              )}
+            </>
           )}
           {section === 'sales' && !catalog && real && canBrowse && (
             <OlxLiveWorkspace
@@ -717,6 +772,14 @@ function OlxWorkspace({
               initialCompletedAt={connection.reconciliationCompletedAt ?? null}
               canManage={canManage}
               canReadParts={canReadParts}
+              canImport={canReadQueue}
+              {...(canReadQueue ? { importQueueHref } : {})}
+              onImportStarted={(job) =>
+                void navigate(
+                  `${importQueueHref}&job=${encodeURIComponent(job.id)}`,
+                )
+              }
+              partsHref={cabinetPath(slug, 'parts')}
               canWrite={connection.scope?.split(' ').includes('write') ?? false}
               tabs={null}
               showHeader={false}

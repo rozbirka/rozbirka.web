@@ -2797,13 +2797,6 @@ function PartDetailScreen({
                   onPlacementSaved()
                 }}
               />
-              {detail.publicDescription?.trim() && (
-                <Card title={t('publicDescription')}>
-                  <p className="text-app-muted m-0 whitespace-pre-wrap break-words">
-                    {detail.publicDescription}
-                  </p>
-                </Card>
-              )}
               <PartNotesCard
                 key={partId}
                 partId={partId}

@@ -540,6 +540,9 @@ export function OlxPublicationActions({
             : state === 'rejected'
               ? t('partTabRejected')
               : label
+    const showProviderFact = Boolean(
+      providerLabel && providerLabel !== displayedLabel,
+    )
     return (
       <div
         ref={resultHeading}
@@ -579,7 +582,7 @@ export function OlxPublicationActions({
               )}
             {(Boolean(publication.advertId) ||
               Boolean(publication.checkedAt) ||
-              Boolean(publication.observedStatus) ||
+              showProviderFact ||
               (state === 'rejected' && issues.length > 0)) && (
               <dl className="rz-facts m-0">
                 {publication.advertId && (
@@ -599,12 +602,8 @@ export function OlxPublicationActions({
                     )}
                   </Fact>
                 )}
-                {publication.observedStatus && (
-                  <Fact label={t('providerState')}>
-                    <span className="font-mono">
-                      {publication.observedStatus}
-                    </span>
-                  </Fact>
+                {showProviderFact && (
+                  <Fact label={t('providerState')}>{providerLabel}</Fact>
                 )}
                 {partPage.category && publication.advertId && (
                   <Fact label={t('fieldCategory')}>{partPage.category}</Fact>
@@ -667,77 +666,79 @@ export function OlxPublicationActions({
               </Notice>
             )}
             {partPage.readiness}
-            <div className="rz-btn-row">
-              {editable && !publication.excluded && (
-                <Button
-                  variant="primary"
-                  disabled={
-                    busy ||
-                    blocked === true ||
-                    !canEdit ||
-                    !partAvailable ||
-                    !publication.canWrite ||
-                    preview?.issues.length !== 0 ||
-                    (state === 'rejected' && issues.length > 0)
-                  }
-                  onClick={() => setConfirm('publish')}
-                >
-                  <Send aria-hidden />
-                  {t(state === 'rejected' ? 'partTabRepublish' : 'publish')}
-                </Button>
-              )}
-              {payment && (
-                <Button variant="primary" asChild>
-                  <a
-                    href="https://www.olx.ua/myaccount/"
-                    target="_blank"
-                    rel="noopener noreferrer"
+            <div className="flex min-w-0 items-start gap-1.5">
+              <div className="rz-btn-row min-w-0 flex-1 gap-1.5 [&>.rz-btn]:px-2">
+                {editable && !publication.excluded && (
+                  <Button
+                    variant="primary"
+                    disabled={
+                      busy ||
+                      blocked === true ||
+                      !canEdit ||
+                      !partAvailable ||
+                      !publication.canWrite ||
+                      preview?.issues.length !== 0 ||
+                      (state === 'rejected' && issues.length > 0)
+                    }
+                    onClick={() => setConfirm('publish')}
                   >
-                    <ExternalLink aria-hidden /> {t('partTabPay')}
-                  </a>
-                </Button>
-              )}
-              {reconciling ? (
-                <Button disabled={busy} onClick={() => void run('refresh')}>
-                  <RefreshCw aria-hidden /> {t('partTabReconcileNow')}
-                </Button>
-              ) : (
-                !editable && refreshButton
-              )}
-              {!payment && !reconciling && publication.advertId && openButton}
-              {withdraw && (
-                <Button disabled={busy} onClick={() => setConfirm('remove')}>
-                  <EyeOff aria-hidden /> {t('remove')}
-                </Button>
-              )}
-              {showRestore && !publication.excluded && (
-                <Button
-                  variant={partAvailable ? 'primary' : 'ghost'}
-                  disabled={busy || !partAvailable || !publication.canRestore}
-                  onClick={() => setConfirm('restore')}
-                >
-                  <RotateCcw aria-hidden /> {t('restore')}
-                </Button>
-              )}
-              {canExclude &&
-                (publication.excluded ? (
+                    <Send aria-hidden />
+                    {t(state === 'rejected' ? 'partTabRepublish' : 'publish')}
+                  </Button>
+                )}
+                {payment && (
+                  <Button variant="primary" asChild>
+                    <a
+                      href="https://www.olx.ua/myaccount/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink aria-hidden /> {t('partTabPay')}
+                    </a>
+                  </Button>
+                )}
+                {reconciling ? (
+                  <Button disabled={busy} onClick={() => void run('refresh')}>
+                    <RefreshCw aria-hidden /> {t('partTabReconcileNow')}
+                  </Button>
+                ) : (
+                  !editable && refreshButton
+                )}
+                {!payment && !reconciling && publication.advertId && openButton}
+                {withdraw && (
+                  <Button disabled={busy} onClick={() => setConfirm('remove')}>
+                    <EyeOff aria-hidden /> {t('remove')}
+                  </Button>
+                )}
+                {showRestore && !publication.excluded && (
+                  <Button
+                    variant={partAvailable ? 'primary' : 'ghost'}
+                    disabled={busy || !partAvailable || !publication.canRestore}
+                    onClick={() => setConfirm('restore')}
+                  >
+                    <RotateCcw aria-hidden /> {t('restore')}
+                  </Button>
+                )}
+                {canExclude && publication.excluded && (
                   <Button disabled={busy} onClick={() => void run('include')}>
                     <Eye aria-hidden /> {t('partTabInclude')}
                   </Button>
-                ) : (
-                  <ActionMenu
-                    label={t('listingActions')}
-                    actions={[
-                      {
-                        key: 'exclude',
-                        label: t('partTabExclude'),
-                        icon: <EyeOff aria-hidden />,
-                        disabled: busy,
-                        onSelect: () => setConfirm('exclude'),
-                      },
-                    ]}
-                  />
-                ))}
+                )}
+              </div>
+              {canExclude && !publication.excluded && (
+                <ActionMenu
+                  label={t('listingActions')}
+                  actions={[
+                    {
+                      key: 'exclude',
+                      label: t('partTabExclude'),
+                      icon: <EyeOff aria-hidden />,
+                      disabled: busy,
+                      onSelect: () => setConfirm('exclude'),
+                    },
+                  ]}
+                />
+              )}
             </div>
           </div>
         </Card>

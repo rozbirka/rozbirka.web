@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Pencil, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Pencil } from 'lucide-react'
 import {
   Link,
   Navigate,
@@ -17,26 +17,33 @@ import {
   ActionMenu,
   Button,
   ConfirmDialog,
-  DataTable,
-  DateValue,
   ErrorState,
   EmptyState,
   Notice,
-  Pagination,
-  SearchInput,
-  SectionPanel,
-  Segmented,
   SkeletonRows,
   StatusPill,
   useOptionalToast,
 } from '@/components/app'
 import { commonMessages, useT } from '@/i18n'
-import { Kpi, KpiStrip } from '../redesign-kpi'
+import { Kpi } from '../redesign-kpi'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { OlxBatchResults, type OlxBatchResult } from './OlxBatchSheet'
+import {
+  OlxQueueBack,
+  OlxQueueFilters,
+  OlxQueueHistory,
+  OlxQueueRefresh,
+  OlxQueueResults,
+  OlxQueueStatus,
+  OlxQueueSummary,
+} from './OlxQueueLayout'
 import { OlxQueueRepairSheet } from './OlxQueueRepairSheet'
 import { olxBatchMessages } from './olx-batch-messages'
-import { olxIssueKeys, olxLiveMessages } from './olx-live-messages'
+import {
+  olxAdvertStatusKey,
+  olxIssueKeys,
+  olxLiveMessages,
+} from './olx-live-messages'
 import {
   olxPublicationMessages,
   readOlxProviderIssue,
@@ -53,7 +60,6 @@ export interface OlxQueueNavigationState {
   review: OlxBatchResult[]
 }
 
-const pageSize = 10
 const filters = [
   'all',
   'queued',
@@ -291,22 +297,13 @@ function QueueView({
   }
 
   function statusPill({ status, results }: OlxPublicationJob) {
-    if (status === 'completed') {
-      const needsAttention = results.some(
-        ({ status }) => status === 'failed' || status === 'pending',
-      )
-      return (
-        <StatusPill tone={needsAttention ? 'warn' : 'ok'}>
-          {t(needsAttention ? 'jobCompletedWithIssues' : 'jobCompleted')}
-        </StatusPill>
-      )
-    }
-    if (status === 'stopped')
-      return <StatusPill tone="warn">{t('jobStopped')}</StatusPill>
     return (
-      <StatusPill tone="info">
-        {t(status === 'queued' ? 'jobQueued' : 'processing')}
-      </StatusPill>
+      <OlxQueueStatus
+        status={status}
+        needsAttention={results.some(
+          ({ status }) => status === 'failed' || status === 'pending',
+        )}
+      />
     )
   }
 
@@ -418,15 +415,10 @@ function QueueView({
         (value ?? '').toLocaleLowerCase().includes(term),
       ),
   )
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
   const remainder = job?.status === 'stopped' ? 'skipped' : 'pending'
   const done = job ? processedCount(job) : 0
-  const progress = job ? t('progress', { done, total: rows.length }) : ''
   const refreshButton = (
-    <Button onClick={refresh} disabled={pending}>
-      <RefreshCw aria-hidden /> {id ? t('jobRefresh') : tc('refresh')}
-    </Button>
+    <OlxQueueRefresh detail={id !== null} busy={pending} onRefresh={refresh} />
   )
 
   const active = showHistory
@@ -436,67 +428,43 @@ function QueueView({
 
   return (
     <div className="grid min-w-0 gap-4" aria-busy={pending}>
-      {id && (
-        <div>
-          <Button asChild variant="quiet">
-            <Link to={`${queueHref}?history=1`}>
-              <ArrowLeft aria-hidden /> {t('queueHistory')}
-            </Link>
-          </Button>
-        </div>
-      )}
+      {id && <OlxQueueBack to={`${queueHref}?history=1`} />}
       {failed && <ErrorState title={t('jobLoadFailed')} onRetry={refresh} />}
       {job ? (
         <>
           {job.error && (
             <Notice tone="warn">{issues(job.error).join(' ')}</Notice>
           )}
-          <div className="rz-toolbar">
-            <SearchInput
-              aria-label={t('queueSearch')}
-              className="min-w-0"
-              placeholder={t('queueSearch')}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setPage(1)
-              }}
-            />
-            <Segmented
-              label={t('queueStatus')}
-              name="olx-queue-status"
-              as="toggle"
-              className="flex-1"
-              options={filters.map((value) => ({
-                value,
-                label: `${labels[value]} · ${counts[value]}`,
-              }))}
-              value={filter}
-              onChange={(value) => {
-                setFilter(value)
-                setPage(1)
-              }}
-            />
-          </div>
-          <SectionPanel
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                <span>
-                  {t('queueJobDate')} <DateValue value={job.createdAt} />
-                </span>
-                {statusPill(job)}
-              </span>
+          <OlxQueueFilters
+            searchLabel={t('queueSearch')}
+            query={query}
+            onSearch={(query) => {
+              setQuery(query)
+              setPage(1)
+            }}
+            options={filters.map((value) => ({
+              value,
+              label: `${labels[value]} · ${counts[value]}`,
+            }))}
+            filter={filter}
+            onFilter={(filter) => {
+              setFilter(filter)
+              setPage(1)
+            }}
+          />
+          <OlxQueueSummary
+            createdAt={job.createdAt}
+            checkedAt={read.checkedAt}
+            author={job.requestedByName}
+            status={statusPill(job)}
+            refresh={refreshButton}
+            processed={done}
+            total={rows.length}
+            background={
+              job.status === 'queued' || job.status === 'running'
+                ? t('jobContinues')
+                : undefined
             }
-            description={
-              <>
-                {job.requestedByName && (
-                  <>{t('queueStartedBy', { name: job.requestedByName })} · </>
-                )}
-                {t('queueChecked')} <DateValue value={read.checkedAt} />
-              </>
-            }
-            aside={refreshButton}
-            className="[&_.rz-kpis]:border-0 [&_.rz-kpis]:rounded-none max-md:[&_.rz-kpi:not(:first-child)]:hidden"
             footer={
               retryable.size > 0 ? (
                 <Button
@@ -513,61 +481,35 @@ function QueueView({
                 </Button>
               ) : undefined
             }
-          >
-            <KpiStrip>
-              <Kpi
-                label={t('queueProcessed')}
-                value={done}
-                unit={t('queueOfTotal', { total: rows.length })}
-                meta={
-                  <span
-                    role="progressbar"
-                    aria-label={progress}
-                    aria-valuenow={done}
-                    aria-valuemin={0}
-                    aria-valuemax={rows.length}
-                    className="rz-meter rz-meter--brand mt-2"
-                  >
-                    <span
-                      style={{
-                        width: `${rows.length ? (done / rows.length) * 100 : 0}%`,
-                      }}
-                    />
-                  </span>
-                }
-              />
-              <Kpi
-                label={t('submittedGroup')}
-                value={counts.accepted}
-                tone="ok"
-                meta={null}
-              />
-              <Kpi
-                label={labels.failed}
-                value={counts.failed}
-                tone="danger"
-                meta={null}
-              />
-              <Kpi
-                label={labels[remainder]}
-                value={counts[remainder]}
-                tone="warn"
-                meta={null}
-              />
-            </KpiStrip>
-            {(job.status === 'queued' || job.status === 'running') && (
-              <p className="rz-caption m-0">{t('jobContinues')}</p>
-            )}
-          </SectionPanel>
-          <DataTable
+            metrics={
+              <>
+                <Kpi
+                  label={t('submittedGroup')}
+                  value={counts.accepted}
+                  tone="ok"
+                  meta={null}
+                />
+                <Kpi
+                  label={labels.failed}
+                  value={counts.failed}
+                  tone="danger"
+                  meta={null}
+                />
+                <Kpi
+                  label={labels[remainder]}
+                  value={counts[remainder]}
+                  tone="warn"
+                  meta={null}
+                />
+              </>
+            }
+          />
+          <OlxQueueResults
             caption={t('result')}
-            density="compact"
-            rows={filtered.slice(
-              (currentPage - 1) * pageSize,
-              currentPage * pageSize,
-            )}
+            rows={filtered}
+            page={page}
+            onPage={setPage}
             rowKey={(row) => row.id}
-            empty={<p className="rz-caption m-0 p-4">{t('queueNoMatches')}</p>}
             columns={[
               {
                 key: 'number',
@@ -633,7 +575,7 @@ function QueueView({
                     {row.observedStatus && (
                       <span className="rz-caption">
                         {t('queueProviderStatus', {
-                          status: row.observedStatus,
+                          status: tl(olxAdvertStatusKey(row.observedStatus)),
                         })}
                       </span>
                     )}
@@ -734,17 +676,6 @@ function QueueView({
                 ),
               },
             ]}
-            footer={
-              filtered.length > 0 && (
-                <Pagination
-                  page={currentPage}
-                  totalPages={totalPages}
-                  total={filtered.length}
-                  pageSize={pageSize}
-                  onPage={setPage}
-                />
-              )
-            }
           />
           {review.length > 0 && (
             <OlxBatchResults rows={review} partsHref={partsHref} busy={false} />
@@ -757,75 +688,27 @@ function QueueView({
           actions={refreshButton}
         />
       ) : id === null && jobs ? (
-        <SectionPanel title={t('queueHistory')} aside={refreshButton}>
-          <DataTable
-            caption={t('queueHistory')}
-            rows={jobs}
-            rowKey={(item) => item.id}
-            density="compact"
-            empty={<Notice>{t('jobEmpty')}</Notice>}
-            columns={[
-              {
-                key: 'date',
-                label: t('queueDate'),
-                variant: 'primary',
-                cell: (item) => (
-                  <span className="rz-cell-main flex-wrap gap-y-1">
-                    <Link
-                      className="text-app-strong hover:text-brand-text"
-                      to={jobHref(item.id)}
-                    >
-                      <DateValue value={item.createdAt} />
-                    </Link>
-                    {item.retryOfJobId && (
-                      <span className="rz-caption">{t('retryJob')}</span>
-                    )}
-                  </span>
-                ),
-              },
-              {
-                key: 'author',
-                label: t('queueAuthor'),
-                cell: (item) => item.requestedByName ?? '—',
-              },
-              {
-                key: 'positions',
-                label: t('queuePositions'),
-                align: 'end',
-                cell: (item) => item.parts.length,
-              },
-              {
-                key: 'accepted',
-                label: labels.accepted,
-                align: 'end',
-                cell: (item) =>
-                  item.results.filter(
-                    ({ status }) =>
-                      status === 'submitted' || status === 'linked',
-                  ).length,
-              },
-              {
-                key: 'rejected',
-                label: labels.failed,
-                align: 'end',
-                cell: (item) =>
-                  item.results.filter(({ status }) => status === 'failed')
-                    .length,
-              },
-              {
-                key: 'progress',
-                label: t('queueProcessed'),
-                align: 'end',
-                cell: (item) => `${processedCount(item)}/${item.parts.length}`,
-              },
-              {
-                key: 'status',
-                label: t('queueStatus'),
-                cell: (item) => statusPill(item),
-              },
-            ]}
-          />
-        </SectionPanel>
+        <OlxQueueHistory
+          refresh={refreshButton}
+          showAuthor
+          acceptedLabel={labels.accepted}
+          failedLabel={labels.failed}
+          rows={jobs.map((item) => ({
+            id: item.id,
+            href: jobHref(item.id),
+            createdAt: item.createdAt,
+            retryOfJobId: item.retryOfJobId,
+            author: item.requestedByName,
+            total: item.parts.length,
+            accepted: item.results.filter(
+              ({ status }) => status === 'submitted' || status === 'linked',
+            ).length,
+            failed: item.results.filter(({ status }) => status === 'failed')
+              .length,
+            processed: processedCount(item),
+            status: statusPill(item),
+          }))}
+        />
       ) : pending ? (
         <SkeletonRows label={tl('loading')} rows={3} />
       ) : null}

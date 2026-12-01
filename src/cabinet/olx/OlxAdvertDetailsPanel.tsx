@@ -21,7 +21,7 @@ import { commonMessages, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { olxAdvertDetailsMessages } from './olx-advert-details-messages'
 import {
-  olxAdvertStatuses,
+  olxAdvertStatusKey,
   olxAdvertTone,
   olxLiveMessages,
 } from './olx-live-messages'
@@ -59,7 +59,6 @@ export function OlxAdvertDetailsPanel({
   }, [id, accountId, attempt, tenantSignal])
 
   const listing = details?.advert ?? advert
-  const status = olxAdvertStatuses.find((item) => item === listing.status)
 
   return (
     <div className="grid gap-4">
@@ -69,7 +68,7 @@ export function OlxAdvertDetailsPanel({
         variant="plain"
         aside={
           <StatusPill tone={olxAdvertTone(listing.status)}>
-            {status ? tl(status) : tl('unknown', { status: listing.status })}
+            {tl(olxAdvertStatusKey(listing.status))}
           </StatusPill>
         }
       >
