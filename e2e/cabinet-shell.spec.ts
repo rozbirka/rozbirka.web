@@ -8697,7 +8697,10 @@ for (const { writeAccess, partCard, linkExisting } of [
         name: 'Відкрити розділ OLX',
       })
       await expect(workspaceLink).toHaveAttribute('href', '/app/koval/olx')
-      expect(reads).toBe(0)
+      await expect(
+        page.getByRole('heading', { name: 'Імпорт запчастин з OLX' }),
+      ).toBeVisible()
+      await expect.poll(() => reads).toBe(1)
       await workspaceLink.click()
       await expect(page).toHaveURL(/\/app\/koval\/olx$/)
       await expect(
@@ -8866,7 +8869,7 @@ for (const { writeAccess, partCard, linkExisting } of [
     await expect(
       page.getByText('Структурна перевірка пройшла', { exact: true }),
     ).toBeVisible()
-    expect(reads).toBe(partCard ? 0 : 1)
+    expect(reads).toBe(partCard ? 0 : 2)
     expect(previews).toBe(1)
     if (editsPrice) {
       const draftCard = sheet

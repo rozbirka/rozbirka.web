@@ -524,13 +524,6 @@ function OlxWorkspace({
           showReady={listing}
         />
       )}
-      {!sales && !params.has('olx') && importAccountId && (
-        <OlxImportPreview
-          key={`${queueOwner}:${importAccountId}`}
-          accountId={importAccountId}
-          href={reconcileHref}
-        />
-      )}
       {listing && canRead && connection?.available && (
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_20rem]">
           <OlxListingSettingsPanel
@@ -557,6 +550,13 @@ function OlxWorkspace({
           />
           <OlxPermissionsCard canManage={canManage} canPublish={canPublish} />
         </div>
+      )}
+      {!sales && !params.has('olx') && importAccountId && (
+        <OlxImportPreview
+          key={`${queueOwner}:${importAccountId}`}
+          accountId={importAccountId}
+          href={reconcileHref}
+        />
       )}
       {listing && connection?.available === false && (
         <Notice tone="warn">{t('unavailableHint')}</Notice>
