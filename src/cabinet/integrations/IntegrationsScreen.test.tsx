@@ -128,8 +128,9 @@ it('shows the saved OLX connection alongside Nova Poshta with its settings link'
   expect(screen.queryByText('synthetic-seller')).toBeNull()
 })
 
-it('offers disconnected OLX through OAuth settings without creating a generic integration', async () => {
+it('shows the same connect action for available OLX and Nova Poshta', async () => {
   allowOlx()
+  vi.mocked(integrationsApi.list).mockResolvedValue([])
   vi.mocked(olxApi.connection).mockResolvedValue({
     available: true,
     connected: false,
@@ -137,14 +138,38 @@ it('offers disconnected OLX through OAuth settings without creating a generic in
     reconnectRequired: false,
     writesAvailable: false,
   })
-  renderScreen()
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter initialEntries={['/app/koval/settings/integrations']}>
+      <Routes>
+        <Route
+          element={<IntegrationsScreen />}
+          path="/app/:slug/settings/integrations"
+        />
+        <Route
+          element={<h1>Налаштування OLX</h1>}
+          path="/app/:slug/settings/integrations/olx"
+        />
+      </Routes>
+    </MemoryRouter>,
+  )
   const available = await screen.findByRole('region', {
     name: 'Доступні до підключення',
   })
-  const link = within(available).getByRole('link', { name: /OLX/ })
-  expect(link).toHaveAttribute('href', '/app/koval/settings/integrations/olx')
+  const olx = within(available).getByRole('link', { name: 'Підключити OLX' })
+  const novaPoshta = within(available).getByRole('button', {
+    name: 'Підключити',
+  })
+  expect(olx).toHaveTextContent(/^Підключити$/)
+  expect(novaPoshta).toBeVisible()
+  expect(within(available).queryByText('Ще не перевірено')).toBeNull()
+  expect(screen.getByText(/Підключено 0 із 2/)).toBeVisible()
+
+  await user.click(olx)
+  expect(
+    screen.getByRole('heading', { name: 'Налаштування OLX' }),
+  ).toBeVisible()
   expect(integrationsApi.create).not.toHaveBeenCalled()
-  expect(screen.getByText(/Підключено 1 із 2/)).toBeVisible()
 })
 
 it('shows OLX only when Core enables it in a production build', async () => {

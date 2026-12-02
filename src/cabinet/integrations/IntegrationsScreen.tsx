@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 import {
@@ -90,6 +90,7 @@ export function IntegrationsScreen() {
   const navigate = useNavigate()
   const { locale } = useLocale()
   const t = useT(integrationsMessages)
+  const tOlx = useT(olxConnectionMessages)
   const { countryCode } = useTenantSettings()
   const novaPoshtaAvailable = isNovaPoshtaAvailable(countryCode)
   const tenant = cabinet.targetTenant
@@ -334,23 +335,31 @@ export function IntegrationsScreen() {
           </header>
           <ul className="divide-app-line m-0 grid list-none divide-y p-0">
             {showOlx && !olxConnected && (
-              <OlxRow connection={olx} slug={slug} kind={t('olxKind')} />
+              <AvailableIntegrationRow
+                code="OLX"
+                name="OLX"
+                kind={t('olxKind')}
+              >
+                <Button asChild size="sm" variant="primary">
+                  <Link
+                    aria-label={tOlx('connect')}
+                    to={cabinetPath(slug, 'integrations', 'olx')}
+                  >
+                    {t('connect')}
+                  </Link>
+                </Button>
+              </AvailableIntegrationRow>
             )}
             {available.map((definition) => (
-              <li
-                className="flex min-h-row flex-wrap items-center gap-x-3 gap-y-2 px-[var(--rz-card-p)] py-2"
+              <AvailableIntegrationRow
+                code={definition.code}
                 key={definition.id}
+                kind={
+                  integrationKind(definition.code, locale) ??
+                  t('serviceFallback')
+                }
+                name={definition.displayName}
               >
-                <Mark code={definition.code} />
-                <span className="grid min-w-0 flex-1">
-                  <span className="font-medium text-app-strong">
-                    {definition.displayName}
-                  </span>
-                  <span className="rz-caption">
-                    {integrationKind(definition.code, locale) ??
-                      t('serviceFallback')}
-                  </span>
-                </span>
                 <Button
                   aria-busy={connecting === definition.id}
                   disabled={connecting !== null}
@@ -362,12 +371,35 @@ export function IntegrationsScreen() {
                     ? t('connecting')
                     : t('connect')}
                 </Button>
-              </li>
+              </AvailableIntegrationRow>
             ))}
           </ul>
         </section>
       )}
     </RedesignShell>
+  )
+}
+
+function AvailableIntegrationRow({
+  code,
+  name,
+  kind,
+  children,
+}: {
+  code: string
+  name: string
+  kind: string
+  children: ReactNode
+}) {
+  return (
+    <li className="flex min-h-row flex-wrap items-center gap-x-3 gap-y-2 px-[var(--rz-card-p)] py-2">
+      <Mark code={code} />
+      <span className="grid min-w-0 flex-1">
+        <span className="font-medium text-app-strong">{name}</span>
+        <span className="rz-caption">{kind}</span>
+      </span>
+      {children}
+    </li>
   )
 }
 
