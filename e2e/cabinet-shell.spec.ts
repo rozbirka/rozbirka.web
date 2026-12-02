@@ -6537,9 +6537,9 @@ test('OLX marketplaces show part status and save optional settings from the part
   const partRow = page.getByRole('row', {
     name: /Задній бампер Volkswagen Golf/,
   })
-  await expect(
-    partRow.getByText('Оплатити можна в кабінеті OLX.'),
-  ).toBeVisible()
+  await expect(partRow).toBeVisible()
+  await expect(partRow).not.toContainText('Потрібна оплата')
+  await expect(partRow).not.toContainText('Оплатити можна в кабінеті OLX.')
   if (testInfo.project.name === 'chromium')
     await page.screenshot({
       path: testInfo.outputPath('part-marketplaces-list.png'),
@@ -8434,7 +8434,7 @@ for (const { writeAccess, partCard, linkExisting } of [
       }
       return fulfillData(route, {
         id,
-        name: part.title,
+        name: linkExisting ? 'Фара тестова' : part.title,
         effectiveSalePrice: part.price,
         desiredSalePrice: part.price,
         status: 'available',
