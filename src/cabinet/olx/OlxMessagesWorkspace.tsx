@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { ApiProblem } from '@/api/contracts'
 import { normalizeApiProblem } from '@/api/errors'
+import { olxLiveApi } from '@/api/olx-live'
 import {
   olxMessagesApi,
   type OlxConversation,
@@ -56,6 +57,7 @@ import {
 } from './OlxMessagesSkeleton'
 import { olxChatMessages } from './olx-chat-messages'
 import type { AttachmentSelection } from './olx-attachment'
+import { olxPublicationMessages } from './olx-publication-messages'
 
 type ReplyState =
   | 'draft'
@@ -594,6 +596,7 @@ function ConversationPanel({
   const t = useT(olxChatMessages)
   const format = useFormat()
   const toast = useOptionalToast()
+  const publication = useT(olxPublicationMessages)
   const historyArea = useRef<HTMLDivElement>(null)
   const sectionHeading = useRef<HTMLSpanElement>(null)
   const partTrigger = useRef<HTMLButtonElement>(null)
@@ -620,6 +623,10 @@ function ConversationPanel({
   const [history, setHistory] = useState<OlxConversationHistory | null>(null)
   const [historyChecked, setHistoryChecked] = useState<number>()
   const [historyFailed, setHistoryFailed] = useState(false)
+  const [advertLink, setAdvertLink] = useState<{
+    id: string
+    url: string | null
+  }>()
   const loading = historyChecked !== refresh
   const initialHistoryLoading = loading && !history && !confirmedReplies.length
   const disabled = !canReply || history?.canReply !== true || writeBlocked
@@ -646,7 +653,50 @@ function ConversationPanel({
   const sending = pendingAction === 'reply'
   const name =
     thread.interlocutorName ?? t('buyer', { id: thread.interlocutorId })
-  const advert = thread.advertTitle ?? t('advert', { id: thread.advertId })
+  const { advertId } = thread
+  const partId = part?.id
+  const advert = thread.advertTitle ?? t('advert', { id: advertId })
+  const advertUrl =
+    advertLink?.id === advertId && !tenantSignal.aborted ? advertLink.url : null
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, tenantSignal])
+    async function readAdvertUrl() {
+      if (partId) {
+        const saved = await olxLiveApi
+          .publication(partId, { signal })
+          .catch(() => null)
+        if (
+          saved?.partId === partId &&
+          saved.advertId === advertId &&
+          saved.state !== 'deleted' &&
+          saved.url
+        ) {
+          return saved.url
+        }
+      }
+      if (signal.aborted) return null
+      const { items } = await olxLiveApi.adverts(1, {
+        advertId,
+        expectedAccountId: accountId,
+        signal,
+      })
+      return (
+        items.find((item) => item.id === advertId && item.status !== 'deleted')
+          ?.url ?? null
+      )
+    }
+    void readAdvertUrl().then(
+      (url) => {
+        if (!signal.aborted) setAdvertLink({ id: advertId, url })
+      },
+      () => {
+        if (!signal.aborted) setAdvertLink({ id: advertId, url: null })
+      },
+    )
+    return () => controller.abort()
+  }, [advertId, accountId, partId, tenantSignal, refresh])
 
   useEffect(() => {
     if (unconfirmedReadAt !== undefined && !needsReadRefresh)
@@ -869,8 +919,16 @@ function ConversationPanel({
           </span>
         }
         aside={
-          (showMarkRead || part) && (
+          (advertUrl !== null || showMarkRead || part) && (
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {advertUrl && (
+                <Button asChild variant="quiet">
+                  <a href={advertUrl} target="_blank" rel="noopener noreferrer">
+                    {publication('open')}
+                    <ArrowUpRight aria-hidden />
+                  </a>
+                </Button>
+              )}
               {showMarkRead && (
                 <Button
                   ref={markReadTrigger}

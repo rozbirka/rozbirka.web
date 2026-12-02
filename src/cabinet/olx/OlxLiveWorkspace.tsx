@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  PackagePlus,
   Plus,
   RefreshCw,
   Tags,
@@ -40,12 +41,17 @@ import {
 import { PartSearchPicker } from '@/components/parts/PartSearchPicker'
 import type {
   OlxAdvert,
+  OlxImportAdvert,
+  OlxImportJob,
   OlxLivePublication,
   OlxLocalAdvert,
 } from '@/api/olx-live'
 import { commonMessages, useFormat, useLocale, useT } from '@/i18n'
 import { olxLiveMessages } from './olx-live-messages'
 import { OlxAdvertDetailsPanel } from './OlxAdvertDetailsPanel'
+import { OlxImportBatchForm, OlxImportPartForm } from './OlxImportPartForm'
+import { canImportOlxAdvert } from './olx-import-eligibility'
+import { olxImportMessages } from './olx-import-messages'
 import { OlxPreparationPanel } from './OlxPreparationPanel'
 import { olxPublicationMessages } from './olx-publication-messages'
 import {
@@ -80,6 +86,7 @@ type WorkspaceRow =
   | { key: string; advert: null; part: OlxLocalAdvert; waiting: boolean }
 
 const pageSize = 25
+const maxImportAdverts = 100
 
 const needsAttention = new Set([
   'limited',
@@ -148,6 +155,8 @@ function WorkspaceStatus({ row }: { row: WorkspaceRow }) {
 export function OlxLiveWorkspace({
   canReadParts,
   canEditParts = false,
+  canImport = false,
+  bulkImport,
   canSeeDiagnostics = false,
   accountId,
   canWrite = false,
@@ -159,6 +168,8 @@ export function OlxLiveWorkspace({
 }: {
   canReadParts: boolean
   canEditParts?: boolean
+  canImport?: boolean
+  bulkImport?: { queueHref: string; onStarted: (job: OlxImportJob) => void }
   canSeeDiagnostics?: boolean
   accountId?: string
   canWrite?: boolean
@@ -171,6 +182,7 @@ export function OlxLiveWorkspace({
   const t = useT(olxLiveMessages)
   const tp = useT(olxPublicationMessages)
   const tb = useT(olxBatchMessages)
+  const ti = useT(olxImportMessages)
   const tc = useT(commonMessages)
   const { locale } = useLocale()
   const { number } = useFormat()
@@ -181,10 +193,15 @@ export function OlxLiveWorkspace({
     current: browsed,
     setRequest,
     recordPublication,
-  } = useOlxAdvertCollection(accountId, canReadParts)
+    recordLink,
+  } = useOlxAdvertCollection(accountId, canReadParts && !bulkImport)
   const [accountPage, setAccountPage] = useState(1)
   const [search, setSearch] = useState('')
-  const lookup = useOlxAdvertSearch(search, accountId, canReadParts)
+  const lookup = useOlxAdvertSearch(
+    search,
+    accountId,
+    canReadParts && !bulkImport,
+  )
   const recordSearchPublication = lookup.recordPublication
   const recordAdvertPublication = useCallback(
     (publication: OlxLivePublication) => {
@@ -197,6 +214,12 @@ export function OlxLiveWorkspace({
   const fullResults = lookup.active || request.all
   const [filter, setFilter] = useState<AdvertFilter>('all')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [fillMissingFields, setFillMissingFields] = useState(false)
+  const [pickedImports, setPickedImports] = useState<
+    ReadonlyMap<string, OlxAdvert>
+  >(() => new Map())
+  const [importBatch, setImportBatch] = useState<OlxAdvert[] | null>(null)
+  const importBatchTrigger = useRef<HTMLElement | null>(null)
   const [batch, setBatch] = useState<{
     mode: BulkMode
     parts: OlxBatchPart[]
@@ -204,6 +227,8 @@ export function OlxLiveWorkspace({
   } | null>(null)
   const [preparing, setPreparing] = useState(false)
   const [selectedAdvert, setSelectedAdvert] = useState<OlxAdvert | null>(null)
+  const [importing, setImporting] = useState(false)
+  const [imported, setImported] = useState<OlxImportAdvert | null>(null)
   const [partId, setPartId] = useState<string | null>(null)
   const [partQuery, setPartQuery] = useState('')
   const [editorBusy, setEditorBusy] = useState(false)
@@ -211,6 +236,11 @@ export function OlxLiveWorkspace({
     null,
   )
   const prepareTrigger = useRef<HTMLButtonElement>(null)
+  const importTrigger = useRef<HTMLButtonElement>(null)
+  const returnToImportTrigger = useRef(false)
+  const focusImportView = useCallback((node: HTMLDivElement | null) => {
+    node?.focus()
+  }, [])
   const advertTriggers = useRef(new Map<string, HTMLButtonElement>())
   const returnToAdvert = useRef<string | null>(null)
   const partSearch = useRef<HTMLDivElement>(null)
@@ -228,6 +258,43 @@ export function OlxLiveWorkspace({
     activePartId && partsHref
       ? `${partsHref}/${encodeURIComponent(activePartId)}`
       : null
+  const canImportActive =
+    canImport && accountId && activeAdvert && canImportOlxAdvert(activeAdvert)
+
+  function resetImport() {
+    returnToImportTrigger.current = false
+    setImporting(false)
+    setImported(null)
+  }
+
+  function backFromImport() {
+    returnToImportTrigger.current = true
+    setImporting(false)
+  }
+
+  useEffect(() => {
+    if (importing || !returnToImportTrigger.current) return
+    returnToImportTrigger.current = false
+    importTrigger.current?.focus()
+  }, [importing])
+
+  function finishImport(result: OlxImportAdvert) {
+    if (activeAdvert?.id !== result.advertId) return
+    const linkedPart = {
+      partId: result.partId,
+      partName: result.created ? activeAdvert.title : null,
+    }
+    recordLink(result.advertId, linkedPart)
+    lookup.recordLink(result.advertId, linkedPart)
+    setPickedImports((previous) => {
+      const next = new Map(previous)
+      next.delete(`advert:${result.advertId}`)
+      return next
+    })
+    setSelectedAdvert({ ...activeAdvert, linkedPart })
+    setImporting(false)
+    setImported(result)
+  }
 
   useEffect(() => {
     if (preparing && partId === null) {
@@ -237,12 +304,14 @@ export function OlxLiveWorkspace({
 
   const refresh = (forceRefresh = false) => {
     setPicked(new Set())
+    setPickedImports(new Map())
     if (lookup.active) lookup.retry(forceRefresh)
     else setRequest((value) => ({ ...value, refresh: forceRefresh }))
   }
 
   function openRow(row: WorkspaceRow) {
     if (row.advert) {
+      resetImport()
       returnToAdvert.current = row.key
       setSelectedAdvert(row.advert)
     } else {
@@ -289,7 +358,15 @@ export function OlxLiveWorkspace({
           ? row.advert.id === lookup.exactId
           : advertNumber.length > 0 && row.advert.id.includes(advertNumber))),
   )
-  const filtered = matching.filter((row) => matchesFilter(row, filter))
+  const filtered = matching.filter((row) =>
+    bulkImport
+      ? row.advert &&
+        (fillMissingFields
+          ? Boolean(row.advert.linkedPart?.partId) &&
+            row.advert.status !== 'deleted'
+          : canImportOlxAdvert(row.advert))
+      : matchesFilter(row, filter),
+  )
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const displayedPage = Math.min(accountPage, totalPages)
   const visible = fullResults
@@ -302,12 +379,25 @@ export function OlxLiveWorkspace({
     !lookup.exactId &&
     (lookup.active || request.page === 1),
   )
-  const filtering = Boolean(searchText) || filter !== 'all'
+  const filtering =
+    bulkImport !== undefined || searchText.length > 0 || filter !== 'all'
   const canBatch =
+    !bulkImport &&
     canReadParts &&
     (canEditParts || canWrite) &&
     Boolean(accountId && partsHref)
   const selectedRows = visible.filter((row) => picked.has(row.key))
+  const importLimitExceeded = pickedImports.size > maxImportAdverts
+
+  function changeImportSelection(keys: ReadonlySet<string>) {
+    setPickedImports((previous) => {
+      const next = new Map(previous)
+      for (const key of previous.keys()) if (!keys.has(key)) next.delete(key)
+      for (const row of visible)
+        if (row.advert && keys.has(row.key)) next.set(row.key, row.advert)
+      return next
+    })
+  }
 
   function showPage(page: number) {
     setPicked(new Set())
@@ -317,6 +407,7 @@ export function OlxLiveWorkspace({
 
   function showAccount(all: boolean) {
     setPicked(new Set())
+    setPickedImports(new Map())
     setAccountPage(1)
     setRequest({ page: 1, all })
   }
@@ -540,7 +631,45 @@ export function OlxLiveWorkspace({
 
   return (
     <div className="grid min-w-0 gap-3">
-      {selectedRows.length > 0 ? (
+      {bulkImport && pickedImports.size > 0 ? (
+        <BulkBar
+          count={pickedImports.size}
+          noun={ti('advertsNoun')}
+          actions={[
+            {
+              key: 'import',
+              label: ti(fillMissingFields ? 'completeImport' : 'batchAction'),
+              unavailable: importLimitExceeded
+                ? ti('batchExceeded', { limit: maxImportAdverts })
+                : undefined,
+              onRun: () => {
+                if (editorBusy || importLimitExceeded) return
+                importBatchTrigger.current =
+                  document.activeElement instanceof HTMLElement
+                    ? document.activeElement
+                    : null
+                setImportBatch([...pickedImports.values()])
+              },
+            },
+          ]}
+          busy={editorBusy ? ti('processing') : undefined}
+          onClear={() => {
+            setPickedImports(new Map())
+            requestAnimationFrame(() => searchInput.current?.focus())
+          }}
+          {...(visible.some(({ key }) => !pickedImports.has(key))
+            ? {
+                onSelectPage: () =>
+                  changeImportSelection(
+                    new Set([
+                      ...pickedImports.keys(),
+                      ...visible.map(({ key }) => key),
+                    ]),
+                  ),
+              }
+            : {})}
+        />
+      ) : selectedRows.length > 0 ? (
         <BulkBar
           count={selectedRows.length}
           noun={t('advertsSelectedNoun')}
@@ -571,15 +700,21 @@ export function OlxLiveWorkspace({
                 >
                   <RefreshCw aria-hidden />
                 </Button>
-                {canReadParts && (
-                  <Button
-                    ref={prepareTrigger}
-                    aria-haspopup="dialog"
-                    onClick={() => setPreparing(true)}
-                  >
-                    <Plus aria-hidden />
-                    {t('openPreparation')}
+                {bulkImport ? (
+                  <Button asChild>
+                    <Link to={bulkImport.queueHref}>{ti('queueLink')}</Link>
                   </Button>
+                ) : (
+                  canReadParts && (
+                    <Button
+                      ref={prepareTrigger}
+                      aria-haspopup="dialog"
+                      onClick={() => setPreparing(true)}
+                    >
+                      <Plus aria-hidden />
+                      {t('openPreparation')}
+                    </Button>
+                  )
                 )}
               </>
             }
@@ -597,37 +732,58 @@ export function OlxLiveWorkspace({
                 setSearch(event.target.value)
                 setAccountPage(1)
                 setPicked(new Set())
+                setPickedImports(new Map())
               }}
             />
           </Toolbar>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <Segmented
-              label={t('advertStatus')}
-              name={filterName}
-              value={filter}
-              onChange={(value) => {
-                setFilter(value)
-                setAccountPage(1)
-              }}
-              options={filters
-                .filter(
-                  ([value]) =>
-                    (value !== 'waiting' && value !== 'excluded') ||
-                    (accountId && canReadParts),
-                )
-                .map(([value, key]) => {
-                  const count = matching.filter((row) =>
-                    matchesFilter(row, value),
-                  ).length
-                  return {
-                    value,
-                    label:
-                      wholeAccount && accountId && value !== 'all'
-                        ? `${t(key)} · ${number(count) ?? count}`
-                        : t(key),
-                  }
-                })}
-            />
+            {bulkImport ? (
+              <Segmented
+                as="toggle"
+                label={ti('importTab')}
+                name={filterName}
+                value={fillMissingFields ? 'linked' : 'new'}
+                options={[
+                  { value: 'new', label: ti('importableAdverts') },
+                  { value: 'linked', label: ti('linkedAdverts') },
+                ]}
+                onChange={(value) => {
+                  setFillMissingFields(value === 'linked')
+                  setAccountPage(1)
+                  setPickedImports(new Map())
+                  if (!lookup.active && request.page > 1)
+                    setRequest({ page: 1, all: false })
+                }}
+              />
+            ) : (
+              <Segmented
+                label={t('advertStatus')}
+                name={filterName}
+                value={filter}
+                onChange={(value) => {
+                  setFilter(value)
+                  setAccountPage(1)
+                }}
+                options={filters
+                  .filter(
+                    ([value]) =>
+                      (value !== 'waiting' && value !== 'excluded') ||
+                      (accountId && canReadParts),
+                  )
+                  .map(([value, key]) => {
+                    const count = matching.filter((row) =>
+                      matchesFilter(row, value),
+                    ).length
+                    return {
+                      value,
+                      label:
+                        wholeAccount && accountId && value !== 'all'
+                          ? `${t(key)} · ${number(count) ?? count}`
+                          : t(key),
+                    }
+                  })}
+              />
+            )}
             {lookup.active ? null : request.all ? (
               <Button
                 size="sm"
@@ -649,6 +805,12 @@ export function OlxLiveWorkspace({
             <p className="rz-caption m-0">{t('advertSearchScope')}</p>
           )}
         </>
+      )}
+
+      {importLimitExceeded && (
+        <Notice tone="warn">
+          {ti('batchExceeded', { limit: maxImportAdverts })}
+        </Notice>
       )}
 
       {current?.localFailed && (
@@ -684,32 +846,51 @@ export function OlxLiveWorkspace({
         />
       ) : (
         <DataTable
-          caption={t('adverts')}
+          caption={bulkImport ? ti('importTab') : t('adverts')}
           columns={columns}
           rows={visible}
           rowKey={(row) => row.key}
           rowClassName={() => 'olx-advert-row'}
           activeKey={activeAdvert ? `advert:${activeAdvert.id}` : null}
           onRowClick={openRow}
-          {...(canBatch
+          {...(bulkImport
             ? {
                 selection: {
-                  selected: picked,
-                  onChange: setPicked,
+                  selected: new Set(pickedImports.keys()),
+                  onChange: changeImportSelection,
                   rowLabel: (row: WorkspaceRow) =>
-                    t('advertSelect', { title: rowTitle(row) }),
-                  unavailable: (row: WorkspaceRow) =>
-                    selectable.has(row.key)
-                      ? undefined
-                      : row.part?.partId
-                        ? t('advertNoRowActions')
-                        : tp('listingLinkFirst'),
-                  selectOnRowClick: true,
+                    ti('pickAdvert', {
+                      title: rowTitle(row),
+                      id: row.advert?.id ?? '',
+                    }),
                 },
               }
-            : {})}
+            : canBatch
+              ? {
+                  selection: {
+                    selected: picked,
+                    onChange: setPicked,
+                    rowLabel: (row: WorkspaceRow) =>
+                      t('advertSelect', { title: rowTitle(row) }),
+                    unavailable: (row: WorkspaceRow) =>
+                      selectable.has(row.key)
+                        ? undefined
+                        : row.part?.partId
+                          ? t('advertNoRowActions')
+                          : tp('listingLinkFirst'),
+                    selectOnRowClick: true,
+                  },
+                }
+              : {})}
           empty={
-            rows.length === 0 && wholeAccount && !lookup.active ? (
+            bulkImport ? (
+              <EmptyState
+                className="rounded-none border-0"
+                title={ti(
+                  fillMissingFields ? 'noLinkedAdverts' : 'noImportableAdverts',
+                )}
+              />
+            ) : rows.length === 0 && wholeAccount && !lookup.active ? (
               <EmptyState
                 className="rounded-none border-0"
                 title={t('empty')}
@@ -802,6 +983,36 @@ export function OlxLiveWorkspace({
         />
       )}
 
+      {bulkImport && importBatch && accountId && (
+        <Sheet
+          open
+          title={ti(fillMissingFields ? 'completeImport' : 'batchTitle')}
+          pending={editorBusy}
+          onOpenChange={(open) => {
+            if (!open) setImportBatch(null)
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            const trigger = importBatchTrigger.current
+            ;(trigger?.isConnected ? trigger : searchInput.current)?.focus()
+          }}
+        >
+          <OlxImportBatchForm
+            accountId={accountId}
+            adverts={importBatch}
+            fillMissingFields={fillMissingFields}
+            accountingCurrency={currency}
+            onBack={() => setImportBatch(null)}
+            onPendingChange={setEditorBusy}
+            onStarted={(job) => {
+              setImportBatch(null)
+              setPickedImports(new Map())
+              bulkImport.onStarted(job)
+            }}
+          />
+        </Sheet>
+      )}
+
       {batch &&
         partsHref &&
         accountId &&
@@ -840,26 +1051,30 @@ export function OlxLiveWorkspace({
               : 'max-sm:min-h-[min(38rem,92dvh)]'
           }
           title={
-            activeAdvert
-              ? tp('listingTitle')
-              : partId
-                ? tp('title')
-                : t('prepare')
+            importing
+              ? ti('title')
+              : activeAdvert
+                ? tp('listingTitle')
+                : partId
+                  ? tp('title')
+                  : t('prepare')
           }
           description={
             activeAdvert?.title ?? (partId ? undefined : t('prepareHint'))
           }
           pending={editorBusy}
           footer={
-            editorPartId !== null || isAdvertOpen ? (
+            !importing && (editorPartId !== null || isAdvertOpen) ? (
               <>
                 <Button
                   variant="quiet"
                   aria-label={activeAdvert ? tc('close') : t('prepare')}
                   disabled={editorBusy}
                   onClick={() => {
-                    if (activeAdvert) setSelectedAdvert(null)
-                    else setPartId(null)
+                    if (activeAdvert) {
+                      setSelectedAdvert(null)
+                      resetImport()
+                    } else setPartId(null)
                   }}
                 >
                   {!activeAdvert && <ArrowLeft aria-hidden />}
@@ -867,7 +1082,10 @@ export function OlxLiveWorkspace({
                 </Button>
                 <div ref={setEditorActions} className="contents" />
                 {!editorPartId && activeAdvert?.url && (
-                  <Button asChild variant="primary">
+                  <Button
+                    asChild
+                    variant={canImportActive ? 'ghost' : 'primary'}
+                  >
                     <a
                       href={activeAdvert.url}
                       target="_blank"
@@ -878,15 +1096,32 @@ export function OlxLiveWorkspace({
                     </a>
                   </Button>
                 )}
+                {canImportActive && (
+                  <Button
+                    ref={importTrigger}
+                    variant="primary"
+                    onClick={() => setImporting(true)}
+                  >
+                    <PackagePlus aria-hidden /> {ti('importToStock')}
+                  </Button>
+                )}
               </>
             ) : undefined
           }
           onOpenChange={(open) => {
+            if (editorBusy) return
             setPreparing(open)
             if (!open) {
               setSelectedAdvert(null)
+              resetImport()
               setPartId(null)
               setPartQuery('')
+            }
+          }}
+          onEscapeKeyDown={(event) => {
+            if (!editorBusy && importing) {
+              event.preventDefault()
+              backFromImport()
             }
           }}
           onCloseAutoFocus={(event) => {
@@ -895,17 +1130,49 @@ export function OlxLiveWorkspace({
               ? advertTriggers.current.get(returnToAdvert.current)
               : prepareTrigger.current
             returnToAdvert.current = null
-            trigger?.focus()
+            ;(trigger ?? searchInput.current)?.focus()
           }}
         >
-          {activeAdvert && (
+          {imported && (
+            <div ref={focusImportView} tabIndex={-1} className="mb-4">
+              <Notice
+                tone="ok"
+                role="status"
+                action={
+                  partsHref && (
+                    <Button asChild size="sm">
+                      <Link
+                        to={`${partsHref}/${encodeURIComponent(imported.partId)}`}
+                      >
+                        {ti('openPart')}
+                      </Link>
+                    </Button>
+                  )
+                }
+              >
+                {ti(imported.created ? 'success' : 'existing')}
+              </Notice>
+            </div>
+          )}
+          {activeAdvert && !importing && (
             <OlxAdvertDetailsPanel
               key={JSON.stringify([accountId, activeAdvert.id])}
               advert={activeAdvert}
               accountId={accountId}
             />
           )}
-          {editorPartId ? (
+          {importing && activeAdvert && accountId ? (
+            <div ref={focusImportView} tabIndex={-1}>
+              <OlxImportPartForm
+                accountId={accountId}
+                advert={activeAdvert}
+                accountingCurrency={currency}
+                onBack={backFromImport}
+                onPendingChange={setEditorBusy}
+                onImported={finishImport}
+              />
+            </div>
+          ) : imported ? null : editorPartId ? (
             <OlxPreparationPanel
               key={editorPartId}
               id={editorPartId}

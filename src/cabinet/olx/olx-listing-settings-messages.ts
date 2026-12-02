@@ -80,23 +80,6 @@ export const olxListingSettingsMessages = defineMessageRows({
     'This text is added to descriptions for new listings and linked listings with active synchronisation.',
     'Tekst jest dodawany do opisów nowych ogłoszeń oraz powiązanych ogłoszeń z aktywną synchronizacją.',
   ],
-  price: ['Ціна', 'Price', 'Cena'],
-  priceSource: ['Джерело', 'Source', 'Źródło'],
-  priceValue: [
-    'Ціна продажу з картки запчастини',
-    'Sale price from the part record',
-    'Cena sprzedaży z karty części',
-  ],
-  priceAdjustments: [
-    'Націнка й курс',
-    'Markup and exchange rate',
-    'Marża i kurs wymiany',
-  ],
-  priceAdjustmentsValue: [
-    'Ціна передається як є.',
-    'The price is sent as entered.',
-    'Cena jest przesyłana w podanej wysokości.',
-  ],
   readError: [
     'Не вдалося завантажити налаштування оголошень',
     'Could not load listing settings',

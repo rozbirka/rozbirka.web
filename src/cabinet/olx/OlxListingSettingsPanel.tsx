@@ -12,7 +12,6 @@ import {
   Button,
   Card,
   ErrorState,
-  FactRows,
   Field,
   Notice,
   PanelFooter,
@@ -528,18 +527,6 @@ function ListingSettingsForm({
             }
           />
         </Field>
-      </Card>
-      <Card
-        title={t('price')}
-        headerClassName="min-h-0 border-0 pt-4 pb-0"
-        bodyClassName="pt-2"
-      >
-        <FactRows
-          rows={[
-            { label: t('priceSource'), value: t('priceValue') },
-            { label: t('priceAdjustments'), value: t('priceAdjustmentsValue') },
-          ]}
-        />
       </Card>
       {state === 'saved' && !toast && <Notice tone="ok">{t('saved')}</Notice>}
       {state === 'denied' && <Notice tone="danger">{t('saveDenied')}</Notice>}

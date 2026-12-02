@@ -64,6 +64,11 @@ export const olxLiveMessages = defineMessageRows({
     'This description comes from the spare part record.',
     'Opis pochodzi z karty części.',
   ],
+  editPartDescription: [
+    'Змінити опис у картці',
+    'Edit description on the part',
+    'Zmień opis w karcie części',
+  ],
   listingDefaultsHint: [
     'Поля зі спільних налаштувань застосовуються до нових оголошень.',
     'Shared listing settings supply these fields for new adverts.',
@@ -579,14 +584,9 @@ export const olxLiveMessages = defineMessageRows({
     'Cecha nie należy do wybranej kategorii.',
   ],
   compatibility_list_requires_catalog: [
-    'OLX очікує авто з каталогу. Очистіть список і вкажіть марку та модель у публічному описі.',
-    'OLX expects vehicles from its catalogue. Clear the list and add the make and model to the public description.',
-    'OLX wymaga pojazdów z katalogu. Wyczyść listę i podaj markę oraz model w publicznym opisie.',
-  ],
-  compatibilityListHint: [
-    'Вибір авто з каталогу OLX тут недоступний. Залиште поле порожнім і вкажіть марку та модель у публічному описі.',
-    'The OLX vehicle catalogue is unavailable here. Leave this field blank and add the make and model to the public description.',
-    'Katalog pojazdów OLX jest tutaj niedostępny. Pozostaw to pole puste i podaj markę oraz model w publicznym opisie.',
+    'Оберіть модель або покоління з каталогу OLX.',
+    'Choose a model or generation from the OLX catalogue.',
+    'Wybierz model lub generację z katalogu OLX.',
   ],
   clearCompatibilityList: [
     'Очистити список',

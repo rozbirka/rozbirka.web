@@ -164,6 +164,27 @@ export function olxVehicleMakeCode(attribute: OlxAttribute, make: string) {
   )
 }
 
+export function selectOlxVehicleAttributes(
+  attributes: OlxPrepareContent['attributes'],
+  vehicle: OlxVehicleOption | null,
+  brand: OlxAttribute | undefined,
+  previousVehicle?: OlxVehicleOption | null,
+) {
+  const make = brand && vehicle && olxVehicleMakeCode(brand, vehicle.make)
+  const previousMake =
+    brand && previousVehicle && olxVehicleMakeCode(brand, previousVehicle.make)
+  const currentMakes = attributes['car_brand'] ?? []
+  const updateMake =
+    make &&
+    (currentMakes.every((code) => code === 'other') ||
+      (currentMakes.length === 1 && currentMakes[0] === previousMake))
+  return {
+    ...attributes,
+    compatibility_list: vehicle ? [vehicle.code] : [],
+    ...(updateMake ? { car_brand: [make] } : {}),
+  }
+}
+
 function optionKey(value: string) {
   return value
     .normalize('NFKD')

@@ -4728,6 +4728,49 @@ it('creates a part without showing or saving the OLX marketplace draft', async (
   expect(olxMocks.publish).not.toHaveBeenCalled()
 })
 
+it('applies a catalogue model from OLX settings while editing a part', async () => {
+  cabinetMock.snapshot.permissions.add('olx.publications.manage')
+  olxMocks.connection.mockResolvedValue({
+    ...connectedOlx,
+    accountId: 'seller-1',
+  })
+  olxMocks.publication.mockResolvedValue({ state: 'draft', canWrite: true })
+  olxMocks.categories.mockResolvedValue([
+    { id: 2544, name: 'Фари', path: 'Фари' },
+  ])
+  olxMocks.attributes.mockResolvedValue([
+    { code: 'compatibility_list', label: 'Список сумісності', values: [] },
+  ])
+  const vehicle = {
+    code: 'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
+    make: 'Ford',
+    label: 'Ford Focus',
+  }
+  olxMocks.compatibilityModels.mockResolvedValue([vehicle])
+  olxMocks.saveDraft.mockResolvedValue({ state: 'draft', revision: 'saved' })
+  openPartWithNotes()
+
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('link', { name: 'Редагувати' }))
+  await user.click(await screen.findByRole('button', { name: 'Налаштувати' }))
+  await user.click(await screen.findByRole('button', { name: 'Категорія OLX' }))
+  await user.click(screen.getByRole('option', { name: 'Фари' }))
+  await user.click(
+    await screen.findByRole('button', { name: 'Модель або покоління' }),
+  )
+  await user.type(await screen.findByRole('searchbox'), 'Ford Focus')
+  await user.click(await screen.findByRole('option', { name: vehicle.label }))
+  await user.click(screen.getByRole('button', { name: 'Застосувати' }))
+  await user.click(screen.getByRole('button', { name: 'Зберегти зміни' }))
+
+  await vi.waitFor(() =>
+    expect(olxMocks.saveDraft.mock.calls[0]?.[1]).toMatchObject({
+      attributes: { compatibility_list: [vehicle.code] },
+    }),
+  )
+  expect(olxMocks.publish).not.toHaveBeenCalled()
+})
+
 it('shows the OLX state, provider reason and a link to the OLX tab in the part overview', async () => {
   const publicDescription = 'Опис імпортованого оголошення'
   cabinetMock.snapshot.permissions.add('olx.publications.manage')

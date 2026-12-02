@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
-import { olxLiveApi, type OlxPrepareContent } from '@/api/olx-live'
+import {
+  olxLiveApi,
+  type OlxPrepareContent,
+  type OlxVehicleOption,
+} from '@/api/olx-live'
 import {
   Button,
   ErrorState,
@@ -13,12 +17,16 @@ import {
 } from '@/components/app'
 import { commonMessages, useT } from '@/i18n'
 import { OlxAttributeField } from '../olx/OlxAttributeField'
+import { OlxCompatibilityPicker } from '../olx/OlxCompatibilityPicker'
 import { olxLiveMessages } from '../olx/olx-live-messages'
+import { selectOlxVehicleAttributes } from '../olx/olx-part-autofill'
 import { olxPublicationMessages } from '../olx/olx-publication-messages'
 import {
   canPrepareOlxDraft,
   emptyOlxContent,
   hasAttributeValue,
+  hasInvalidOlxCompatibility,
+  isCompatibilityWithoutOptions,
 } from '../olx/olx-prepare-content'
 import {
   usePartOlxConnection,
@@ -60,6 +68,8 @@ export function PartMarketplaceForm({
   const { accountId } = usePartOlxConnection()
   const publication = usePartOlxPublication(accountId ? partId : undefined)
   const [editing, setEditing] = useState<OlxPrepareContent | null>(null)
+  const [selectedVehicle, setSelectedVehicle] =
+    useState<OlxVehicleOption | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const applied = value?.accountId === accountId ? value?.content : undefined
   const content = applied ?? publication.result?.content ?? emptyOlxContent
@@ -80,15 +90,24 @@ export function PartMarketplaceForm({
   )
   const attributes =
     activeCategory?.id === appliedCategory?.id ? editorFields.result : undefined
+  const brandAttribute = editorFields.result?.find(
+    ({ code }) => code === 'car_brand',
+  )
+  const invalidCompatibility =
+    editorFields.result?.some(isCompatibilityWithoutOptions) &&
+    hasInvalidOlxCompatibility(editing?.attributes['compatibility_list'])
   const titleLength = part.name.trim().length
   const descriptionLength = (
     part.publicDescription.trim() || content.publicDescription.trim()
   ).length
-  const missingAttributes = attributes?.filter(
-    (attribute) =>
-      attribute.required &&
-      !hasAttributeValue(content.attributes[attribute.code]),
-  )
+  const missingAttributes = attributes?.filter((attribute) => {
+    const values = content.attributes[attribute.code]
+    return (
+      (attribute.required && !hasAttributeValue(values)) ||
+      (isCompatibilityWithoutOptions(attribute) &&
+        hasInvalidOlxCompatibility(values))
+    )
+  })
   const missing = [
     !appliedCategory || !content.categoryConfirmed ? tp('fieldCategory') : null,
     ...(missingAttributes?.map((attribute) => attribute.label) ?? []),
@@ -151,7 +170,10 @@ export function PartMarketplaceForm({
             ref={trigger}
             size="sm"
             disabled={disabled}
-            onClick={() => setEditing(content)}
+            onClick={() => {
+              setSelectedVehicle(null)
+              setEditing(content)
+            }}
           >
             <Settings2 aria-hidden /> {t('configure')}
           </Button>
@@ -177,7 +199,8 @@ export function PartMarketplaceForm({
                 disabled ||
                 !editing ||
                 !selectedCategory ||
-                !editorFields.result
+                !editorFields.result ||
+                invalidCompatibility
               }
               onClick={() => {
                 if (!editing || !selectedCategory || !editorFields.result)
@@ -243,32 +266,63 @@ export function PartMarketplaceForm({
               />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {editorFields.result.map((attribute) => (
-                  <OlxAttributeField
-                    key={attribute.code}
-                    attribute={attribute}
-                    disabled={disabled}
-                    value={editing?.attributes[attribute.code] ?? []}
-                    error={
-                      attribute.required &&
-                      !hasAttributeValue(editing?.attributes[attribute.code])
-                        ? tl('attribute_required')
-                        : undefined
-                    }
-                    onChange={(values) =>
-                      setEditing(
-                        (previous) =>
-                          previous && {
-                            ...previous,
-                            attributes: {
-                              ...previous.attributes,
-                              [attribute.code]: values,
+                {editorFields.result.map((attribute) => {
+                  const values = editing?.attributes[attribute.code] ?? []
+                  const error =
+                    attribute.required && !hasAttributeValue(values)
+                      ? tl('attribute_required')
+                      : undefined
+                  return isCompatibilityWithoutOptions(attribute) ? (
+                    <OlxCompatibilityPicker
+                      key={`${selectedCategory.id}:${attribute.code}`}
+                      disabled={disabled}
+                      error={
+                        invalidCompatibility
+                          ? tl('compatibility_list_requires_catalog')
+                          : error
+                      }
+                      value={values}
+                      required={attribute.required}
+                      suggested={null}
+                      selected={selectedVehicle}
+                      onResolve={setSelectedVehicle}
+                      onChange={(vehicle) => {
+                        setSelectedVehicle(vehicle)
+                        setEditing(
+                          (previous) =>
+                            previous && {
+                              ...previous,
+                              attributes: selectOlxVehicleAttributes(
+                                previous.attributes,
+                                vehicle,
+                                brandAttribute,
+                              ),
                             },
-                          },
-                      )
-                    }
-                  />
-                ))}
+                        )
+                      }}
+                    />
+                  ) : (
+                    <OlxAttributeField
+                      key={attribute.code}
+                      attribute={attribute}
+                      disabled={disabled}
+                      value={values}
+                      error={error}
+                      onChange={(values) =>
+                        setEditing(
+                          (previous) =>
+                            previous && {
+                              ...previous,
+                              attributes: {
+                                ...previous.attributes,
+                                [attribute.code]: values,
+                              },
+                            },
+                        )
+                      }
+                    />
+                  )
+                })}
               </div>
             )}
           </SectionPanel>

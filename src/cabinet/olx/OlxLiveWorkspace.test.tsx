@@ -10,6 +10,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { LocaleProvider } from '@/i18n'
 import { OlxLiveWorkspace } from './OlxLiveWorkspace'
+import { emptyOlxContent } from './olx-prepare-content'
 
 const api = vi.hoisted(() => ({
   publication: vi.fn(),
@@ -20,11 +21,13 @@ const api = vi.hoisted(() => ({
   city: vi.fn(),
   adverts: vi.fn(),
   advertDetails: vi.fn(),
+  importAdvert: vi.fn(),
   localAdverts: vi.fn(),
   setExclusion: vi.fn(),
   preparation: vi.fn(),
   categories: vi.fn(),
   attributes: vi.fn(),
+  compatibilityModels: vi.fn(),
   cities: vi.fn(),
   districts: vi.fn(),
   preview: vi.fn(),
@@ -32,7 +35,11 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/olx-live', () => ({ olxLiveApi: api }))
 const account = vi.hoisted(() => ({ connection: vi.fn() }))
 vi.mock('@/api/olx', () => ({ olxApi: account }))
-const coreParts = vi.hoisted(() => ({ get: vi.fn(), compatibilities: vi.fn() }))
+const coreParts = vi.hoisted(() => ({
+  get: vi.fn(),
+  categories: vi.fn(),
+  compatibilities: vi.fn(),
+}))
 vi.mock('@/api/parts', () => ({ partsApi: coreParts }))
 vi.mock('@/components/parts/PartSearchPicker', () => ({
   PartSearchPicker: ({
@@ -53,8 +60,24 @@ const part = {
   currency: 'UAH',
   photos: ['https://images.example.test/a.jpg'],
 }
+const catalogueVehicle = {
+  code: 'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
+  label: 'Volkswagen ID.4',
+  make: 'Volkswagen',
+}
+const compatibilityAttribute = {
+  code: 'compatibility_list',
+  label: 'Список сумісності',
+  required: false,
+  numeric: false,
+  multiple: false,
+  values: [],
+}
 beforeEach(() => {
   vi.resetAllMocks()
+  coreParts.get.mockResolvedValue(null)
+  coreParts.categories.mockResolvedValue([])
+  coreParts.compatibilities.mockResolvedValue({ items: [] })
   account.connection.mockResolvedValue({
     available: true,
     connected: true,
@@ -71,7 +94,7 @@ beforeEach(() => {
     observedStatus: null,
     error: null,
     removeRequested: false,
-    content: null,
+    content: emptyOlxContent,
     canWrite: true,
   })
   api.adverts.mockResolvedValue({
@@ -94,6 +117,7 @@ beforeEach(() => {
     photos: [],
     attributes: [],
   })
+  api.localAdverts.mockResolvedValue({ items: [], hasMore: false })
   api.preparation.mockResolvedValue({
     part,
     suggestions: [
@@ -118,6 +142,7 @@ beforeEach(() => {
     category: null,
     issues: [{ field: 'category', code: 'category_required' }],
   })
+  api.compatibilityModels.mockResolvedValue([catalogueVehicle])
 })
 
 it('searches the whole account automatically and excludes the selected part without removing its advert', async () => {
@@ -279,6 +304,63 @@ it('loads the selected OLX advert details even when it is not linked to a part',
     'signal',
     expect.any(AbortSignal),
   )
+})
+
+it.each(['active', 'unpaid', 'limited'])(
+  'imports a %s advert directly from its details',
+  async (status) => {
+    api.adverts.mockResolvedValue({
+      items: [{ id: '123', title: 'Фара на OLX', status }],
+      hasMore: false,
+    })
+    api.importAdvert.mockResolvedValue({
+      partId: 'imported-part',
+      advertId: '123',
+      created: true,
+    })
+    render(
+      <MemoryRouter>
+        <OlxLiveWorkspace
+          canReadParts
+          canImport
+          accountId="seller-1"
+          partsHref="/app/test/parts"
+        />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Фара на OLX' }))
+    const drawer = within(screen.getByRole('dialog'))
+    fireEvent.click(drawer.getByRole('button', { name: 'Додати на склад' }))
+    expect(api.importAdvert).not.toHaveBeenCalled()
+    expect(
+      drawer.getByRole('textbox', { name: 'Кількість на складі' }),
+    ).toHaveValue('1')
+    fireEvent.click(drawer.getByRole('button', { name: 'Більше' }))
+    fireEvent.click(drawer.getByRole('button', { name: 'Додати на склад' }))
+
+    expect(
+      await drawer.findByText('Запчастину імпортовано й прив’язано до OLX.'),
+    ).toBeVisible()
+    expect(
+      drawer.getByRole('link', { name: 'Відкрити запчастину' }),
+    ).toHaveAttribute('href', '/app/test/parts/imported-part')
+    expect(drawer.queryByRole('button', { name: 'Додати на склад' })).toBeNull()
+    expect(api.importAdvert).toHaveBeenCalledExactlyOnceWith(
+      '123',
+      { expectedAccountId: 'seller-1', quantity: 2 },
+      expect.anything(),
+    )
+  },
+)
+
+it('does not show import in advert details without import permission', async () => {
+  api.adverts.mockResolvedValue({
+    items: [{ id: '123', title: 'Фара на OLX', status: 'active' }],
+    hasMore: false,
+  })
+  render(<OlxLiveWorkspace canReadParts accountId="seller-1" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Фара на OLX' }))
+  expect(screen.queryByRole('button', { name: 'Додати на склад' })).toBeNull()
 })
 
 it('loads exact OLX numbers directly, then filters the full account by title and status', async () => {
@@ -479,7 +561,7 @@ it('shows remaining publication fields and moves focus to the matching control',
   expect(api.preview).not.toHaveBeenCalled()
 })
 
-it('flags a saved free-text compatibility list before sending a preview', async () => {
+it('replaces saved free-text compatibility with a model from the catalogue', async () => {
   api.publication.mockResolvedValue({
     partId: 'part-1',
     revision: 'draft-1',
@@ -498,36 +580,134 @@ it('flags a saved free-text compatibility list before sending a preview', async 
       districtId: null,
     },
   })
+  api.attributes.mockResolvedValue([compatibilityAttribute])
+  api.saveDraft.mockResolvedValue({ state: 'draft', revision: 'draft-2' })
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+
+  const field = await screen.findByRole('button', {
+    name: 'Модель або покоління',
+  })
+  const preview = screen.getByRole('button', { name: 'Перевірити дані' })
+  expect(preview).toBeDisabled()
+  expect(api.preview).not.toHaveBeenCalled()
+
+  fireEvent.click(field)
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'ID.4' },
+  })
+  fireEvent.click(
+    await screen.findByRole('option', { name: catalogueVehicle.label }),
+  )
+  expect(field).toHaveTextContent(catalogueVehicle.label)
+  expect(preview).toBeEnabled()
+  fireEvent.click(preview)
+  await waitFor(() =>
+    expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      attributes: { compatibility_list: [catalogueVehicle.code] },
+    }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Зберегти чернетку' }))
+  await waitFor(() =>
+    expect(api.saveDraft.mock.calls[0]?.[1]).toMatchObject({
+      attributes: { compatibility_list: [catalogueVehicle.code] },
+    }),
+  )
+})
+
+it('fills a fresh drawer like the part OLX page and keeps its defaults editable', async () => {
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: null,
+    canWrite: true,
+  })
+  coreParts.get.mockResolvedValue({
+    name: part.title,
+    categoryId: 'headlights',
+    condition: 'good',
+  })
+  coreParts.categories.mockResolvedValue([
+    { id: 'headlights', isLeaf: true, olxCategoryId: 2544 },
+  ])
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [],
+    suggestedVehicle: catalogueVehicle,
+    suggestedAdvertiserType: 'business',
+    listingSettings: {
+      contactName: 'Спільний контакт',
+      contactPhone: '+380000000000',
+      cityId: 1,
+    },
+  })
+  api.city.mockResolvedValue({
+    id: 1,
+    name: 'Львів',
+    region: 'Львівська область',
+  })
+  api.districts.mockResolvedValue([])
   api.attributes.mockResolvedValue([
     {
-      code: 'compatibility_list',
-      label: 'Список сумісності',
-      required: false,
-      numeric: false,
-      multiple: false,
-      values: [],
+      ...compatibilityAttribute,
+      code: 'state',
+      label: 'Стан',
+      values: [{ code: 'used', label: 'Вживане' }],
+    },
+    compatibilityAttribute,
+    {
+      ...compatibilityAttribute,
+      code: 'car_brand',
+      label: 'Підходить для авто',
+      values: [{ code: 'volkswagen', label: 'Volkswagen' }],
     },
   ])
   render(<OlxLiveWorkspace canReadParts canEditParts />)
   choosePartToPrepare()
 
-  const field = await screen.findByRole('textbox', {
-    name: 'Список сумісності',
+  const field = await screen.findByRole('button', {
+    name: 'Модель або покоління',
   })
-  expect(field).toHaveValue('ID 4')
-  expect(field).toHaveAttribute('readonly')
-  expect(field).toHaveAccessibleDescription(/OLX очікує авто з каталогу/)
-  const preview = screen.getByRole('button', { name: 'Перевірити дані' })
-  expect(preview).toBeDisabled()
-  expect(api.preview).not.toHaveBeenCalled()
+  expect(field).toHaveTextContent(catalogueVehicle.label)
+  expect(
+    screen.getByRole('button', { name: 'Підходить для авто' }),
+  ).toHaveTextContent('Volkswagen')
+  expect(api.preparation.mock.calls[0]?.[1]).toMatchObject({
+    includeSellerType: true,
+  })
+  expect(api.compatibilityModels).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('button', { name: 'Категорія OLX' }),
+  ).toHaveTextContent('Фари')
+  expect(screen.getByRole('button', { name: 'Стан' })).toHaveTextContent(
+    'Вживане',
+  )
+  expect(
+    screen.getByRole('button', { name: 'Тип продавця' }),
+  ).toHaveTextContent('Бізнес')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Місто OLX' })).toHaveTextContent(
+      'Львів',
+    ),
+  )
+  expect(screen.getByRole('button', { name: 'Місто OLX' })).toBeEnabled()
+  const contact = screen.getByRole('textbox', { name: 'Ім’я контактної особи' })
+  expect(contact).toHaveValue('Спільний контакт')
+  expect(contact).not.toHaveAttribute('readonly')
+  fireEvent.change(contact, { target: { value: 'Інший контакт' } })
+  const description = screen.getByRole('textbox', { name: 'Публічний опис' })
+  expect(description).toHaveValue(`${part.title}\nСтан — Хороший.`)
+  fireEvent.change(description, { target: { value: 'Уточнений опис' } })
 
+  fireEvent.click(field)
   fireEvent.click(screen.getByRole('button', { name: 'Очистити список' }))
-  expect(field).toHaveValue('')
-  expect(field).toHaveAccessibleDescription(/Залиште поле порожнім/)
-  expect(preview).toBeEnabled()
-  fireEvent.click(preview)
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await waitFor(() =>
     expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      categoryId: 2544,
+      advertiserType: 'business',
+      useDraftSellerDetails: true,
+      contactName: 'Інший контакт',
+      publicDescription: 'Уточнений опис',
       attributes: { compatibility_list: [] },
     }),
   )
@@ -786,10 +966,10 @@ it('recovers a lost publish response by reading saved state without sending anot
     })
   render(<OlxLiveWorkspace canReadParts canEditParts />)
   choosePartToPrepare()
-  fireEvent.click(
-    await screen.findByRole('button', { name: /^Фари.*Запчастини/ }),
-  )
   await screen.findByRole('button', { name: /^Стан$/ })
+  expect(
+    screen.getByRole('button', { name: 'Категорія OLX' }),
+  ).toHaveTextContent('Фари')
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await screen.findByText('Структурна перевірка пройшла')
   fireEvent.click(screen.getByRole('button', { name: 'Опублікувати на OLX' }))

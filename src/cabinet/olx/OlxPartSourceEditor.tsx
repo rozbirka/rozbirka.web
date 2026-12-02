@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { normalizeApiProblem } from '@/api/errors'
 import { partsApi, type PartDetail } from '@/api/parts'
-import { Button, Field, Notice, TextInput } from '@/components/app'
+import { Button, Field, Notice, TextArea, TextInput } from '@/components/app'
 import { commonMessages, useT } from '@/i18n'
 import { isLostResponse, lostResponseMessages } from '../lost-response'
 import { cabinetModules } from '../module-registry'
@@ -9,15 +9,17 @@ import { useLatestMutationGuard } from '../use-latest-mutation-guard'
 import { olxLiveMessages } from './olx-live-messages'
 import { maxOlxTitleLength, olxTitleLengthIssue } from './olx-title-length'
 
-export function OlxPartNameEditor({
+export function OlxPartSourceEditor({
   id,
-  title,
+  field,
+  initial,
   onSaved,
   onClose,
   onPendingChange,
 }: {
   id: string
-  title: string
+  field: 'name' | 'description'
+  initial: string
   onSaved: (part: PartDetail) => void
   onClose: () => void
   onPendingChange: (pending: boolean) => void
@@ -26,29 +28,31 @@ export function OlxPartNameEditor({
   const tc = useT(commonMessages)
   const tl = useT(lostResponseMessages)
   const { requireLatestMutation } = useLatestMutationGuard(cabinetModules.parts)
-  const [value, setValue] = useState(title)
-  const nameIssue = olxTitleLengthIssue(value.trim())
+  const editingName = field === 'name'
+  const [value, setValue] = useState(initial)
+  const nameIssue = editingName ? olxTitleLengthIssue(value.trim()) : null
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const descriptionInput = useRef<HTMLTextAreaElement>(null)
   const inFlight = useRef(false)
   const life = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     life.current = controller
-    input.current?.focus()
+    ;(editingName ? nameInput : descriptionInput).current?.focus()
     return () => controller.abort()
-  }, [])
+  }, [editingName])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const name = value.trim()
+    const text = value.trim()
     const active = life.current?.signal
     if (!active || active.aborted || inFlight.current) return
     if (nameIssue) return
-    if (name === title) {
+    if (text === initial) {
       onClose()
       return
     }
@@ -64,7 +68,12 @@ export function OlxPartNameEditor({
       try {
         saved = await partsApi.update(
           id,
-          { name, desiredSalePrice: { isSet: false } },
+          {
+            ...(editingName
+              ? { name: text }
+              : { publicDescription: text || null }),
+            desiredSalePrice: { isSet: false },
+          },
           { signal },
         )
       } catch (failure) {
@@ -77,7 +86,9 @@ export function OlxPartNameEditor({
           return
         }
         if (signal.aborted) return
-        if (saved.name !== name) {
+        if (
+          (editingName ? saved.name : (saved.publicDescription ?? '')) !== text
+        ) {
           setError(tl('notSaved'))
           return
         }
@@ -107,23 +118,37 @@ export function OlxPartNameEditor({
       onSubmit={(event) => void save(event)}
     >
       <Field
-        label={t('partName')}
-        hint={nameIssue ? undefined : t('title_length')}
+        label={t(editingName ? 'partName' : 'description')}
+        hint={editingName && !nameIssue ? t('title_length') : undefined}
         error={
           nameIssue ? t(nameIssue.key, { count: nameIssue.count }) : undefined
         }
-        required
+        required={editingName}
       >
-        <TextInput
-          ref={input}
-          disabled={pending}
-          maxLength={maxOlxTitleLength}
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value)
-            setError(null)
-          }}
-        />
+        {editingName ? (
+          <TextInput
+            ref={nameInput}
+            disabled={pending}
+            maxLength={maxOlxTitleLength}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value)
+              setError(null)
+            }}
+          />
+        ) : (
+          <TextArea
+            ref={descriptionInput}
+            disabled={pending}
+            maxLength={9000}
+            rows={5}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value)
+              setError(null)
+            }}
+          />
+        )}
       </Field>
       {checking && <Notice role="status">{tl('checking')}</Notice>}
       {error && (
