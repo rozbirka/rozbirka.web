@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -113,12 +113,13 @@ it('links to the selected chat’s exact OLX listing and keeps its number when n
 })
 
 it.each([
-  { savedId: '42', state: 'linked', usesSaved: true },
-  { savedId: '277', state: 'linked', usesSaved: false },
-  { savedId: '42', state: 'deleted', usesSaved: false },
+  { savedId: '42', state: 'linked', liveStatus: 'active', expected: 'saved' },
+  { savedId: '277', state: 'linked', liveStatus: 'active', expected: 'live' },
+  { savedId: '42', state: 'deleted', liveStatus: 'active', expected: 'live' },
+  { savedId: '42', state: 'linked', liveStatus: 'deleted', expected: 'none' },
 ])(
-  'checks the saved publication before looking up the chat advert ($savedId, $state)',
-  async ({ savedId, state, usesSaved }) => {
+  'checks the saved publication before looking up the chat advert ($savedId, $state, $liveStatus)',
+  async ({ savedId, state, liveStatus, expected }) => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     const createdAt = '2026-11-24T16:39:00Z'
     const savedUrl = 'https://www.olx.ua/d/uk/obyavlenie/saved-ID42.html'
@@ -142,6 +143,7 @@ it.each([
     publication.mockResolvedValue({
       partId: 'part-1',
       state,
+      observedStatus: liveStatus,
       advertId: savedId,
       url: savedUrl,
       canLinkExisting: false,
@@ -154,15 +156,30 @@ it.each([
       hasMore: false,
       checkedAt: createdAt,
       items: [
-        { id: '42', title: 'Оригінальна фара', status: 'active', url: liveUrl },
+        {
+          id: '42',
+          title: 'Оригінальна фара',
+          status: liveStatus,
+          url: liveUrl,
+        },
       ],
     })
     renderWorkspace(true)
     await userEvent.click(await screen.findByText('Оголошення № 42'))
-    const link = await screen.findByRole('link', { name: 'Відкрити на OLX' })
-    expect(link).toHaveAttribute('href', usesSaved ? savedUrl : liveUrl)
+    if (expected === 'none') {
+      await waitFor(() => expect(adverts).toHaveBeenCalled())
+      expect(
+        screen.queryByRole('link', { name: 'Відкрити на OLX' }),
+      ).not.toBeInTheDocument()
+    } else {
+      const link = await screen.findByRole('link', { name: 'Відкрити на OLX' })
+      expect(link).toHaveAttribute(
+        'href',
+        expected === 'saved' ? savedUrl : liveUrl,
+      )
+    }
     expect(publication.mock.calls[0]?.[0]).toBe('part-1')
     expect(publication.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
-    if (usesSaved) expect(adverts).not.toHaveBeenCalled()
+    if (expected === 'saved') expect(adverts).not.toHaveBeenCalled()
   },
 )

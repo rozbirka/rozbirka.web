@@ -671,6 +671,7 @@ function ConversationPanel({
           saved?.partId === partId &&
           saved.advertId === advertId &&
           saved.state !== 'deleted' &&
+          saved.observedStatus !== 'deleted' &&
           saved.url
         ) {
           return saved.url

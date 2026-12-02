@@ -245,6 +245,7 @@ export function OlxLiveWorkspace({
   const returnToAdvert = useRef<string | null>(null)
   const partSearch = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
+  const workspaceFocus = useRef<HTMLDivElement>(null)
   const activeAdvert = selectedAdvert
     ? (current?.adverts.find((item) => item.id === selectedAdvert.id) ??
       selectedAdvert)
@@ -630,7 +631,7 @@ export function OlxLiveWorkspace({
   ]
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div ref={workspaceFocus} tabIndex={-1} className="grid min-w-0 gap-3">
       {bulkImport && pickedImports.size > 0 ? (
         <BulkBar
           count={pickedImports.size}
@@ -1130,7 +1131,7 @@ export function OlxLiveWorkspace({
               ? advertTriggers.current.get(returnToAdvert.current)
               : prepareTrigger.current
             returnToAdvert.current = null
-            ;(trigger ?? searchInput.current)?.focus()
+            ;(trigger ?? searchInput.current ?? workspaceFocus.current)?.focus()
           }}
         >
           {imported && (
