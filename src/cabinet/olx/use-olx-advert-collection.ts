@@ -26,6 +26,23 @@ interface Listing {
   checkedAt: string
 }
 
+function updateAdvertLink<T extends { value: Listing | null }>(
+  entry: T | null,
+  id: string,
+  linkedPart: NonNullable<OlxAdvert['linkedPart']>,
+): T | null {
+  if (!entry?.value) return entry
+  return {
+    ...entry,
+    value: {
+      ...entry.value,
+      adverts: entry.value.adverts.map((item) =>
+        item.id === id && !item.linkedPart ? { ...item, linkedPart } : item,
+      ),
+    },
+  }
+}
+
 export async function readOlxAdvertCollection(
   request: ListingRequest,
   accountId: string | undefined,
@@ -229,6 +246,8 @@ export function useOlxAdvertSearch(
       setAttempt((value) => value + 1)
     },
     recordPublication,
+    recordLink: (id: string, part: NonNullable<OlxAdvert['linkedPart']>) =>
+      setEntry((entry) => updateAdvertLink(entry, id, part)),
   }
 }
 
@@ -287,5 +306,7 @@ export function useOlxAdvertCollection(
     current,
     setRequest,
     recordPublication,
+    recordLink: (id: string, part: NonNullable<OlxAdvert['linkedPart']>) =>
+      setEntry((entry) => updateAdvertLink(entry, id, part)),
   }
 }

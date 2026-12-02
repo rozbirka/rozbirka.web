@@ -33,6 +33,7 @@ import {
   type OlxPublication,
 } from '@/api/olx'
 import { normalizeApiProblem } from '@/api/errors'
+import type { OlxImportJob } from '@/api/olx-live'
 import {
   olxListingSettingsApi,
   type OlxListingSettingsView,
@@ -62,7 +63,6 @@ import { OlxListingSettingsPanel } from './OlxListingSettingsPanel'
 import { OlxMessagesWorkspace } from './OlxMessagesWorkspace'
 import { OlxMessagesSkeleton } from './OlxMessagesSkeleton'
 import { OlxPublicationReadiness } from './OlxPublicationReadiness'
-import { OlxImportPreview } from './OlxImportPreview'
 import { OlxImportQueue } from './OlxImportQueue'
 import { olxImportMessages } from './olx-import-messages'
 import { OlxReconciliationPanel } from './OlxReconciliationPanel'
@@ -199,6 +199,7 @@ function OlxWorkspace({
   const setupLocation = listing && params.get('setup') === 'location'
   const accountHref = cabinetPath(slug, 'integrations', 'olx')
   const salesHref = cabinetPath(slug, 'olx')
+  const importHref = `${salesHref}?view=import`
   const catalogHref = `${salesHref}?view=catalog`
   const queueHref = cabinetPath(slug, 'olx', 'queue')
   const importQueueHref = `${queueHref}?view=import`
@@ -246,6 +247,7 @@ function OlxWorkspace({
     connection.scope?.split(/\s+/).includes('read')
       ? connection.accountId
       : null
+  const imports = section === 'sales' && params.get('view') === 'import'
   const verifyingReturn =
     canManage && outcome === 'connected' && !connection && !loadError
   const unconfirmedReturn =
@@ -426,10 +428,17 @@ function OlxWorkspace({
     <nav aria-label={tr('tabs')} className="rz-tabs flex-wrap">
       <Link
         to={salesHref}
-        aria-current={section === 'sales' && !catalog ? 'page' : undefined}
+        aria-current={
+          section === 'sales' && !catalog && !imports ? 'page' : undefined
+        }
       >
         {tr('advertsTab')}
       </Link>
+      {importAccountId && (
+        <Link to={importHref} aria-current={imports ? 'page' : undefined}>
+          {ti('importTab')}
+        </Link>
+      )}
       <Link to={messagesHref} aria-current={messages ? 'page' : undefined}>
         {tm('tab')}
       </Link>
@@ -550,13 +559,6 @@ function OlxWorkspace({
           />
           <OlxPermissionsCard canManage={canManage} canPublish={canPublish} />
         </div>
-      )}
-      {!sales && !params.has('olx') && importAccountId && (
-        <OlxImportPreview
-          key={`${queueOwner}:${importAccountId}`}
-          accountId={importAccountId}
-          href={reconcileHref}
-        />
       )}
       {listing && connection?.available === false && (
         <Notice tone="warn">{t('unavailableHint')}</Notice>
@@ -707,37 +709,55 @@ function OlxWorkspace({
               )}
             </>
           )}
-          {section === 'sales' && !catalog && real && canBrowse && (
-            <OlxLiveWorkspace
-              canSeeDiagnostics={canManage}
-              key={connection.accountId}
-              canReadParts={canReadParts}
-              canEditParts={canEdit}
-              {...(connection.accountId
-                ? { accountId: connection.accountId }
-                : {})}
-              canWrite={
-                connection.writesAvailable === true &&
-                connection.scope?.split(' ').includes('write') === true
-              }
-              partsHref={cabinetPath(slug, 'parts')}
-              reconcileHref={reconcileHref}
-              currency={currency}
-              onOpenPart={(id) =>
-                void navigate(
-                  `${cabinetPath(slug, 'parts')}/${encodeURIComponent(id)}/olx`,
-                )
-              }
-              onJobStarted={(job, review) =>
-                void navigate(
-                  `${queueHref}?job=${encodeURIComponent(job.id)}`,
-                  {
-                    state: { owner: queueOwner, jobId: job.id, review },
-                  },
-                )
-              }
-            />
-          )}
+          {section === 'sales' &&
+            !catalog &&
+            real &&
+            canBrowse &&
+            (imports && !importAccountId ? (
+              <Navigate replace to={salesHref} />
+            ) : (
+              <OlxLiveWorkspace
+                canSeeDiagnostics={canManage}
+                key={`${connection.accountId}:${imports ? 'import' : 'adverts'}`}
+                canReadParts={canReadParts}
+                canEditParts={canEdit}
+                canImport={Boolean(importAccountId)}
+                {...(imports && importAccountId
+                  ? {
+                      bulkImport: {
+                        queueHref: importQueueHref,
+                        onStarted: (job: OlxImportJob) =>
+                          void navigate(
+                            `${importQueueHref}&job=${encodeURIComponent(job.id)}`,
+                          ),
+                      },
+                    }
+                  : {})}
+                {...(connection.accountId
+                  ? { accountId: connection.accountId }
+                  : {})}
+                canWrite={
+                  connection.writesAvailable === true &&
+                  connection.scope?.split(' ').includes('write') === true
+                }
+                partsHref={cabinetPath(slug, 'parts')}
+                reconcileHref={reconcileHref}
+                currency={currency}
+                onOpenPart={(id) =>
+                  void navigate(
+                    `${cabinetPath(slug, 'parts')}/${encodeURIComponent(id)}/olx`,
+                  )
+                }
+                onJobStarted={(job, review) =>
+                  void navigate(
+                    `${queueHref}?job=${encodeURIComponent(job.id)}`,
+                    {
+                      state: { owner: queueOwner, jobId: job.id, review },
+                    },
+                  )
+                }
+              />
+            ))}
           {catalog &&
             real &&
             canBrowse &&
@@ -772,14 +792,6 @@ function OlxWorkspace({
               initialCompletedAt={connection.reconciliationCompletedAt ?? null}
               canManage={canManage}
               canReadParts={canReadParts}
-              canImport={canReadQueue}
-              {...(canReadQueue ? { importQueueHref } : {})}
-              onImportStarted={(job) =>
-                void navigate(
-                  `${importQueueHref}&job=${encodeURIComponent(job.id)}`,
-                )
-              }
-              partsHref={cabinetPath(slug, 'parts')}
               canWrite={connection.scope?.split(' ').includes('write') ?? false}
               tabs={null}
               showHeader={false}

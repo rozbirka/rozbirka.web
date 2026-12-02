@@ -197,7 +197,12 @@ it('uses the Polish cabinet locale', async () => {
     await screen.findByRole('heading', { name: 'Kontakt i lokalizacja' }),
   ).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Zapisz' })).toBeInTheDocument()
-  expect(screen.getByText('Cena sprzedaży z karty części')).toBeInTheDocument()
+  expect(
+    screen.getByRole('textbox', { name: 'Tekst na końcu opisu' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('heading', { name: /^Cena$/ }),
+  ).not.toBeInTheDocument()
 })
 
 it('cannot submit a draft after the cabinet changes tenant scope', async () => {

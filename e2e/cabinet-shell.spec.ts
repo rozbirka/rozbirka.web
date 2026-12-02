@@ -4437,6 +4437,7 @@ test('OLX messages show photos inline, preserve uncertain replies and mark a con
   const attachmentFile = 'розміри.txt'
   const unavailableAttachment = 'недоступне.jpg'
   const attachmentContents = 'Розміри деталі'
+  const advertUrl = 'https://www.olx.ua/d/uk/obyavlenie/liva-fara-ID12345.html'
   const thread = {
     id: threadId,
     advertId: '12345',
@@ -4477,6 +4478,7 @@ test('OLX messages show photos inline, preserve uncertain replies and mark a con
   let historyReads = 0
   let threadReads = 0
   let markReadRequests = 0
+  let liveAdvertReads = 0
   const attachmentRequests: number[] = []
   let releaseInitialList: () => void = () => undefined
   const initialListReady = new Promise<void>((resolve) => {
@@ -4500,6 +4502,20 @@ test('OLX messages show photos inline, preserve uncertain replies and mark a con
       writesAvailable: true,
     }),
   )
+  await page.route(
+    `**/api/v1/integrations/olx/live/parts/${thread.linkedPart.id}/publication`,
+    (route) =>
+      fulfillData(route, {
+        partId: thread.linkedPart.id,
+        advertId: thread.advertId,
+        state: 'linked',
+        url: advertUrl,
+      }),
+  )
+  await page.route('**/api/v1/integrations/olx/live/adverts?*', (route) => {
+    liveAdvertReads++
+    return fulfillData(route, { items: [], page: 1, hasMore: false })
+  })
   await page.route(
     '**/api/v1/integrations/olx/live/threads**',
     async (route) => {
@@ -4653,6 +4669,11 @@ test('OLX messages show photos inline, preserve uncertain replies and mark a con
     releaseInitialHistory()
   }
   await expect(page.getByText(messages[0].text)).toBeVisible()
+  const openAdvert = page.getByRole('link', { name: 'Відкрити на OLX' })
+  await expect(openAdvert).toBeVisible()
+  await expect(openAdvert).toHaveAttribute('href', advertUrl)
+  await expect(openAdvert).toHaveAttribute('target', '_blank')
+  expect(liveAdvertReads).toBe(0)
   await expect(
     page.getByRole('link', { name: 'Відкрити картку' }),
   ).toBeVisible()
@@ -4834,6 +4855,7 @@ test('OLX messages show photos inline, preserve uncertain replies and mark a con
   await page.goto(route)
   await page.getByRole('button', { name: /Максим/ }).click()
   await expect(page.getByText(messages[0].text)).toBeVisible()
+  await expect(openAdvert).toBeVisible()
   await expect(inlinePhoto).toHaveJSProperty('naturalWidth', 2)
   await page.locator('main').screenshot({
     path: testInfo.outputPath('olx-messages-390.png'),
@@ -5145,7 +5167,7 @@ test('OLX adverts load an account search and manage selected listings', async ({
   expect(exclusions).toBe(1)
 })
 
-test('OLX listing settings and searchable part status work from the cabinet', async ({
+test('OLX listing settings work and the parts list hides OLX statuses', async ({
   page,
 }) => {
   await installCabinetApiBoundary(page, { olxAlpha: true })
@@ -5198,14 +5220,15 @@ test('OLX listing settings and searchable part status work from the cabinet', as
       discrepancies: [],
     }),
   )
-  let lastSearch: { olxStatus?: string } | undefined
+  const searches: Record<string, unknown>[] = []
   await page.route('**/api/v1/parts/search', (route) => {
-    lastSearch = route.request().postDataJSON() as { olxStatus?: string }
+    searches.push(route.request().postDataJSON() as Record<string, unknown>)
     return fulfillData(route, {
       items: [
         {
           id: '11111111-1111-1111-1111-111111111111',
           name: 'Фара для перевірки статусу',
+          oemCode: 'OEM-123',
           quantity: 1,
           quantityAvailable: 1,
           quantityReserved: 0,
@@ -5250,20 +5273,18 @@ test('OLX listing settings and searchable part status work from the cabinet', as
     const path = new URL(request.url()).pathname
     if (path.startsWith('/api/v1/integrations/olx/')) olxRequests.push(path)
   })
-  await page.goto('/app/koval/parts')
-  // The cabinet checks connection visibility once. Part statuses come from search.
+  await page.goto('/app/koval/parts?olx=attention')
   const connectionRead = '/api/v1/integrations/olx/connection'
   await expect.poll(() => olxRequests).toEqual([connectionRead])
   const part = page.getByRole('row', { name: /Фара для перевірки статусу/ })
-  await expect(part).toContainText('OLX · Відхилено модерацією')
-  const chip = part.getByTitle(/^OLX · Відхилено модерацією/)
-  await expect(chip).toBeVisible()
-  await expect(chip).toHaveCSS('height', '16px')
-  await expect(chip.locator('.sr-only')).toContainText('Потребує уваги')
-  await page.getByRole('button', { name: 'Майданчики' }).click()
-  await page.getByText('Потребують уваги', { exact: true }).click()
-  await expect.poll(() => lastSearch?.olxStatus).toBe('attention')
   await expect(part).toBeVisible()
+  await expect(part.getByText('OEM-123')).toBeVisible()
+  await expect(part).not.toContainText('OLX')
+  await expect(part.getByTitle(/^OLX/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Майданчики' })).toHaveCount(0)
+  await expect(page).toHaveURL(/\/parts$/)
+  expect(searches.length).toBeGreaterThan(0)
+  expect(searches.every((search) => !('olxStatus' in search))).toBe(true)
   expect(olxRequests).toEqual([connectionRead])
 })
 
@@ -6516,9 +6537,9 @@ test('OLX marketplaces show part status and save optional settings from the part
   const partRow = page.getByRole('row', {
     name: /Задній бампер Volkswagen Golf/,
   })
-  await expect(
-    partRow.getByText('Оплатити можна в кабінеті OLX.'),
-  ).toBeVisible()
+  await expect(partRow).toBeVisible()
+  await expect(partRow).not.toContainText('Потрібна оплата')
+  await expect(partRow).not.toContainText('Оплатити можна в кабінеті OLX.')
   if (testInfo.project.name === 'chromium')
     await page.screenshot({
       path: testInfo.outputPath('part-marketplaces-list.png'),
@@ -6719,6 +6740,8 @@ test('OLX reconciliation manually links the existing ID and saves completion', a
   await page.getByRole('link', { name: 'Прив’язування' }).click()
   await expect(page).toHaveURL(/\/olx\/reconcile$/)
   await expect(page.getByText('Диск R17', { exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Черга імпорту' })).toHaveCount(0)
   await expect(
     page.getByRole('columnheader', { name: 'Стан на OLX' }),
   ).toBeVisible()
@@ -6828,6 +6851,20 @@ test('OLX OAuth import recovers the same stock card after a lost response', asyn
       })
     if (path.endsWith('/listing-settings'))
       return fulfillData(route, { cityId: null })
+    if (path.endsWith('/live/adverts/local'))
+      return fulfillData(route, { items: [], page: 1, hasMore: false })
+    if (path.endsWith(`/live/adverts/${advertId}`))
+      return fulfillData(route, {
+        advert: {
+          id: advertId,
+          title,
+          status: 'active',
+          price: 1000,
+          currency: 'UAH',
+        },
+        photos: [],
+        attributes: [],
+      })
     if (path.endsWith('/live/adverts')) {
       advertsRead++
       expect(connected).toBe(true)
@@ -6867,16 +6904,24 @@ test('OLX OAuth import recovers the same stock card after a lost response', asyn
   await page.goto('/app/koval/settings/integrations/olx')
   await page.getByRole('button', { name: 'Підключити OLX' }).click()
   await expect(page).toHaveURL(/\/olx\/listing\?setup=location$/)
-  await expect(page.getByText(title, { exact: true })).toBeVisible()
-  expect(advertsRead).toBeGreaterThan(0)
+  const setupLater = page.getByRole('link', { name: 'Налаштувати пізніше' })
+  await expect(setupLater).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Ціна', exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: 'Імпорт запчастин з OLX' }),
+  ).toHaveCount(0)
+  expect(advertsRead).toBe(0)
   expect(imports).toBe(0)
 
-  await page.getByRole('link', { name: 'Імпортувати запчастини з OLX' }).click()
+  await setupLater.click()
+  await page.getByRole('link', { name: 'Відкрити розділ OLX' }).click()
+  await page.getByRole('link', { name: 'Імпорт з OLX', exact: true }).click()
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: new RegExp(title) }).click()
-  await page
-    .getByRole('button', { name: 'Створити картку зі списку OLX' })
-    .click()
+  await page.getByRole('button', { name: title, exact: true }).click()
+  const advertDetails = page.getByRole('dialog', { name: 'Оголошення OLX' })
+  await advertDetails.getByRole('button', { name: 'Додати на склад' }).click()
   const sheet = page.getByRole('dialog', { name: 'Імпорт запчастин з OLX' })
   await expect(
     sheet.getByRole('button', { name: /Партія на складі/ }),
@@ -6896,13 +6941,15 @@ test('OLX OAuth import recovers the same stock card after a lost response', asyn
     page.getByRole('link', { name: 'Відкрити запчастину' }),
   ).toHaveAttribute('href', `/app/koval/parts/${partId}`)
   expect(imports).toBe(2)
-  await page.reload()
   await expect(
-    page.getByRole('row', { name: new RegExp(title) }).getByText('Прив’язано'),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: new RegExp(title) }),
+    advertDetails.getByRole('button', { name: 'Додати на склад' }),
   ).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Немає оголошень для імпорту')).toBeVisible()
+  await page.getByRole('link', { name: 'Оголошення', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: title, exact: true }),
+  ).toBeVisible()
 })
 
 test('OLX bulk import opens the durable queue with per-advert results', async ({
@@ -6995,6 +7042,8 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
       })
     if (path.endsWith('/live/adverts'))
       return fulfillData(route, { items: adverts, page: 1, hasMore: false })
+    if (path.endsWith('/live/adverts/local'))
+      return fulfillData(route, { items: [], page: 1, hasMore: false })
     if (path.endsWith('/live/import-jobs') && request.method() === 'POST') {
       expect(started).toBe(false)
       expect(request.postDataJSON()).toEqual({
@@ -7033,7 +7082,14 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
     throw new Error(`Unexpected OLX request: ${path}`)
   })
   await loginFrom(page)
-  await page.goto('/app/koval/olx/reconcile')
+  await page.goto('/app/koval/olx')
+  const importTab = page.getByRole('link', {
+    name: 'Імпорт з OLX',
+    exact: true,
+  })
+  await importTab.click()
+  await expect(page).toHaveURL(/\/olx\?view=import$/)
+  await expect(importTab).toHaveAttribute('aria-current', 'page')
   for (const advert of adverts)
     await page.getByRole('checkbox', { name: new RegExp(advert.title) }).check()
   await page.getByRole('button', { name: 'Імпортувати вибрані' }).click()
@@ -7962,6 +8018,11 @@ for (const { writeAccess, partCard, linkExisting } of [
     await installCabinetApiBoundary(page, { olxAlpha: true })
     const id = '11111111-1111-1111-1111-111111111111'
     const editsPrice = partCard && !linkExisting
+    const editsSourceDescription = !writeAccess && !partCard
+    const updatedSourceDescription =
+      'Уточнений опис оригінальної запчастини з картки складу. '
+        .repeat(2)
+        .trim()
     if (editsPrice) {
       // This full publication flow includes viewport changes, editing, and an axe scan.
       test.setTimeout(60_000)
@@ -7984,12 +8045,20 @@ for (const { writeAccess, partCard, linkExisting } of [
       price: (editsPrice ? null : 1200) as number | null,
       currency: 'UAH',
       photos: editsPrice ? [] : ['https://images.example.test/a.jpg'],
+      publicDescription: editsSourceDescription
+        ? 'Опис уже збережено у картці.'
+        : null,
     }
     const category = {
       id: 2544,
       name: 'Фари',
       path: 'Запчастини / Фари',
       photosLimit: 13,
+    }
+    const catalogueVehicle = {
+      code: 'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
+      label: 'Volkswagen Golf VII',
+      make: 'Volkswagen',
     }
     const categories = editsPrice
       ? [
@@ -8230,6 +8299,8 @@ for (const { writeAccess, partCard, linkExisting } of [
       if (path.endsWith('/adverts/local'))
         return fulfillData(route, { items: [], page: 1, hasMore: false })
       if (path.endsWith('/categories')) return fulfillData(route, categories)
+      if (path.endsWith('/compatibility-models'))
+        return fulfillData(route, [catalogueVehicle])
       if (path.endsWith('/attributes')) {
         attributeReads++
         if (editsPrice && attributeReads === 1)
@@ -8309,9 +8380,16 @@ for (const { writeAccess, partCard, linkExisting } of [
           categoryConfirmed: true,
           attributes: editsPrice
             ? { state: ['used'], car_brand: ['vw', 'audi'] }
-            : { state: ['used'] },
+            : {
+                state: ['used'],
+                car_brand: ['vw'],
+                compatibility_list: [catalogueVehicle.code],
+              },
           cityId: 1,
           contactName: 'Synthetic seller',
+          ...(editsSourceDescription
+            ? { publicDescription: updatedSourceDescription }
+            : {}),
         })
         return fulfillData(route, { part, category, issues: [] })
       }
@@ -8345,6 +8423,9 @@ for (const { writeAccess, partCard, linkExisting } of [
           expect(body).toEqual({ name: 'Передня ліва фара Volkswagen Golf' })
           nameSaves++
           part.title = 'Передня ліва фара Volkswagen Golf'
+        } else if ('publicDescription' in body) {
+          expect(body).toEqual({ publicDescription: updatedSourceDescription })
+          part.publicDescription = updatedSourceDescription
         } else {
           expect(body).toEqual({ desiredSalePrice: 1350.5 })
           priceSaves++
@@ -8353,12 +8434,13 @@ for (const { writeAccess, partCard, linkExisting } of [
       }
       return fulfillData(route, {
         id,
-        name: editsPrice ? part.title : 'Фара тестова',
+        name: linkExisting ? 'Фара тестова' : part.title,
         effectiveSalePrice: part.price,
         desiredSalePrice: part.price,
         status: 'available',
         condition: 'good',
         oemCode: '5G1941006',
+        publicDescription: part.publicDescription,
         quantityTotal: 1,
         quantityAvailable: 1,
         quantityReserved: 0,
@@ -8703,8 +8785,8 @@ for (const { writeAccess, partCard, linkExisting } of [
       await expect(workspaceLink).toHaveAttribute('href', '/app/koval/olx')
       await expect(
         page.getByRole('heading', { name: 'Імпорт запчастин з OLX' }),
-      ).toBeVisible()
-      await expect.poll(() => reads).toBe(1)
+      ).toHaveCount(0)
+      expect(reads).toBe(0)
       await workspaceLink.click()
       await expect(page).toHaveURL(/\/app\/koval\/olx$/)
       await expect(
@@ -8795,8 +8877,8 @@ for (const { writeAccess, partCard, linkExisting } of [
     const suggestedCategory = sheet.getByRole('button', {
       name: /^Фари.*Запчастини/,
     })
-    await suggestedCategory.click()
     if (editsPrice) {
+      await suggestedCategory.click()
       await expect(
         sheet.getByText(/Не вдалося завантажити характеристики/),
       ).toBeVisible()
@@ -8805,14 +8887,28 @@ for (const { writeAccess, partCard, linkExisting } of [
         sheet.getByRole('button', { name: 'Категорія OLX', exact: true }),
       ).toHaveText('Фари')
       await expect(suggestedCategory).toHaveCount(0)
+    } else {
+      const category = sheet.getByRole('button', {
+        name: 'Категорія OLX',
+        exact: true,
+      })
+      await expect(category).toHaveText('Фари')
+      await expect(category).toBeEnabled()
+      await expect(
+        sheet.getByRole('textbox', { name: 'Публічний опис', exact: true }),
+      ).toHaveValue(
+        editsSourceDescription
+          ? 'Опис уже збережено у картці.'
+          : /OEM 5G1941006/,
+      )
     }
     await sheet.getByRole('button', { name: 'Стан', exact: true }).click()
     await page.getByRole('option', { name: 'Вживане', exact: true }).click()
+    const compatibility = sheet.getByRole('button', {
+      name: 'Модель або покоління',
+    })
+    await expect(compatibility).toContainText('Оберіть зі списку')
     if (editsPrice) {
-      const compatibility = sheet.getByRole('button', {
-        name: 'Модель або покоління',
-      })
-      await expect(compatibility).toContainText('Оберіть зі списку')
       const brands = sheet.getByRole('button', { name: 'Підходить для авто' })
       await brands.click()
       const vw = page.getByRole('option', { name: 'Volkswagen', exact: true })
@@ -8824,21 +8920,31 @@ for (const { writeAccess, partCard, linkExisting } of [
       await brands.click()
       await expect(brands).toContainText('Volkswagen, Audi')
     } else {
-      const compatibility = sheet.getByRole('textbox', {
-        name: 'Список сумісності',
-      })
-      await expect(compatibility).toHaveValue('')
-      await expect(compatibility).toHaveAttribute('readonly', '')
-      await expect(compatibility).toHaveAccessibleDescription(
-        /Залиште поле порожнім.*публічному описі/,
-      )
+      await compatibility.click()
+      await page
+        .getByRole('searchbox', { name: 'Введіть марку, модель або покоління' })
+        .fill('Golf VII')
+      await page.getByRole('option', { name: catalogueVehicle.label }).click()
+      await expect(compatibility).toContainText(catalogueVehicle.label)
     }
-    await page
-      .getByRole('textbox', { name: 'Публічний опис', exact: true })
-      .fill(
+    const publicDescription = sheet.getByRole('textbox', {
+      name: 'Публічний опис',
+      exact: true,
+    })
+    if (editsSourceDescription) {
+      const edit = sheet.getByRole('button', { name: 'Змінити опис у картці' })
+      await edit.click()
+      await expect(publicDescription).toBeFocused()
+      await publicDescription.fill(updatedSourceDescription)
+      await sheet.getByRole('button', { name: 'Зберегти', exact: true }).click()
+      await expect(edit).toBeFocused()
+      await expect(publicDescription).toHaveValue(updatedSourceDescription)
+    } else {
+      await publicDescription.fill(
         'Передня фара Volkswagen Golf. Вживана оригінальна запчастина. Стан і комплектність перевіряйте за фотографіями.' +
           (editsPrice ? ' Більше інформації на https://example.invalid.' : ''),
       )
+    }
     await sheet
       .getByRole('button', { name: 'Тип продавця', exact: true })
       .click()
@@ -8873,7 +8979,7 @@ for (const { writeAccess, partCard, linkExisting } of [
     await expect(
       page.getByText('Структурна перевірка пройшла', { exact: true }),
     ).toBeVisible()
-    expect(reads).toBe(partCard ? 0 : 2)
+    expect(reads).toBe(partCard ? 0 : 1)
     expect(previews).toBe(1)
     if (editsPrice) {
       const draftCard = sheet

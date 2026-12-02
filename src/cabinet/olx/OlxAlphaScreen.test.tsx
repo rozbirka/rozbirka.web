@@ -794,7 +794,7 @@ it.each([
   },
 )
 
-it('loads the connected account adverts after a verified OAuth return', async () => {
+it('keeps the verified OAuth return in account settings without loading the import list', async () => {
   mocks.connection.mockResolvedValue({
     available: true,
     connected: true,
@@ -804,12 +804,6 @@ it('loads the connected account adverts after a verified OAuth return', async ()
     writesAvailable: false,
   })
   mocks.listingSettings.mockResolvedValue({ cityId: 17 })
-  mocks.liveAdverts.mockResolvedValue({
-    items: [{ id: '42', title: 'Тестова фара OLX', status: 'active' }],
-    page: 1,
-    hasMore: false,
-    checkedAt: '2026-11-18T12:00:00Z',
-  })
   render(
     <MemoryRouter
       initialEntries={['/app/test/settings/integrations/olx?olx=connected']}
@@ -817,17 +811,13 @@ it('loads the connected account adverts after a verified OAuth return', async ()
       <OlxAlphaScreen />
     </MemoryRouter>,
   )
-  expect(await screen.findByText('Тестова фара OLX')).toBeVisible()
   expect(
-    screen.getByText(
+    await screen.findByText(
       'Імпорт на склад доступний. Публікація через Розбірку зараз недоступна.',
     ),
   ).toBeVisible()
-  expect(mocks.liveAdverts).toHaveBeenCalledWith(
-    1,
-    expect.objectContaining({ expectedAccountId: 'verified-123' }),
-  )
+  expect(mocks.liveAdverts).not.toHaveBeenCalled()
   expect(
-    screen.getByRole('link', { name: 'Імпортувати запчастини з OLX' }),
-  ).toHaveAttribute('href', '/app/test/olx/reconcile')
+    screen.queryByRole('heading', { name: 'Імпорт запчастин з OLX' }),
+  ).not.toBeInTheDocument()
 })

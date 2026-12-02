@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import type { OlxAttribute } from '@/api/olx-live'
 import {
-  Button,
   Field,
   SearchPicker,
   SearchPickerOption,
@@ -13,10 +12,6 @@ import {
 } from '@/components/app'
 import { useT } from '@/i18n'
 import { olxLiveMessages } from './olx-live-messages'
-import {
-  hasAttributeValue,
-  isCompatibilityWithoutOptions,
-} from './olx-prepare-content'
 
 interface AttributeFieldProps {
   attribute: OlxAttribute
@@ -113,32 +108,6 @@ export function OlxAttributeField({
   onChange,
 }: AttributeFieldProps) {
   const t = useT(olxLiveMessages)
-  if (isCompatibilityWithoutOptions(attribute)) {
-    const hasValue = hasAttributeValue(value)
-    return (
-      <div className="grid min-w-0 gap-2">
-        <Field
-          label={attribute.label}
-          required={attribute.required}
-          hint={t('compatibilityListHint')}
-          error={hasValue ? t('compatibility_list_requires_catalog') : error}
-        >
-          <TextInput readOnly value={value.join(', ')} />
-        </Field>
-        {hasValue && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-self-start"
-            disabled={disabled}
-            onClick={() => onChange([])}
-          >
-            {t('clearCompatibilityList')}
-          </Button>
-        )}
-      </div>
-    )
-  }
   if (attribute.values.length > 0 && attribute.multiple)
     return (
       <MultipleAttributePicker

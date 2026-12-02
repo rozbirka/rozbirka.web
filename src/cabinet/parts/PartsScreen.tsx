@@ -7,7 +7,6 @@ import { PartLocationCard } from './PartLocationCard'
 import { PartNotesCard } from './PartNotesCard'
 import { PartOlxLoading, PartOlxPage } from './PartOlxPage'
 import { PartOlxDiagnostics } from './PartOlxDiagnostics'
-import { PartOlxListStatus } from './PartOlxListStatus'
 import { PartMarketplaceCard } from './PartMarketplaceCard'
 import { PartMarketplaceForm } from './PartMarketplaceForm'
 import { partMarketplaceMessages } from './part-marketplace-messages'
@@ -367,14 +366,6 @@ const allowedToView = (
   evaluateModuleAccess(definition, accessState(cabinet), 'view').kind ===
   'allowed'
 
-const olxFilterOptions = [
-  { value: '', label: 'marketplacesAll' },
-  { value: 'olx', label: 'marketplacesOlx' },
-  { value: 'attention', label: 'marketplacesAttention' },
-  { value: 'linked', label: 'marketplacesLinked' },
-  { value: 'unlinked', label: 'marketplacesUnlinked' },
-] as const
-
 export function PartsScreen({ definition }: CabinetModuleScreenProps) {
   const cabinet = useCabinet()
   const t = useT(partsListMessages)
@@ -483,12 +474,8 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
   const filters = useMemo(() => {
     const one = (name: string) => searchParams.get(name)?.trim() ?? ''
     const status = one('status')
-    const olxStatus =
-      olxFilterOptions.find((option) => option.value === one('olx'))?.value ??
-      ''
     return {
       q: one('q'),
-      olxStatus,
       status: partStatuses.has(status) ? status : '',
       condition: one('condition'),
       origin: ['car', 'batch'].includes(one('origin')) ? one('origin') : '',
@@ -516,7 +503,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     () => ({
       ...(filters.q ? { query: filters.q } : {}),
       ...(filters.status ? { statuses: [filters.status] } : {}),
-      ...(filters.olxStatus ? { olxStatus: filters.olxStatus } : {}),
       ...(filters.condition
         ? { conditions: [filters.condition as PartCondition] }
         : {}),
@@ -673,7 +659,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     const rawStatus = searchParams.get('status')
     if (rawStatus !== null && !partStatuses.has(rawStatus))
       next.delete('status')
-    if (next.has('olx') && !filters.olxStatus) next.delete('olx')
+    next.delete('olx')
     const rawPage = searchParams.get('page')
     if (rawPage !== null && String(filters.page) !== rawPage)
       next.set('page', String(filters.page))
@@ -866,7 +852,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     [
       ['q', filters.q],
       ['status', filters.status],
-      ['olx', filters.olxStatus],
       ['condition', filters.condition],
       ['origin', filters.origin],
       ['make', filters.makeId],
@@ -1448,34 +1433,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
           </div>
         </FilterPopover>
 
-        {(olxConnected || filters.olxStatus) && (
-          <FilterPopover
-            label={t('marketplaces')}
-            placeholder={t('marketplaces')}
-            {...(filters.olxStatus
-              ? {
-                  setKey: t('marketplacesOlx'),
-                  setValue: t(
-                    olxFilterOptions.find(
-                      (option) => option.value === filters.olxStatus,
-                    )?.label ?? 'marketplacesOlx',
-                  ),
-                }
-              : {})}
-          >
-            <div className="grid gap-px p-1">
-              {olxFilterOptions.map((option) => (
-                <FilterOption
-                  active={option.value === filters.olxStatus}
-                  key={option.value}
-                  label={t(option.label)}
-                  onSelect={() => updateFilter('olx', option.value)}
-                />
-              ))}
-            </div>
-          </FilterPopover>
-        )}
-
         {activeFilters.length === 0 ? null : (
           <Button onClick={resetFilters} variant="quiet">
             {t('resetFilters')}
@@ -1519,29 +1476,19 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
               key: 'name',
               label: t('colPart'),
               variant: 'primary',
-              cell: (part) => {
-                const name = (
-                  <span className="rz-cell-main">
-                    <Link
-                      className="text-app-strong hover:text-brand-text"
-                      to={part.id}
-                    >
-                      {part.name}
-                    </Link>
-                    {part.oemCode ? (
-                      <span className="rz-mono">{part.oemCode}</span>
-                    ) : null}
-                  </span>
-                )
-                return part.olx ? (
-                  <div className="grid min-w-0 gap-0.5 py-0.5">
-                    {name}
-                    <PartOlxListStatus status={part.olx} />
-                  </div>
-                ) : (
-                  name
-                )
-              },
+              cell: (part) => (
+                <span className="rz-cell-main">
+                  <Link
+                    className="text-app-strong hover:text-brand-text"
+                    to={part.id}
+                  >
+                    {part.name}
+                  </Link>
+                  {part.oemCode ? (
+                    <span className="rz-mono">{part.oemCode}</span>
+                  ) : null}
+                </span>
+              ),
             },
             {
               key: 'car',

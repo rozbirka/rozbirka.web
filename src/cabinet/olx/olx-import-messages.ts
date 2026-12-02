@@ -1,6 +1,19 @@
 import { defineMessageRows } from '@/i18n'
 
 export const olxImportMessages = defineMessageRows({
+  importTab: ['Імпорт з OLX', 'Import from OLX', 'Import z OLX'],
+  importableAdverts: ['Для імпорту', 'Ready to import', 'Do importu'],
+  linkedAdverts: ['Прив’язані', 'Linked', 'Powiązane'],
+  noImportableAdverts: [
+    'Немає оголошень для імпорту',
+    'No adverts to import',
+    'Brak ogłoszeń do importu',
+  ],
+  noLinkedAdverts: [
+    'Немає прив’язаних оголошень',
+    'No linked adverts',
+    'Brak powiązanych ogłoszeń',
+  ],
   completeImport: ['Дозаповнити з OLX', 'Fill from OLX', 'Uzupełnij z OLX'],
   completeConfirmation: [
     'Заповнимо порожні поля у вибраних картках. Внесені дані збережуться.',
@@ -94,11 +107,6 @@ export const olxImportMessages = defineMessageRows({
     'Select {title}, no. {id}',
     'Wybierz {title}, nr {id}',
   ],
-  unavailableSelection: [
-    'Імпорт доступний для неприв’язаних оголошень, які активні, очікують оплати або мають обмеження розміщення.',
-    'You can import unlinked adverts that are active, awaiting payment or limited.',
-    'Można importować niepowiązane ogłoszenia aktywne, oczekujące na płatność lub objęte limitem.',
-  ],
   queueLink: ['Черга імпорту', 'Import queue', 'Kolejka importu'],
   publicationQueue: ['Публікація', 'Publishing', 'Publikacja'],
   importQueue: ['Імпорт', 'Import', 'Import'],
@@ -164,33 +172,6 @@ export const olxImportMessages = defineMessageRows({
     'Імпорт запчастин з OLX',
     'Import parts from OLX',
     'Import części z OLX',
-  ],
-  review: [
-    'Імпортувати запчастини з OLX',
-    'Import parts from OLX',
-    'Importuj części z OLX',
-  ],
-  empty: [
-    'У цьому акаунті OLX ще немає оголошень.',
-    'This OLX account has no adverts yet.',
-    'Na tym koncie OLX nie ma jeszcze ogłoszeń.',
-  ],
-  loadFailed: [
-    'Не вдалося завантажити оголошення.',
-    'Could not load the adverts.',
-    'Nie udało się wczytać ogłoszeń.',
-  ],
-  retry: ['Спробувати ще раз', 'Try again', 'Spróbuj ponownie'],
-  linked: ['Прив’язано', 'Linked', 'Powiązane'],
-  create: [
-    'Створити картку зі списку OLX',
-    'Create a part from the advert',
-    'Utwórz część z ogłoszenia',
-  ],
-  pairingHint: [
-    'Прив’яжіть оголошення до наявної запчастини або створіть картку з оголошення.',
-    'Link the advert to an existing part or create a part from it.',
-    'Powiąż ogłoszenie z istniejącą częścią lub utwórz z niego część.',
   ],
   importToStock: ['Додати на склад', 'Add to inventory', 'Dodaj do magazynu'],
   back: ['Назад', 'Back', 'Wstecz'],

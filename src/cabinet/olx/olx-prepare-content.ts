@@ -30,6 +30,11 @@ export function isOlxVehicleCode(value: string) {
   )
 }
 
+export function hasInvalidOlxCompatibility(values: string[] = []) {
+  const selected = values.filter((value) => value.trim())
+  return selected.length > 1 || !selected.every(isOlxVehicleCode)
+}
+
 export function canPrepareOlxDraft(publication: OlxLivePublication) {
   return (
     !publication.advertId && ['draft', 'rejected'].includes(publication.state)

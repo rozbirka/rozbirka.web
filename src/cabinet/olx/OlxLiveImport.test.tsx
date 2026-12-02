@@ -7,13 +7,12 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { OlxReconciliationPanel } from './OlxReconciliationPanel'
+import { OlxLiveWorkspace } from './OlxLiveWorkspace'
 
 const mocks = vi.hoisted(() => ({
   adverts: vi.fn(),
   importAdvert: vi.fn(),
   startImportJob: vi.fn(),
-  list: vi.fn(),
 }))
 vi.mock('@/api/olx-live', () => ({
   olxLiveApi: {
@@ -21,10 +20,6 @@ vi.mock('@/api/olx-live', () => ({
     importAdvert: mocks.importAdvert,
     startImportJob: mocks.startImportJob,
   },
-}))
-vi.mock('@/api/intakes', () => ({ intakesApi: { list: mocks.list } }))
-vi.mock('../CabinetContext', () => ({
-  useCabinet: () => ({ targetTenant: null }),
 }))
 
 const advert = {
@@ -35,19 +30,17 @@ const advert = {
   currency: 'UAH',
 }
 
-function show(canImport = true, onImportStarted = vi.fn()) {
+function show(onImportStarted = vi.fn()) {
   return render(
     <MemoryRouter>
-      <OlxReconciliationPanel
+      <OlxLiveWorkspace
         accountId="seller-42"
-        initialCompletedAt={null}
-        canManage
         canReadParts
-        canImport={canImport}
-        onImportStarted={onImportStarted}
-        canWrite={false}
-        partsHref="/app/test/parts"
-        tabs={null}
+        canImport
+        bulkImport={{
+          queueHref: '/app/test/olx/queue?view=import',
+          onStarted: onImportStarted,
+        }}
       />
     </MemoryRouter>,
   )
@@ -63,121 +56,32 @@ beforeEach(() => {
   })
 })
 
-describe('single OLX import in reconciliation', () => {
-  it.each([
-    ['active', true],
-    ['active', false],
-    ['unpaid', true],
-    ['limited', true],
-  ] as const)(
-    'records the existing ID and result (%s, created: %s)',
-    async (status, created) => {
-      mocks.adverts.mockResolvedValue({
-        items: [{ ...advert, status }],
-        hasMore: false,
-      })
-      mocks.importAdvert.mockResolvedValue({
-        partId: 'part-123',
-        advertId: advert.id,
-        created,
-      })
-      show()
-      fireEvent.click(
-        await screen.findByRole('button', { name: /Тестова задня піввісь/ }),
-      )
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Створити картку зі списку OLX' }),
-      )
-      const confirmation = screen.getByRole('button', {
-        name: 'Додати на склад',
-      })
-      expect(confirmation).toBeEnabled()
-      expect(
-        screen.queryByRole('button', { name: /Партія на складі/ }),
-      ).not.toBeInTheDocument()
-      expect(mocks.list).not.toHaveBeenCalled()
-      expect(mocks.importAdvert).not.toHaveBeenCalled()
-
-      expect(
-        screen.getByRole('textbox', { name: 'Кількість на складі' }),
-      ).toHaveValue('1')
-      expect(screen.getByRole('button', { name: 'Менше' })).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: 'Більше' }))
-      expect(confirmation).toBeEnabled()
-      fireEvent.click(confirmation)
-
-      await waitFor(() =>
-        expect(mocks.importAdvert).toHaveBeenCalledExactlyOnceWith(
-          advert.id,
-          { expectedAccountId: 'seller-42', quantity: 2 },
-          expect.anything(),
-        ),
-      )
-      expect(
-        await screen.findByText(
-          created
-            ? 'Запчастину імпортовано й прив’язано до OLX.'
-            : 'Це оголошення вже прив’язано до запчастини.',
-        ),
-      ).toBeVisible()
-      expect(
-        screen.getByRole('link', { name: 'Відкрити запчастину' }),
-      ).toHaveAttribute('href', '/app/test/parts/part-123')
-      expect(screen.getByText('Прив’язано')).toBeVisible()
-      expect(
-        screen.queryByRole('button', { name: /Тестова задня піввісь/ }),
-      ).not.toBeInTheDocument()
-    },
-  )
-
-  it('leaves the advert read-only for someone without import or write access', async () => {
-    show(false)
-    expect(await screen.findByText(advert.title)).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: /Тестова задня піввісь/ }),
-    ).not.toBeInTheDocument()
-    expect(mocks.importAdvert).not.toHaveBeenCalled()
-  })
-
-  it('keeps the single import open while a bulk selection exists', async () => {
-    let release:
-      | ((result: {
-          partId: string
-          advertId: string
-          created: boolean
-        }) => void)
-      | undefined
-    mocks.importAdvert.mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve
+describe('bulk OLX import', () => {
+  it('retains selected adverts across server pages', async () => {
+    const second = {
+      ...advert,
+      id: '941436893',
+      title: 'Фара з другої сторінки',
+    }
+    mocks.adverts.mockImplementation((page: number) =>
+      Promise.resolve({
+        items: page === 1 ? [advert] : [second],
+        hasMore: page === 1,
+        checkedAt: '2026-11-28T13:00:00Z',
       }),
     )
     show()
     fireEvent.click(
       await screen.findByRole('checkbox', { name: /Тестова задня піввісь/ }),
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
     fireEvent.click(
-      screen.getByRole('button', { name: /Тестова задня піввісь/ }),
+      await screen.findByRole('checkbox', { name: /Фара з другої сторінки/ }),
     )
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Створити картку зі списку OLX' }),
-    )
-    const submit = screen.getByRole('button', { name: 'Додати на склад' })
-    fireEvent.change(
-      screen.getByRole('textbox', { name: 'Кількість на складі' }),
-      {
-        target: { value: '2' },
-      },
-    )
-    fireEvent.click(submit)
-    expect(submit).toBeDisabled()
-    expect(
-      screen.queryByRole('button', { name: 'Імпортувати вибрані' }),
-    ).not.toBeInTheDocument()
-    release?.({ partId: 'part-123', advertId: advert.id, created: true })
-    expect(
-      await screen.findByRole('link', { name: 'Відкрити запчастину' }),
-    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Імпортувати вибрані' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText(advert.title)).toBeVisible()
+    expect(dialog.getByText(second.title)).toBeVisible()
     expect(mocks.startImportJob).not.toHaveBeenCalled()
   })
 
@@ -208,21 +112,20 @@ describe('single OLX import in reconciliation', () => {
       .mockRejectedValueOnce(new Error('lost response'))
       .mockResolvedValueOnce({ id: 'import-42' })
     const started = vi.fn()
-    show(true, started)
+    show(started)
     const firstPick = await screen.findByRole('checkbox', {
       name: /Тестова задня піввісь/,
     })
     expect(
-      screen.getByRole('checkbox', { name: /Вже є на складі/ }),
-    ).toBeDisabled()
+      screen.queryByRole('checkbox', { name: /Вже є на складі/ }),
+    ).not.toBeInTheDocument()
     expect(
-      screen.getByRole('checkbox', { name: /Зняте оголошення/ }),
-    ).toBeDisabled()
+      screen.queryByRole('checkbox', { name: /Зняте оголошення/ }),
+    ).not.toBeInTheDocument()
     fireEvent.click(firstPick)
     fireEvent.click(screen.getByRole('checkbox', { name: /Фара для імпорту/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Імпортувати вибрані' }))
     expect(mocks.startImportJob).not.toHaveBeenCalled()
-    expect(mocks.list).not.toHaveBeenCalled()
     const confirm = screen.getByRole('button', { name: 'Додати на склад' })
     const secondStepper = within(
       screen.getByRole('group', {
@@ -282,9 +185,9 @@ describe('single OLX import in reconciliation', () => {
     })
     mocks.startImportJob.mockResolvedValue({ id: 'fill-job' })
     const started = vi.fn()
-    show(true, started)
+    show(started)
 
-    await screen.findByText(advert.title)
+    await screen.findByText('Без прив’язки')
     fireEvent.click(screen.getByRole('button', { name: 'Прив’язані' }))
     expect(screen.queryByText('Без прив’язки')).not.toBeInTheDocument()
     fireEvent.click(

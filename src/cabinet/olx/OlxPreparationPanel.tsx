@@ -62,6 +62,7 @@ import {
   fillOlxAttributes,
   initialOlxCategory,
   olxVehicleMakeCode,
+  selectOlxVehicleAttributes,
   type OlxAutofillPart,
 } from './olx-part-autofill'
 import {
@@ -70,7 +71,7 @@ import {
 } from './olx-publication-messages'
 import { olxIssueKeys, olxLiveMessages } from './olx-live-messages'
 import { olxTitleLengthIssue } from './olx-title-length'
-import { OlxPartNameEditor } from './OlxPartNameEditor'
+import { OlxPartSourceEditor } from './OlxPartSourceEditor'
 import {
   OlxPartAttributesSkeleton,
   OlxPartDraftFooter,
@@ -82,8 +83,8 @@ import {
   canPrepareOlxDraft,
   emptyOlxContent,
   hasAttributeValue,
+  hasInvalidOlxCompatibility,
   isCompatibilityWithoutOptions,
-  isOlxVehicleCode,
 } from './olx-prepare-content'
 import type { OlxPartDraft } from './olx-part-oauth-return'
 
@@ -232,13 +233,16 @@ export function OlxPreparationPanel({
   const [editingDescription, setEditingDescription] = useState(
     startEditingDescription,
   )
-  const [partEditor, setPartEditor] = useState<'name' | 'price' | null>(null)
+  const [partEditor, setPartEditor] = useState<
+    'name' | 'price' | 'description' | null
+  >(null)
   const [unavailablePhotos, setUnavailablePhotos] = useState<
     ReadonlySet<string>
   >(new Set())
   const priceTrigger = useRef<HTMLButtonElement>(null)
   const nameTrigger = useRef<HTMLButtonElement>(null)
-  const returnToEditorTrigger = useRef<'name' | 'price' | null>(null)
+  const descriptionTrigger = useRef<HTMLButtonElement>(null)
+  const returnToEditorTrigger = useRef<typeof partEditor>(null)
   const previewResult = useRef<HTMLDivElement>(null)
   const descriptionInput = useRef<HTMLTextAreaElement>(null)
   const fillingDescription = useRef(false)
@@ -281,9 +285,8 @@ export function OlxPreparationPanel({
   const life = useRef<AbortController | null>(null)
   const submitting = useRef(false)
   const fullPage = page !== undefined
-  const [autofillSource] = useState(() =>
-    fullPage && canEdit && partDetails ? { part: partDetails, locale } : null,
-  )
+  const [autofillSource] = useState(() => ({ part: partDetails, locale }))
+  const editNewDraft = canEdit && !repairing && expectedAdvertId === null
   const [autofill, setAutofill] = useState<{
     part: OlxAutofillPart
     compatibility: readonly PartCompatibilityItem[]
@@ -341,7 +344,7 @@ export function OlxPreparationPanel({
     void Promise.allSettled([
       olxLiveApi.preparation(id, {
         signal: controller.signal,
-        ...(autofillSource ? { includeSellerType: true } : {}),
+        ...(editNewDraft ? { includeSellerType: true } : {}),
       }),
       olxLiveApi.categories({ signal: controller.signal }),
       publicationRequest,
@@ -350,7 +353,9 @@ export function OlxPreparationPanel({
         if (controller.signal.aborted) return
         if (
           preparationResult.status === 'rejected' ||
-          (!fullPage && categoriesResult.status === 'rejected') ||
+          (!fullPage &&
+            !editNewDraft &&
+            categoriesResult.status === 'rejected') ||
           publicationResult.status === 'rejected'
         ) {
           const savedPublication =
@@ -381,38 +386,48 @@ export function OlxPreparationPanel({
           (resumable ? restoredDraft.content : savedPublication.content) ??
           emptyOlxContent
         let defaultsSource: typeof autofill = null
-        if (
-          autofillSource &&
+        const freshDraft =
           !repairing &&
           !restoredDraft &&
           !savedPublication.content &&
           savedPublication.state === 'draft' &&
           !savedPublication.advertId &&
           !savedPublication.excluded
-        ) {
+        if (editNewDraft && freshDraft) {
           const signal = AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(5000),
           ])
-          const [partCategories, compatibility] = await Promise.all([
-            autofillSource.part.categoryId == null
-              ? []
-              : partsApi.categories({ signal }).catch(() => []),
+          const [details, compatibility] = await Promise.all([
+            autofillSource.part ??
+              partsApi.get(id, { signal }).catch(() => null),
             partsApi.compatibilities(id, { signal }).then(
               ({ items }) => items,
               () => [],
             ),
           ])
           if (controller.signal.aborted) return
+          const source: OlxAutofillPart = details ?? {
+            name: preparation.part.title,
+            condition: '',
+            oemCode: null,
+            partType: null,
+            carBrand: null,
+            compatCarBrand: null,
+          }
+          const partCategories =
+            source.categoryId == null
+              ? []
+              : await partsApi.categories({ signal }).catch(() => [])
+          if (controller.signal.aborted) return
           const mappedId = partCategories.find(
-            (category) =>
-              category.id === autofillSource.part.categoryId && category.isLeaf,
+            (category) => category.id === source.categoryId && category.isLeaf,
           )?.olxCategoryId
           const categoryId = initialOlxCategory(
             mappedId,
             categories,
             preparation.suggestions,
-            autofillSource.part.name,
+            source.name,
           )
           const suffixLength =
             preparation.listingSettings?.descriptionSuffix?.trim().length ?? 0
@@ -426,14 +441,14 @@ export function OlxPreparationPanel({
               preparation.part.publicDescription ??
               createOlxDescriptionDraft(
                 preparation.part.title,
-                autofillSource.part,
+                source,
                 compatibility,
                 autofillSource.locale,
                 maxDescriptionLength - (suffixLength ? suffixLength + 2 : 0),
               ),
           }
           defaultsSource = {
-            part: autofillSource.part,
+            part: source,
             compatibility,
             suggestedVehicle: preparation.suggestedVehicle ?? null,
             mappedCategoryId: mappedId,
@@ -456,7 +471,7 @@ export function OlxPreparationPanel({
         const cityId = settings?.cityId ?? draft.cityId
         const formContent = {
           ...draft,
-          ...(fullPage && !savedPublication.advertId
+          ...((fullPage || editNewDraft) && !savedPublication.advertId
             ? { useDraftSellerDetails: true }
             : {}),
           contactName: settings?.contactName ?? draft.contactName,
@@ -504,6 +519,7 @@ export function OlxPreparationPanel({
     attempt,
     autofillSource,
     fullPage,
+    editNewDraft,
     onPublicationChange,
     restoredDraft,
     repairing,
@@ -591,36 +607,31 @@ export function OlxPreparationPanel({
     brand: OlxAttribute | undefined,
   ) {
     setSelectedVehicle(nextVehicle)
-    const make =
-      brand && nextVehicle && olxVehicleMakeCode(brand, nextVehicle.make)
-    const previousMake =
-      brand && vehicle && olxVehicleMakeCode(brand, vehicle.make)
-    const currentMakes = content.attributes['car_brand'] ?? []
-    const updateMake =
-      make &&
-      (currentMakes.every((code) => code === 'other') ||
-        (autofill &&
-          currentMakes.length === 1 &&
-          currentMakes[0] === previousMake))
+    const nextAttributes = selectOlxVehicleAttributes(
+      content.attributes,
+      nextVehicle,
+      brand,
+      autofill ? vehicle : null,
+    )
     change(
-      {
-        attributes: {
-          ...content.attributes,
-          compatibility_list: nextVehicle ? [nextVehicle.code] : [],
-          ...(updateMake ? { car_brand: [make] } : {}),
-        },
-      },
+      { attributes: nextAttributes },
       'attributes.compatibility_list',
-      ...(updateMake ? ['attributes.car_brand'] : []),
+      ...(nextAttributes.car_brand !== content.attributes['car_brand']
+        ? ['attributes.car_brand']
+        : []),
       'attributes',
     )
   }
   useEffect(() => {
     if (partEditor || !returnToEditorTrigger.current) return
-    const trigger =
-      returnToEditorTrigger.current === 'name' ? nameTrigger : priceTrigger
+    const trigger = {
+      name: nameTrigger,
+      price: priceTrigger,
+      description: descriptionTrigger,
+    }[returnToEditorTrigger.current]
     returnToEditorTrigger.current = null
-    trigger.current?.focus()
+    if (trigger.current) trigger.current.focus()
+    else descriptionInput.current?.focus()
   }, [partEditor])
   useEffect(() => {
     if (preview || previewFailed)
@@ -677,7 +688,18 @@ export function OlxPreparationPanel({
     setPartEditor(null)
   }
   function updatePartSnapshot(saved: PartDetail) {
-    clearProviderErrors(partEditor === 'name' ? 'title' : 'price')
+    clearProviderErrors(
+      partEditor === 'name'
+        ? 'title'
+        : partEditor === 'description'
+          ? 'description'
+          : 'price',
+    )
+    if (partEditor === 'description')
+      setContent((previous) => ({
+        ...previous,
+        publicDescription: saved.publicDescription ?? '',
+      }))
     setLoaded(
       (current) =>
         current && {
@@ -689,6 +711,9 @@ export function OlxPreparationPanel({
               title: saved.name,
               price: saved.effectiveSalePrice ?? saved.desiredSalePrice ?? null,
               status: saved.status,
+              ...(partEditor === 'description'
+                ? { publicDescription: saved.publicDescription ?? null }
+                : {}),
             },
           },
         },
@@ -845,7 +870,6 @@ export function OlxPreparationPanel({
         ? suggestedVehicle
         : null
   const namedFallback =
-    fullPage &&
     vehicle &&
     brandAttribute &&
     content.attributes['car_brand']?.includes('other') &&
@@ -853,16 +877,8 @@ export function OlxPreparationPanel({
       ? vehicle.make
       : null
   const invalidCompatibility =
-    attrs?.items?.some((attribute) => {
-      if (!isCompatibilityWithoutOptions(attribute)) return false
-      const values = (content.attributes[attribute.code] ?? []).filter(
-        (value) => value.trim(),
-      )
-      return (
-        values.length > 0 &&
-        (!fullPage || values.length > 1 || !values.every(isOlxVehicleCode))
-      )
-    }) ?? false
+    (attrs?.items?.some(isCompatibilityWithoutOptions) ?? false) &&
+    hasInvalidOlxCompatibility(content.attributes['compatibility_list'])
   const cityDistricts = districts?.id === city?.id ? districts : null
   const rawProviderFields = !canSeeDiagnostics
     ? []
@@ -1059,6 +1075,11 @@ export function OlxPreparationPanel({
   }
 
   function focusField(field: string) {
+    if (field === 'description' && usesCoreDescription && canEditPartData) {
+      descriptionTrigger.current?.scrollIntoView?.({ block: 'center' })
+      setPartEditor('description')
+      return
+    }
     if (field === 'name' || field === 'price') {
       const trigger = field === 'name' ? nameTrigger : priceTrigger
       trigger.current?.scrollIntoView?.({ block: 'center' })
@@ -1219,7 +1240,9 @@ export function OlxPreparationPanel({
                 disabled={
                   busy ||
                   (partEditor !== null &&
-                    (field === 'name' || field === 'price'))
+                    (field === 'name' ||
+                      field === 'price' ||
+                      (field === 'description' && usesCoreDescription)))
                 }
                 onClick={() => focusField(field)}
               >
@@ -1270,9 +1293,10 @@ export function OlxPreparationPanel({
         <p className="rz-caption m-0">{t('coreHint')}</p>
       )}
       {partEditor === 'name' ? (
-        <OlxPartNameEditor
+        <OlxPartSourceEditor
           id={id}
-          title={part.title}
+          field="name"
+          initial={part.title}
           onPendingChange={(pending) => onMutationBusy?.(pending)}
           onClose={closePartEditor}
           onSaved={updatePartSnapshot}
@@ -1284,10 +1308,9 @@ export function OlxPreparationPanel({
       ) : null}
     </SectionPanel>
   )
-  const confirmedCategory =
-    fullPage && content.categoryConfirmed
-      ? loaded.categories.find(({ id }) => id === content.categoryId)
-      : undefined
+  const confirmedCategory = content.categoryConfirmed
+    ? loaded.categories.find(({ id }) => id === content.categoryId)
+    : undefined
   const classification = (
     <SectionPanel
       title={t('classification')}
@@ -1471,10 +1494,14 @@ export function OlxPreparationPanel({
                   className="min-w-0"
                   tabIndex={-1}
                 >
-                  {fullPage && isCompatibilityWithoutOptions(attribute) ? (
+                  {isCompatibilityWithoutOptions(attribute) ? (
                     <OlxCompatibilityPicker
                       disabled={field.disabled}
-                      error={field.error}
+                      error={
+                        invalidCompatibility
+                          ? t('compatibility_list_requires_catalog')
+                          : field.error
+                      }
                       value={field.value}
                       required={attribute.required}
                       suggested={suggestedVehicle}
@@ -1793,7 +1820,16 @@ export function OlxPreparationPanel({
         : {})}
       className={compactSection}
       aside={
-        canFillDescription ? (
+        usesCoreDescription && canEditPartData && !partEditor ? (
+          <Button
+            ref={descriptionTrigger}
+            size="sm"
+            disabled={busy}
+            onClick={() => setPartEditor('description')}
+          >
+            <Pencil aria-hidden /> {t('editPartDescription')}
+          </Button>
+        ) : canFillDescription ? (
           <Button
             size="sm"
             disabled={busy || descriptionPending}
@@ -1806,7 +1842,18 @@ export function OlxPreparationPanel({
         ) : undefined
       }
     >
-      {descriptionField}
+      {partEditor === 'description' ? (
+        <OlxPartSourceEditor
+          id={id}
+          field="description"
+          initial={descriptionValue}
+          onPendingChange={(pending) => onMutationBusy?.(pending)}
+          onClose={closePartEditor}
+          onSaved={updatePartSnapshot}
+        />
+      ) : (
+        descriptionField
+      )}
       {canFillDescription && descriptionFailed && (
         <Notice tone="warn">{t('fillDescriptionFailed')}</Notice>
       )}
