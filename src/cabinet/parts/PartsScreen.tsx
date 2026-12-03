@@ -4500,7 +4500,8 @@ function PartEdit({
     needsCompatibility &&
     compatibilityChanged &&
     compatRows.every(
-      (row) => !initialCompatibility.has(row.key) && isBlankRow(row),
+      (row) =>
+        initialCompatibility.get(row.key)?.row !== row && isBlankRow(row),
     )
   const retryCompatibility = () => {
     setCompatDraft(null)
