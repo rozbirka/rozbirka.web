@@ -256,8 +256,8 @@ export interface PartCompatibilityItem {
   generationName?: string | null
   yearFrom: number | null
   yearTo: number | null
-  /** `DonorObservation` is the row Core took from the part's own car. */
-  evidenceType: string
+  /** `donorObservation` is the row Core took from the part's own car. */
+  evidenceType?: string | null
   isEditable?: boolean
   verificationStatus?: string
 }

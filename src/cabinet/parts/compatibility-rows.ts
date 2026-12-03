@@ -143,11 +143,11 @@ export function compatibilityInputs(
 }
 
 export function isEditableCompatibility(item: PartCompatibilityItem): boolean {
-  return item.isEditable ?? item.evidenceType.toLowerCase() === 'manual'
+  return item.isEditable ?? item.evidenceType?.toLowerCase() === 'manual'
 }
 
 export function isDonorCompatibility(item: PartCompatibilityItem): boolean {
-  return item.evidenceType.toLowerCase() === 'donorobservation'
+  return item.evidenceType?.toLowerCase() === 'donorobservation'
 }
 
 function storedRow(item: PartCompatibilityItem): CompatibilityRow {
