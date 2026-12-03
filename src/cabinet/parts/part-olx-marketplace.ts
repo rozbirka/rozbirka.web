@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react'
 import { olxApi, type OlxConnection } from '@/api/olx'
-import {
-  olxLiveApi,
-  type OlxLivePublication,
-  type OlxPrepareContent,
-} from '@/api/olx-live'
+import { olxLiveApi, type OlxLivePublication } from '@/api/olx-live'
 import { tenantRequestScope } from '../tenant-request-scope'
-
-export interface PartOlxDraft {
-  accountId: string
-  revision: string | null
-  content: OlxPrepareContent
-}
 
 /** Read local integration metadata once per screen and retry explicitly. */
 export function usePartOlxRead<T>(
@@ -74,21 +64,4 @@ function eligibleAccount(connection: OlxConnection | null | undefined) {
 
 export function usePartOlxPublication(partId: string | undefined) {
   return usePartOlxRead<OlxLivePublication>(readPublication, partId)
-}
-
-export async function savePartOlxDraft(
-  partId: string,
-  draft: PartOlxDraft | undefined,
-  getSignal: () => AbortSignal,
-) {
-  if (!draft) return true
-  try {
-    await olxLiveApi.saveDraft(partId, draft.content, draft.revision, {
-      signal: getSignal(),
-      expectedAccountId: draft.accountId,
-    })
-    return true
-  } catch {
-    return false
-  }
 }

@@ -252,11 +252,13 @@ export interface PartCompatibilityItem {
   makeName: string | null
   modelId: string | null
   modelName: string | null
+  generationId?: string | null
   generationName?: string | null
   yearFrom: number | null
   yearTo: number | null
   /** `DonorObservation` is the row Core took from the part's own car. */
   evidenceType: string
+  isEditable?: boolean
   verificationStatus?: string
 }
 
@@ -498,11 +500,13 @@ export const partsApi = {
     partId: string,
     expectedVersion: string,
     items: PartCompatibilityInput[],
+    options: RequestOptions = {},
   ): Promise<PartCompatibilities> {
     const result = (
       await apiClient.put<PartCompatibilities>(
         `/parts/${encodeURIComponent(partId)}/compatibilities`,
         { expectedVersion, items },
+        requestConfig(options),
       )
     ).data
     return normalizeCompatibilities(result)

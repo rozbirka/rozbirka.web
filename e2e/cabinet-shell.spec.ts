@@ -6385,7 +6385,7 @@ for (const role of ['viewer', 'publisher', 'integration manager'] as const) {
   })
 }
 
-test('OLX marketplaces show part status and save optional settings from the part form', async ({
+test('part edit saves inline compatibility and keeps OLX on the part overview', async ({
   page,
 }, testInfo) => {
   await installCabinetApiBoundary(page, { olxAlpha: true, partsManage: true })
@@ -6403,8 +6403,7 @@ test('OLX marketplaces show part status and save optional settings from the part
     quantitySoldTotal: 0,
     photos: [],
   }
-  let linked = true
-  let categoriesAvailable = false
+  let yearTo = 2021
   const writes: string[] = []
   await page.route('**/api/v1/parts/search/facets', (route) =>
     fulfillData(route, {
@@ -6455,9 +6454,43 @@ test('OLX marketplaces show part status and save optional settings from the part
   await page.route(`**/api/v1/parts/${partId}/history`, (route) =>
     fulfillData(route, { events: [] }),
   )
-  await page.route(`**/api/v1/parts/${partId}/compatibilities`, (route) =>
-    fulfillData(route, { items: [] }),
-  )
+  await page.route(`**/api/v1/parts/${partId}/compatibilities`, (route) => {
+    if (route.request().method() === 'PUT') {
+      writes.push('compatibility')
+      expect(route.request().postDataJSON()).toEqual({
+        expectedVersion: 'v2021',
+        items: [
+          {
+            equipmentTypeId: 'car',
+            makeId: 'volkswagen',
+            modelId: 'golf',
+            yearFrom: 2019,
+            yearTo: 2022,
+          },
+        ],
+      })
+      yearTo = 2022
+    }
+    return fulfillData(route, {
+      partId,
+      version: `v${yearTo}`,
+      items: [
+        {
+          id: 'compatibility-1',
+          equipmentTypeId: 'car',
+          equipmentTypeName: 'Легкове авто',
+          makeId: 'volkswagen',
+          makeName: 'Volkswagen',
+          modelId: 'golf',
+          modelName: 'Golf',
+          yearFrom: 2019,
+          yearTo,
+          evidenceType: 'Manual',
+          isEditable: true,
+        },
+      ],
+    })
+  })
   await page.route(`**/api/v1/parts/${partId}/inventory-zones`, (route) =>
     fulfillData(route, []),
   )
@@ -6472,63 +6505,15 @@ test('OLX marketplaces show part status and save optional settings from the part
         scope: 'v2 read write',
       })
     if (path.endsWith('/publication'))
-      return fulfillData(
-        route,
-        linked
-          ? {
-              partId,
-              advertId: '456',
-              state: 'linked',
-              observedStatus: 'unpaid',
-              canLinkExisting: false,
-              checkedAt: '2026-11-19T12:00:00Z',
-            }
-          : {
-              partId,
-              state: 'draft',
-              revision: 'draft-marketplace',
-              canLinkExisting: true,
-            },
-      )
-    if (path.endsWith('/categories'))
-      return categoriesAvailable
-        ? fulfillData(route, [
-            { id: 2544, name: 'Бампери', path: 'Кузов / Бампери' },
-          ])
-        : route.fulfill({
-            status: 503,
-            json: {
-              error: {
-                code: 'OLX_UNAVAILABLE',
-                message: 'Catalogue unavailable',
-              },
-            },
-          })
-    if (path.endsWith('/attributes'))
-      return fulfillData(route, [
-        {
-          code: 'state',
-          label: 'Стан OLX',
-          required: true,
-          numeric: false,
-          multiple: false,
-          values: [{ code: 'used', label: 'Вживане' }],
-        },
-      ])
-    if (path.endsWith('/draft')) {
-      writes.push('draft')
-      expect(route.request().postDataJSON()).toMatchObject({
-        expectedAccountId: 'marketplace-test',
-        expectedRevision: 'draft-marketplace',
-        content: { categoryId: 2544, categoryConfirmed: true, attributes: {} },
+      return fulfillData(route, {
+        partId,
+        advertId: '456',
+        state: 'linked',
+        observedStatus: 'unpaid',
+        canLinkExisting: false,
+        checkedAt: '2026-11-19T12:00:00Z',
       })
-      return route.fulfill({
-        status: 503,
-        json: {
-          error: { code: 'OLX_UNAVAILABLE', message: 'Save unavailable' },
-        },
-      })
-    }
+    if (path.endsWith('/draft')) writes.push('draft')
     throw new Error(`Unexpected OLX request: ${path}`)
   })
   await loginFrom(page)
@@ -6553,48 +6538,28 @@ test('OLX marketplaces show part status and save optional settings from the part
     await page.screenshot({
       path: testInfo.outputPath('part-marketplaces-overview.png'),
     })
-  linked = false
-  await page.goto(`/app/koval/parts/${partId}/edit`)
+  const editPath = `/app/koval/parts/${partId}/edit`
+  await page.goto(editPath)
   await page.setViewportSize({ width: 390, height: 844 })
-  await overview.getByRole('button', { name: 'Налаштувати' }).click()
-  const sheet = page.getByRole('dialog', {
-    name: 'OLX · категорія й характеристики',
-  })
+  const compatibility = page.getByRole('region', { name: 'Сумісність' })
+  const year = compatibility.getByLabel('Рік до', { exact: true })
+  await expect(year).toHaveValue('2021')
+  await expect(overview).toHaveCount(0)
   await expect(
-    sheet.getByText(
-      'Не вдалося отримати категорії OLX. Решту картки можна зберегти.',
-    ),
+    compatibility.getByRole('button', { name: 'Додати ще авто' }),
   ).toBeVisible()
-  await expect(
-    sheet.getByRole('button', { name: 'Застосувати' }),
-  ).toBeDisabled()
-  categoriesAvailable = true
-  await sheet.getByRole('button', { name: 'Спробувати ще раз' }).click()
-  await sheet.getByRole('button', { name: 'Категорія OLX' }).click()
-  await sheet.getByRole('option', { name: /Бампери/ }).click()
-  await expect(
-    sheet.getByText('Заповніть обов’язкову характеристику.'),
-  ).toBeVisible()
-  if (testInfo.project.name === 'chromium')
-    await page.screenshot({
-      path: testInfo.outputPath('part-marketplaces-mobile.png'),
-    })
-  await sheet.getByRole('button', { name: 'Застосувати' }).click()
-  await expect(sheet).not.toBeVisible()
-  await expect(
-    overview.getByRole('button', { name: 'Налаштувати' }),
-  ).toBeFocused()
-  await expect(overview.getByText(/Не вистачає: Стан OLX/)).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await year.fill('2022')
   expect(writes).toEqual([])
   await page
     .getByLabel('Публічний опис', { exact: true })
     .fill('Короткий публічний опис')
   await page.getByRole('button', { name: 'Зберегти зміни' }).click()
   await expect(page).toHaveURL(`/app/koval/parts/${partId}`)
-  await expect(
-    page.getByText(/Запчастину збережено. Параметри OLX не збережено./),
-  ).toBeVisible()
-  expect(writes).toEqual(['part', 'draft'])
+  expect(writes).toEqual(['part', 'compatibility'])
+  await page.goto(editPath)
+  await page.reload()
+  await expect(year).toHaveValue('2022')
 })
 
 test('OLX reconciliation manually links the existing ID and saves completion', async ({

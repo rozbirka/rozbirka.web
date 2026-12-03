@@ -1,16 +1,71 @@
-import { useId, useState } from 'react'
-import { X } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import { Button, Field, Notice, TextInput } from '@/components/app'
 import { cn } from '@/lib/utils'
 import { useLocale, useT } from '@/i18n'
 import { VehicleEquipmentFields } from '../cars/VehicleEquipmentFields'
 import { partFormMessages } from './part-form-messages'
 import {
+  emptyRow,
   rowProblem,
   yearFromText,
   yearToText,
   type CompatibilityRow,
 } from './compatibility-rows'
+
+/** Vehicle rows shared by the create and edit forms. */
+export function CompatibilityRows({
+  rows,
+  setRows,
+  precedingRows = 0,
+  shouldValidate,
+  disabled = false,
+}: {
+  rows: CompatibilityRow[]
+  setRows: (rows: CompatibilityRow[]) => void
+  precedingRows?: number
+  shouldValidate?: (row: CompatibilityRow) => boolean
+  disabled?: boolean
+}) {
+  const t = useT(partFormMessages)
+  const nextKey = useRef(0)
+  const keyPrefix = useId()
+  return (
+    <fieldset
+      className="m-0 grid min-w-0 gap-2.5 border-0 p-0"
+      disabled={disabled}
+    >
+      {rows.map((row, index) => (
+        <CompatibilityRowCard
+          key={row.key}
+          index={precedingRows + index + 1}
+          row={row}
+          validate={shouldValidate?.(row) ?? true}
+          disabled={disabled}
+          onChange={(patch) =>
+            setRows(
+              rows.map((item) =>
+                item.key === row.key ? { ...item, ...patch } : item,
+              ),
+            )
+          }
+          onRemove={() => setRows(rows.filter((item) => item.key !== row.key))}
+        />
+      ))}
+      <Button
+        className="w-full justify-center border-dashed"
+        onClick={() => {
+          const row = emptyRow(`${keyPrefix}-${++nextKey.current}`)
+          setRows([...rows, row])
+        }}
+        type="button"
+      >
+        <Plus aria-hidden />
+        {t('addCar')}
+      </Button>
+    </fieldset>
+  )
+}
 
 /** One optional vehicle in the compatibility list. */
 export function CompatibilityRowCard({
@@ -18,18 +73,22 @@ export function CompatibilityRowCard({
   onChange,
   onRemove,
   row,
+  validate = true,
+  disabled = false,
 }: {
   index: number
   onChange: (patch: Partial<CompatibilityRow>) => void
   onRemove: () => void
   row: CompatibilityRow
+  validate?: boolean
+  disabled?: boolean
 }) {
   const [yearsOpen, setYearsOpen] = useState(() =>
     Boolean(yearFromText(row).trim() || yearToText(row).trim()),
   )
   const t = useT(partFormMessages)
   const { locale } = useLocale()
-  const problem = rowProblem(row, locale)
+  const problem = validate ? rowProblem(row, locale) : null
   const title = t('vehicleN', { n: index })
   return (
     <section aria-label={title} className="rz-inset grid gap-3">
@@ -41,7 +100,11 @@ export function CompatibilityRowCard({
         </Button>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <VehicleEquipmentFields row={row} onChange={onChange} />
+        <VehicleEquipmentFields
+          row={row}
+          onChange={onChange}
+          disabled={disabled}
+        />
       </div>
       <details
         open={yearsOpen}

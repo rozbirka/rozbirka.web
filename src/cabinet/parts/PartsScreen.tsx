@@ -8,13 +8,7 @@ import { PartNotesCard } from './PartNotesCard'
 import { PartOlxLoading, PartOlxPage } from './PartOlxPage'
 import { PartOlxDiagnostics } from './PartOlxDiagnostics'
 import { PartMarketplaceCard } from './PartMarketplaceCard'
-import { PartMarketplaceForm } from './PartMarketplaceForm'
-import { partMarketplaceMessages } from './part-marketplace-messages'
-import {
-  savePartOlxDraft,
-  usePartOlxConnection,
-  type PartOlxDraft,
-} from './part-olx-marketplace'
+import { usePartOlxConnection } from './part-olx-marketplace'
 import {
   OlxBatchSheet,
   type OlxBatchMode,
@@ -93,7 +87,6 @@ import {
   QuantityStepper,
   Skeleton,
   SkeletonRows,
-  SpecGrid,
   BulkBar,
   Button,
   ConfirmDialog,
@@ -128,7 +121,7 @@ import { partsListMessages } from './parts-list-messages'
 import { PartLocationFilters, WITHOUT_LOCATION } from './PartLocationFilters'
 import { partDetailMessages } from './part-detail-messages'
 import { partFormMessages } from './part-form-messages'
-import { CompatibilityRowCard, ConditionTile } from './PartFormChoices'
+import { CompatibilityRows, ConditionTile } from './PartFormChoices'
 import {
   conditionLabel,
   conditionPhrase,
@@ -182,9 +175,11 @@ import type { ApiProblem } from '@/api/contracts'
 import { useLatestMutationGuard } from '../use-latest-mutation-guard'
 import { tenantRequestScope } from '../tenant-request-scope'
 import {
-  emptyRow,
   compatibilityInputs,
+  editableCompatibility,
   isBlankRow,
+  isEditableCompatibility,
+  replacementCompatibilityInputs,
   rowsProblem,
   type CompatibilityRow,
 } from './compatibility-rows'
@@ -764,7 +759,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     return (
       <PartEdit
         key={partId}
-        canViewOlx={canViewOlx}
         canViewCars={links.cars}
         canViewIntakes={links.intakes}
         partId={partId}
@@ -1737,8 +1731,6 @@ function PartDetailScreen({
   placementRevision: number
 }) {
   const navigate = useNavigate()
-  const tm = useT(partMarketplaceMessages)
-  const savedState = useLocation().state as { olxDraftFailed?: boolean } | null
   const [placementOpen, setPlacementOpen] = useState(false)
   const [priceOpen, setPriceOpen] = useState(false)
   const priceTrigger = useRef<HTMLButtonElement>(null)
@@ -2089,9 +2081,6 @@ function PartDetailScreen({
           <Notice tone="danger">{deleteError}</Notice>
         ) : null}
         {copyError === null ? null : <Notice tone="danger">{copyError}</Notice>}
-        {savedState?.olxDraftFailed && (
-          <Notice tone="warn">{tm('settingsNotSaved')}</Notice>
-        )}
 
         {error ? (
           <ErrorState
@@ -2801,7 +2790,6 @@ interface PartFormValues {
   categoryId?: number | null
   desiredSalePrice: string
   placement?: PartPlacement
-  olxDraft?: PartOlxDraft
 }
 
 const emptyPartForm: PartFormValues = {
@@ -3616,7 +3604,7 @@ function PartFields({
 }: {
   /** Accounting currency of the asking price: suffix, gate and notes. */
   price: PriceSlots
-  /** The vehicles this part fits. Absent on the edit screen, which hides them. */
+  /** The vehicles to save with the new part. */
   compatibility?:
     | { rows: CompatibilityRow[]; setRows: (rows: CompatibilityRow[]) => void }
     | undefined
@@ -3663,7 +3651,6 @@ function PartFields({
     values.sourceType === 'car'
       ? (sourceOptions.cars.find((car) => car.id === values.sourceId) ?? null)
       : null
-  const nextCompatibilityKey = useRef(0)
   const showCompatibility = !edit
   const step = (number: string, title: string) =>
     !edit ? (
@@ -3997,46 +3984,13 @@ function PartFields({
               </span>
             </div>
           )}
-          {compatibility === undefined ? null : (
-            <div className="grid gap-2.5">
-              {compatibility.rows.map((row, index) => (
-                <CompatibilityRowCard
-                  index={index + (sourceCar === null ? 1 : 2)}
-                  key={row.key}
-                  onChange={(patch) =>
-                    compatibility.setRows(
-                      compatibility.rows.map((item) =>
-                        item.key === row.key ? { ...item, ...patch } : item,
-                      ),
-                    )
-                  }
-                  onRemove={() =>
-                    compatibility.setRows(
-                      compatibility.rows.filter((item) => item.key !== row.key),
-                    )
-                  }
-                  row={row}
-                />
-              ))}
-              <Button
-                className="w-full justify-center border-dashed"
-                onClick={() => {
-                  nextCompatibilityKey.current += 1
-                  compatibility.setRows([
-                    ...compatibility.rows,
-                    emptyRow(
-                      `row-${String(Date.now())}-${String(nextCompatibilityKey.current)}`,
-                    ),
-                  ])
-                }}
-                type="button"
-              >
-                <Plus aria-hidden />
-                {t('addCar')}
-              </Button>
-            </div>
+          {compatibility && (
+            <CompatibilityRows
+              rows={compatibility.rows}
+              setRows={compatibility.setRows}
+              precedingRows={sourceCar === null ? 0 : 1}
+            />
           )}
-          <Notice tone="warn">{t('compatOnlyOnCreate')}</Notice>
         </SectionPanel>
       ) : null}
     </>
@@ -4485,13 +4439,11 @@ const CREATE_PART_FORM = 'create-part-form'
 
 function PartEdit({
   partId,
-  canViewOlx,
   canViewCars,
   canViewIntakes,
   requireLatestMutation,
 }: {
   partId: string
-  canViewOlx: boolean
   canViewCars: boolean
   canViewIntakes: boolean
   requireLatestMutation: ReturnType<
@@ -4516,6 +4468,36 @@ function PartEdit({
     error: boolean
   } | null>(null)
   const compat = compatState?.partId === partId ? compatState : null
+  const [compatDraft, setCompatDraft] = useState<CompatibilityRow[] | null>(
+    null,
+  )
+  const [compatConflict, setCompatConflict] = useState(false)
+  const [compatAttempt, setCompatAttempt] = useState(0)
+  const initialCompatibility = useMemo(
+    () => editableCompatibility(compat?.data?.items ?? []),
+    [compat?.data],
+  )
+  const compatRows =
+    compatDraft ?? Array.from(initialCompatibility.values(), ({ row }) => row)
+  const changedRows = compatRows.filter(
+    (row) => initialCompatibility.get(row.key)?.row !== row,
+  )
+  const compatibilityChanged =
+    changedRows.some(
+      (row) => initialCompatibility.has(row.key) || !isBlankRow(row),
+    ) ||
+    Array.from(initialCompatibility.keys()).some((key) =>
+      compatRows.every((row) => row.key !== key),
+    )
+  const readOnlyCompatibility =
+    compat?.data?.items.filter((item) => !isEditableCompatibility(item)) ?? []
+  const retryCompatibility = () => {
+    setCompatDraft(null)
+    setCompatConflict(false)
+    setCompatState(null)
+    setError(null)
+    setCompatAttempt((attempt) => attempt + 1)
+  }
   const [mediaItems, setMediaItems] = useState<PartMediaItem[]>([])
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -4558,7 +4540,7 @@ function PartEdit({
       },
     )
     return () => controller.abort()
-  }, [partId])
+  }, [partId, compatAttempt])
   useEffect(() => {
     const controller = new AbortController()
     void partsApi.get(partId, { signal: controller.signal }).then(
@@ -4613,7 +4595,7 @@ function PartEdit({
     accepted?: SupportedCurrency | null,
   ) => {
     event?.preventDefault()
-    if (!values || pendingRef.current || mediaPending) return
+    if (!values || pendingRef.current || mediaPending || compatConflict) return
     const parsed = validFormNumbers(values)
     if (
       Object.keys(
@@ -4622,7 +4604,8 @@ function PartEdit({
           locale,
           currency: guard.currency,
         }),
-      ).length > 0
+      ).length > 0 ||
+      rowsProblem(changedRows, locale) !== null
     ) {
       setShowErrors(true)
       setStatus(null)
@@ -4639,22 +4622,27 @@ function PartEdit({
     const finishSave = async (signal: AbortSignal) => {
       if (!mountedRef.current) return
       requireLatestMutation({ quota: false })
-      const olxSaved = await savePartOlxDraft(
-        partId,
-        values.olxDraft,
-        () =>
-          requireLatestMutation({
-            permission: 'olx.publications.manage',
-            quota: false,
-          }).signal,
-      )
+      if (compat?.data && compatibilityChanged) {
+        try {
+          await partsApi.replaceCompatibilities(
+            partId,
+            compat.data.version,
+            replacementCompatibilityInputs(compatRows, initialCompatibility),
+            { signal },
+          )
+        } catch (failure) {
+          if (!mountedRef.current || signal.aborted) return
+          const problem = normalizeApiProblem(failure)
+          setCompatConflict(problem.kind === 'conflict')
+          setStatus(null)
+          setError(t('compatSaveFailed'))
+          return
+        }
+      }
       if (!mountedRef.current || signal.aborted) return
       guard.afterSave(pricing)
       toast?.show({ tone: 'ok', message: t('saved') })
-      void navigate(backTo, {
-        replace: true,
-        state: { olxDraftFailed: !olxSaved },
-      })
+      void navigate(backTo, { replace: true })
     }
     try {
       if (
@@ -4798,7 +4786,9 @@ function PartEdit({
           </Button>
           <Button
             aria-busy={pending || mediaPending}
-            disabled={pending || mediaPending || values === null}
+            disabled={
+              pending || mediaPending || values === null || compatConflict
+            }
             form="part-edit"
             type="submit"
             variant="primary"
@@ -5088,56 +5078,76 @@ function PartEdit({
               </SectionPanel>
 
               <SectionPanel
-                aside={
-                  <span className="text-app-dim text-body">
-                    {t('readOnly')}
-                  </span>
-                }
+                description={t('compatDescription')}
                 title={editStep('05', t('compatStep'))}
                 variant="panel"
               >
-                <p className="text-app-muted text-body">
-                  {t('compatReadOnly')}
-                </p>
                 {compat?.error ? (
-                  <Notice tone="danger">{t('compatLoadFailed')}</Notice>
+                  <Notice
+                    tone="danger"
+                    action={
+                      <Button size="sm" onClick={retryCompatibility}>
+                        {t('retry')}
+                      </Button>
+                    }
+                  >
+                    {t('compatLoadFailed')}
+                  </Notice>
                 ) : compat === null ? (
                   <p className="text-app-muted text-body">
                     {td('loadingShort')}
                   </p>
-                ) : compat.data?.items.length === 0 ? (
-                  <p className="text-app-muted text-body">
-                    {td('compatEmpty')}
-                  </p>
                 ) : (
                   <div className="grid gap-3">
-                    {compat.data?.items.map((item) => (
-                      <SpecGrid
+                    {readOnlyCompatibility.map((item) => (
+                      <div
+                        className="rz-inset flex items-center gap-3"
                         key={item.id}
-                        specs={[
-                          {
-                            label: t('make'),
-                            value: item.makeName ?? item.equipmentTypeName,
-                          },
-                          {
-                            label: t('model'),
-                            value: item.modelName ?? td('anyModel'),
-                          },
-                          ...(item.generationName
-                            ? [
-                                {
-                                  label: t('generation'),
-                                  value: item.generationName,
-                                },
-                              ]
-                            : []),
-                          {
-                            label: t('year'),
-                            value: yearSpan(item.yearFrom, item.yearTo, td),
-                          },
-                        ]}
-                      />
+                      >
+                        <Lock
+                          aria-hidden
+                          className="text-app-muted size-4 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="m-0 font-semibold text-app-strong">
+                            {item.makeName ?? item.equipmentTypeName}
+                            {item.modelName ? ` ${item.modelName}` : ''}
+                            {item.generationName
+                              ? ` · ${item.generationName}`
+                              : ''}
+                            {item.yearFrom != null || item.yearTo != null
+                              ? ` · ${yearSpan(item.yearFrom, item.yearTo, td)}`
+                              : ''}
+                          </p>
+                          <p className="rz-caption mt-0.5 mb-0">
+                            {item.evidenceType === 'DonorObservation'
+                              ? t('compatFromSourceLocked')
+                              : t('compatReadOnlyRow')}
+                          </p>
+                        </div>
+                      </div>
                     ))}
+                    <CompatibilityRows
+                      rows={compatRows}
+                      setRows={setCompatDraft}
+                      precedingRows={readOnlyCompatibility.length}
+                      shouldValidate={(row) =>
+                        initialCompatibility.get(row.key)?.row !== row
+                      }
+                      disabled={pending || deleting || compatConflict}
+                    />
+                    {compatConflict && (
+                      <Notice
+                        tone="warn"
+                        action={
+                          <Button size="sm" onClick={retryCompatibility}>
+                            {t('reloadCompatibility')}
+                          </Button>
+                        }
+                      >
+                        {t('compatConflict')}
+                      </Notice>
+                    )}
                   </div>
                 )}
               </SectionPanel>
@@ -5150,25 +5160,6 @@ function PartEdit({
                 setItems={setMediaItems}
                 variant="panel"
               />
-              {canViewOlx && (
-                <PartMarketplaceForm
-                  partId={partId}
-                  part={{
-                    name: values.name,
-                    publicDescription: values.publicDescription,
-                    price:
-                      price.disabled || priceRestriction
-                        ? detail?.effectiveSalePrice
-                        : validFormNumbers(values).price,
-                    photoCount: mediaItems.length,
-                  }}
-                  value={values.olxDraft}
-                  onChange={(olxDraft) =>
-                    setValues((current) => current && { ...current, olxDraft })
-                  }
-                  disabled={pending || deleting}
-                />
-              )}
             </div>
 
             <PanelFooter

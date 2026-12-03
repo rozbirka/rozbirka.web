@@ -310,6 +310,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ partId: 'part-1', events: [] })
   partMocks.create.mockReset().mockResolvedValue({ id: 'part-1' })
+  partMocks.replaceCompatibilities.mockClear()
   partMocks.update.mockReset().mockResolvedValue({ id: 'part-1' })
   partMocks.delete.mockReset().mockResolvedValue(undefined)
   selectorMocks.cars.mockReset().mockResolvedValue({
@@ -807,7 +808,7 @@ it('loads only the source selector that becomes relevant', async () => {
   expect(selectorMocks.intakes).not.toHaveBeenCalled()
 })
 
-it('shows server-authoritative compatibility as read-only when mutation is absent from the contract', async () => {
+it('shows server-authoritative compatibility in the part overview', async () => {
   partMocks.compatibilities.mockResolvedValueOnce({
     partId: 'part-1',
     version: 'v1',
@@ -1019,7 +1020,7 @@ it('shows the fixed condition choices in a separate card when editing a part', a
   ).not.toBeInTheDocument()
 })
 
-it('shows saved compatibility rows in the part edit screen', async () => {
+it('edits saved compatibility without replacing the donor observations', async () => {
   partMocks.get.mockResolvedValueOnce({
     id: 'part-1',
     source: 'batch',
@@ -1037,7 +1038,7 @@ it('shows saved compatibility rows in the part edit screen', async () => {
     compatCarModel: null,
     compatCarYear: null,
   })
-  partMocks.compatibilities.mockResolvedValueOnce({
+  const savedCompatibility = {
     partId: 'part-1',
     version: 'v1',
     items: [
@@ -1049,9 +1050,12 @@ it('shows saved compatibility rows in the part edit screen', async () => {
         makeName: 'Ford',
         modelId: 'model-focus',
         modelName: 'Focus',
+        generationId: 'focus-generation',
+        generationName: 'III',
         yearFrom: 2018,
         yearTo: 2018,
         evidenceType: 'Manual',
+        isEditable: true,
       },
       {
         id: 'compat-2',
@@ -1061,9 +1065,18 @@ it('shows saved compatibility rows in the part edit screen', async () => {
         makeName: 'Volkswagen',
         modelId: null,
         modelName: null,
-        evidenceType: 'Manual',
+        evidenceType: 'DonorObservation',
+        isEditable: false,
       },
     ],
+  }
+  partMocks.compatibilities.mockResolvedValueOnce(savedCompatibility)
+  partMocks.replaceCompatibilities.mockResolvedValueOnce({
+    ...savedCompatibility,
+    version: 'v2',
+    items: savedCompatibility.items.map((item) =>
+      item.isEditable ? { ...item, yearTo: 2019 } : item,
+    ),
   })
 
   render(
@@ -1082,16 +1095,48 @@ it('shows saved compatibility rows in the part edit screen', async () => {
   })
   expect(await within(compatibility).findByText('Ford')).toBeVisible()
   expect(within(compatibility).getByText('Focus')).toBeVisible()
-  expect(within(compatibility).getByText('2018')).toBeVisible()
   expect(within(compatibility).getByText('Volkswagen')).toBeVisible()
-  expect(within(compatibility).getByText('—')).toBeVisible()
-  expect(within(compatibility).queryByText('undefined')).not.toBeInTheDocument()
-  expect(partMocks.compatibilities).toHaveBeenCalledWith(
+  expect(
+    within(compatibility).getAllByRole('button', { name: 'Прибрати' }),
+  ).toHaveLength(1)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  fireEvent.click(
+    within(compatibility).getByRole('button', { name: 'Додати ще авто' }),
+  )
+  const newVehicle = within(
+    within(compatibility).getByRole('region', { name: 'Авто 3' }),
+  )
+  fireEvent.click(newVehicle.getByRole('button', { name: 'Прибрати' }))
+  fireEvent.change(
+    within(compatibility).getByRole('textbox', { name: 'Рік до' }),
+    { target: { value: '2019' } },
+  )
+  expect(partMocks.replaceCompatibilities).not.toHaveBeenCalled()
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Зберегти зміни' }))
+  await vi.waitFor(() =>
+    expect(partMocks.replaceCompatibilities).toHaveBeenCalledTimes(1),
+  )
+  expect(partMocks.replaceCompatibilities).toHaveBeenCalledWith(
     'part-1',
+    'v1',
+    [
+      {
+        equipmentTypeId: 'type-car',
+        makeId: 'make-ford',
+        modelId: 'model-focus',
+        generationId: 'focus-generation',
+        yearFrom: 2018,
+        yearTo: 2019,
+      },
+    ],
     expect.objectContaining({
       signal: expect.any(AbortSignal) as AbortSignal,
     }),
   )
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(partMocks.update).toHaveBeenCalledTimes(1)
 })
 
 it('opens part editing as a standalone page and returns to the card', async () => {
@@ -4728,46 +4773,24 @@ it('creates a part without showing or saving the OLX marketplace draft', async (
   expect(olxMocks.publish).not.toHaveBeenCalled()
 })
 
-it('applies a catalogue model from OLX settings while editing a part', async () => {
+it('edits a part without showing or saving the OLX marketplace draft', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   olxMocks.connection.mockResolvedValue({
     ...connectedOlx,
     accountId: 'seller-1',
   })
   olxMocks.publication.mockResolvedValue({ state: 'draft', canWrite: true })
-  olxMocks.categories.mockResolvedValue([
-    { id: 2544, name: 'Фари', path: 'Фари' },
-  ])
-  olxMocks.attributes.mockResolvedValue([
-    { code: 'compatibility_list', label: 'Список сумісності', values: [] },
-  ])
-  const vehicle = {
-    code: 'orn:olxua:vehicleparts:model:7a6abc2c-b7ff-4fa9-93f0-036d681d4460',
-    make: 'Ford',
-    label: 'Ford Focus',
-  }
-  olxMocks.compatibilityModels.mockResolvedValue([vehicle])
-  olxMocks.saveDraft.mockResolvedValue({ state: 'draft', revision: 'saved' })
   openPartWithNotes()
 
   const user = userEvent.setup()
   await user.click(await screen.findByRole('link', { name: 'Редагувати' }))
-  await user.click(await screen.findByRole('button', { name: 'Налаштувати' }))
-  await user.click(await screen.findByRole('button', { name: 'Категорія OLX' }))
-  await user.click(screen.getByRole('option', { name: 'Фари' }))
-  await user.click(
-    await screen.findByRole('button', { name: 'Модель або покоління' }),
-  )
-  await user.type(await screen.findByRole('searchbox'), 'Ford Focus')
-  await user.click(await screen.findByRole('option', { name: vehicle.label }))
-  await user.click(screen.getByRole('button', { name: 'Застосувати' }))
+  expect(await screen.findByLabelText('Назва')).toBeVisible()
+  expect(
+    screen.queryByRole('region', { name: 'Майданчики' }),
+  ).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Зберегти зміни' }))
-
-  await vi.waitFor(() =>
-    expect(olxMocks.saveDraft.mock.calls[0]?.[1]).toMatchObject({
-      attributes: { compatibility_list: [vehicle.code] },
-    }),
-  )
+  await vi.waitFor(() => expect(partMocks.update).toHaveBeenCalledTimes(1))
+  expect(olxMocks.saveDraft).not.toHaveBeenCalled()
   expect(olxMocks.publish).not.toHaveBeenCalled()
 })
 

@@ -126,8 +126,6 @@ export const partFormMessages = defineMessages({
     compatStep: 'Сумісність',
     compatFromSource: 'З вибраного авто-джерела. Змінюється разом із джерелом.',
     addCar: 'Додати ще авто',
-    compatOnlyOnCreate:
-      'Сумісність задається лише під час створення. Після збереження її не можна змінити.',
     createInvalid: 'Деталь не створено: виправте позначені нижче поля.',
     archivedCarBlocked: 'До архівного автомобіля не можна додавати деталі.',
     mediaPartialFailed:
@@ -169,9 +167,13 @@ export const partFormMessages = defineMessages({
     describeEditDescription:
       'Як запчастина виглядає у списку складу та в пошуку.',
     quantityInStock: 'Кількість на складі',
-    readOnly: 'Лише для читання',
-    compatReadOnly:
-      'Сумісність задана під час створення і доступна лише для читання.',
+    compatFromSourceLocked: 'З авто-джерела.',
+    compatReadOnlyRow: 'Лише перегляд.',
+    reloadCompatibility: 'Оновити дані сумісності',
+    compatSaveFailed:
+      'Дані запчастини збережено. Не вдалося підтвердити збереження сумісності.',
+    compatConflict:
+      'Сумісність змінилася. Оновлення завантажить актуальні дані й скине ваші правки сумісності.',
     compatLoadFailed: 'Не вдалося завантажити сумісність.',
     photosUploadNow:
       'Нові фото завантажуються одразу після вибору. Зберегти можна, коли всі файли завантажені.',
@@ -317,8 +319,6 @@ export const partFormMessages = defineMessages({
     compatFromSource:
       'From the chosen source car. Changes along with the source.',
     addCar: 'Add another car',
-    compatOnlyOnCreate:
-      'Compatibility can only be set when creating the part. It can’t be changed after saving.',
     createInvalid: 'Part not created: fix the fields marked below.',
     archivedCarBlocked: 'Parts can’t be added to an archived car.',
     mediaPartialFailed:
@@ -360,9 +360,13 @@ export const partFormMessages = defineMessages({
     describeEditDescription:
       'How the part appears in the warehouse list and in search.',
     quantityInStock: 'Quantity in the warehouse',
-    readOnly: 'Read-only',
-    compatReadOnly:
-      'Compatibility was set when the part was created and is read-only.',
+    compatFromSourceLocked: 'From the source vehicle.',
+    compatReadOnlyRow: 'Read only.',
+    reloadCompatibility: 'Reload compatibility',
+    compatSaveFailed:
+      'Part details were saved. Could not confirm that compatibility was saved.',
+    compatConflict:
+      'Compatibility has changed. Reloading will load the latest data and discard your compatibility edits.',
     compatLoadFailed: 'Could not load compatibility.',
     photosUploadNow:
       'New photos upload as soon as you choose them. You can save once all files have uploaded.',
@@ -506,8 +510,6 @@ export const partFormMessages = defineMessages({
     compatFromSource:
       'Z wybranego auta źródłowego. Zmienia się razem ze źródłem.',
     addCar: 'Dodaj kolejne auto',
-    compatOnlyOnCreate:
-      'Kompatybilność ustala się tylko podczas tworzenia. Po zapisaniu nie można jej zmienić.',
     createInvalid: 'Nie utworzono części: popraw zaznaczone poniżej pola.',
     archivedCarBlocked: 'Do zarchiwizowanego auta nie można dodawać części.',
     mediaPartialFailed:
@@ -549,9 +551,13 @@ export const partFormMessages = defineMessages({
     describeEditDescription:
       'Jak część wygląda na liście magazynu i w wyszukiwaniu.',
     quantityInStock: 'Ilość w magazynie',
-    readOnly: 'Tylko do odczytu',
-    compatReadOnly:
-      'Kompatybilność ustalono podczas tworzenia i jest tylko do odczytu.',
+    compatFromSourceLocked: 'Z pojazdu źródłowego.',
+    compatReadOnlyRow: 'Tylko do odczytu.',
+    reloadCompatibility: 'Odśwież kompatybilność',
+    compatSaveFailed:
+      'Dane części zostały zapisane. Nie udało się potwierdzić zapisu kompatybilności.',
+    compatConflict:
+      'Kompatybilność uległa zmianie. Odświeżenie wczyta aktualne dane i odrzuci zmiany kompatybilności.',
     compatLoadFailed: 'Nie udało się wczytać kompatybilności.',
     photosUploadNow:
       'Nowe zdjęcia są przesyłane od razu po wybraniu. Zapisać można, gdy wszystkie pliki zostaną przesłane.',
