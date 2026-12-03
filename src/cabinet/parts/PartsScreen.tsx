@@ -178,7 +178,9 @@ import {
   compatibilityInputs,
   editableCompatibility,
   isBlankRow,
+  isDonorCompatibility,
   isEditableCompatibility,
+  matchesSavedCompatibility,
   replacementCompatibilityInputs,
   rowsProblem,
   type CompatibilityRow,
@@ -2402,7 +2404,7 @@ function PartDetailScreen({
                           <span className="font-mono">
                             {yearSpan(item.yearFrom, item.yearTo, t)}
                           </span>
-                          {item.evidenceType === 'DonorObservation' ? (
+                          {isDonorCompatibility(item) ? (
                             <span className="rz-caption ml-2">
                               {t('donorReadonly')}
                             </span>
@@ -4491,6 +4493,15 @@ function PartEdit({
     )
   const readOnlyCompatibility =
     compat?.data?.items.filter((item) => !isEditableCompatibility(item)) ?? []
+  const needsCompatibility =
+    values?.sourceType.toLowerCase() === 'free' &&
+    readOnlyCompatibility.length === 0
+  const missingCompatibility =
+    needsCompatibility &&
+    compatibilityChanged &&
+    compatRows.every(
+      (row) => !initialCompatibility.has(row.key) && isBlankRow(row),
+    )
   const retryCompatibility = () => {
     setCompatDraft(null)
     setCompatConflict(false)
@@ -4503,6 +4514,10 @@ function PartEdit({
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const pendingRef = useRef(false)
+  const lastSavedPart = useRef<{
+    payloadKey: string
+    categoryId: number | null
+  } | null>(null)
   const [pending, setPending] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -4605,6 +4620,7 @@ function PartEdit({
           currency: guard.currency,
         }),
       ).length > 0 ||
+      missingCompatibility ||
       rowsProblem(changedRows, locale) !== null
     ) {
       setShowErrors(true)
@@ -4619,24 +4635,65 @@ function PartEdit({
     setError(null)
     const pricing =
       price.hasPrice && !price.disabled && priceRestriction === null
+    const categoryId = values.categoryId ?? null
+    const payload: UpdatePartRequest = {
+      name: values.name.trim(),
+      oemCode: optional(values.oemCode) ?? null,
+      condition: optional(values.condition) ?? null,
+      notes: optional(values.notes) ?? null,
+      ...(publicDescriptionTouched
+        ? { publicDescription: values.publicDescription }
+        : {}),
+      quantity: parsed.quantity,
+      partType: optional(values.partType) ?? null,
+      unit: PIECES_UNIT,
+      photoKeys: committedPhotoKeys(mediaItems),
+      // Without an accounting currency the price is left as it is.
+      desiredSalePrice:
+        price.disabled || priceRestriction !== null
+          ? { isSet: false }
+          : { isSet: true, value: parsed.price ?? null },
+    }
+    const payloadKey = JSON.stringify([payload, categoryId])
     const finishSave = async (signal: AbortSignal) => {
-      if (!mountedRef.current) return
+      if (!mountedRef.current || signal.aborted) return
       requireLatestMutation({ quota: false })
+      lastSavedPart.current = { payloadKey, categoryId }
       if (compat?.data && compatibilityChanged) {
+        const version = compat.data.version
+        const inputs = replacementCompatibilityInputs(
+          compatRows,
+          initialCompatibility,
+        )
         try {
-          await partsApi.replaceCompatibilities(
-            partId,
-            compat.data.version,
-            replacementCompatibilityInputs(compatRows, initialCompatibility),
-            { signal },
-          )
+          await partsApi.replaceCompatibilities(partId, version, inputs, {
+            signal,
+          })
         } catch (failure) {
           if (!mountedRef.current || signal.aborted) return
           const problem = normalizeApiProblem(failure)
-          setCompatConflict(problem.kind === 'conflict')
-          setStatus(null)
-          setError(t('compatSaveFailed'))
-          return
+          const fresh =
+            problem.kind === 'conflict' || isLostResponse(failure)
+              ? await partsApi
+                  .compatibilities(partId, { signal })
+                  .catch(() => null)
+              : null
+          if (!mountedRef.current || signal.aborted) return
+          if (!fresh || !matchesSavedCompatibility(fresh.items, inputs)) {
+            setCompatConflict(
+              problem.kind === 'conflict' ||
+                (fresh !== null && fresh.version !== version),
+            )
+            setStatus(null)
+            setError(
+              t(
+                problem.kind === 'validation'
+                  ? 'compatSaveInvalid'
+                  : 'compatSaveFailed',
+              ),
+            )
+            return
+          }
         }
       }
       if (!mountedRef.current || signal.aborted) return
@@ -4651,31 +4708,20 @@ function PartEdit({
       )
         return
       const scope = requireLatestMutation({ quota: false })
-      await partsApi.update(
-        partId,
-        {
-          name: values.name.trim(),
-          oemCode: optional(values.oemCode) ?? null,
-          condition: optional(values.condition) ?? null,
-          notes: optional(values.notes) ?? null,
-          ...(publicDescriptionTouched
-            ? { publicDescription: values.publicDescription }
-            : {}),
-          quantity: parsed.quantity,
-          partType: optional(values.partType) ?? null,
-          ...(values.categoryId !== (detail?.categoryId ?? null)
-            ? { categoryId: values.categoryId ?? null }
-            : {}),
-          unit: PIECES_UNIT,
-          photoKeys: committedPhotoKeys(mediaItems),
-          // Without an accounting currency the price is left as it is.
-          desiredSalePrice:
-            price.disabled || priceRestriction !== null
-              ? { isSet: false }
-              : { isSet: true, value: parsed.price ?? null },
-        },
-        { signal: scope.signal },
-      )
+      const saved = lastSavedPart.current
+      if (saved?.payloadKey !== payloadKey) {
+        const previousCategoryId = saved
+          ? saved.categoryId
+          : (detail?.categoryId ?? null)
+        await partsApi.update(
+          partId,
+          {
+            ...payload,
+            ...(categoryId !== previousCategoryId ? { categoryId } : {}),
+          },
+          { signal: scope.signal },
+        )
+      }
       if (scope.signal.aborted) return
       await finishSave(scope.signal)
     } catch (failure) {
@@ -5078,7 +5124,15 @@ function PartEdit({
               </SectionPanel>
 
               <SectionPanel
-                description={t('compatDescription')}
+                description={
+                  missingCompatibility
+                    ? undefined
+                    : t(
+                        needsCompatibility
+                          ? 'compatRequired'
+                          : 'compatDescription',
+                      )
+                }
                 title={editStep('05', t('compatStep'))}
                 variant="panel"
               >
@@ -5120,7 +5174,7 @@ function PartEdit({
                               : ''}
                           </p>
                           <p className="rz-caption mt-0.5 mb-0">
-                            {item.evidenceType === 'DonorObservation'
+                            {isDonorCompatibility(item)
                               ? t('compatFromSourceLocked')
                               : t('compatReadOnlyRow')}
                           </p>
@@ -5136,6 +5190,9 @@ function PartEdit({
                       }
                       disabled={pending || deleting || compatConflict}
                     />
+                    {missingCompatibility && (
+                      <Notice tone="danger">{t('compatRequired')}</Notice>
+                    )}
                     {compatConflict && (
                       <Notice
                         tone="warn"

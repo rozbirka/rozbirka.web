@@ -143,7 +143,11 @@ export function compatibilityInputs(
 }
 
 export function isEditableCompatibility(item: PartCompatibilityItem): boolean {
-  return item.isEditable ?? item.evidenceType === 'Manual'
+  return item.isEditable ?? item.evidenceType.toLowerCase() === 'manual'
+}
+
+export function isDonorCompatibility(item: PartCompatibilityItem): boolean {
+  return item.evidenceType.toLowerCase() === 'donorobservation'
 }
 
 function storedRow(item: PartCompatibilityItem): CompatibilityRow {
@@ -188,4 +192,25 @@ export function replacementCompatibilityInputs(
       },
     ]
   })
+}
+
+export function matchesSavedCompatibility(
+  items: PartCompatibilityItem[],
+  inputs: PartCompatibilityInput[],
+): boolean {
+  const key = (input: PartCompatibilityInput) =>
+    JSON.stringify([
+      input.equipmentTypeId,
+      input.makeId ?? null,
+      input.modelId ?? null,
+      input.generationId ?? null,
+      input.yearFrom ?? null,
+      input.yearTo ?? null,
+    ])
+  const saved = new Set(items.filter(isEditableCompatibility).map(key))
+  const expected = new Set(inputs.map(key))
+  return (
+    saved.size === expected.size &&
+    [...expected].every((item) => saved.has(item))
+  )
 }

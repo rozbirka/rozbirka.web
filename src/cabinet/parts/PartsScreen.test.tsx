@@ -1020,25 +1020,163 @@ it('shows the fixed condition choices in a separate card when editing a part', a
   ).not.toBeInTheDocument()
 })
 
-it('edits saved compatibility without replacing the donor observations', async () => {
+it.each(['server', 'timeout'] as const)(
+  'edits saved compatibility without replacing donor observations after a %s error',
+  async (failure) => {
+    partMocks.get.mockResolvedValueOnce({
+      id: 'part-1',
+      source: 'batch',
+      carId: null,
+      intakeId: 'intake-1',
+      name: 'Фара',
+      quantityTotal: 1,
+      unit: 'шт',
+      condition: 'good',
+      notes: null,
+      oemCode: null,
+      partType: null,
+      desiredSalePrice: null,
+      compatCarBrand: null,
+      compatCarModel: null,
+      compatCarYear: null,
+    })
+    const savedCompatibility = {
+      partId: 'part-1',
+      version: 'v1',
+      items: [
+        {
+          id: 'compat-1',
+          equipmentTypeId: 'type-car',
+          equipmentTypeName: 'Легкове авто',
+          makeId: 'make-ford',
+          makeName: 'Ford',
+          modelId: 'model-focus',
+          modelName: 'Focus',
+          generationId: 'focus-generation',
+          generationName: 'III',
+          yearFrom: 2018,
+          yearTo: 2018,
+          evidenceType: 'manual',
+          isEditable: true,
+        },
+        {
+          id: 'compat-2',
+          equipmentTypeId: 'type-car',
+          equipmentTypeName: 'Легкове авто',
+          makeId: 'make-vw',
+          makeName: 'Volkswagen',
+          modelId: null,
+          modelName: null,
+          evidenceType: 'donorObservation',
+          isEditable: false,
+        },
+      ],
+    }
+    const updatedCompatibility = {
+      ...savedCompatibility,
+      version: 'v2',
+      items: savedCompatibility.items.map((item) =>
+        item.isEditable ? { ...item, yearTo: 2019 } : item,
+      ),
+    }
+    partMocks.compatibilities.mockResolvedValueOnce(savedCompatibility)
+    partMocks.replaceCompatibilities.mockRejectedValueOnce({
+      kind: failure,
+      message: 'Unavailable',
+    })
+    if (failure === 'timeout')
+      partMocks.compatibilities.mockResolvedValueOnce(updatedCompatibility)
+    else
+      partMocks.replaceCompatibilities.mockResolvedValueOnce(
+        updatedCompatibility,
+      )
+
+    render(
+      <MemoryRouter initialEntries={['/app/yard/parts/part-1/edit']}>
+        <Routes>
+          <Route
+            path="/app/:tenant/parts/:partId/edit"
+            element={<PartsScreen definition={partsDefinition as never} />}
+          />
+          <Route
+            path="/app/:tenant/parts/:partId"
+            element={<p>Картка запчастини</p>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const compatibility = await screen.findByRole('region', {
+      name: 'Сумісність',
+    })
+    expect(await within(compatibility).findByText('Ford')).toBeVisible()
+    expect(within(compatibility).getByText('Focus')).toBeVisible()
+    expect(within(compatibility).getByText('Volkswagen')).toBeVisible()
+    expect(within(compatibility).getByText('З авто-джерела.')).toBeVisible()
+    expect(
+      within(compatibility).getAllByRole('button', { name: 'Прибрати' }),
+    ).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(
+      within(compatibility).getByRole('button', { name: 'Додати ще авто' }),
+    )
+    const newVehicle = within(
+      within(compatibility).getByRole('region', { name: 'Авто 3' }),
+    )
+    fireEvent.click(newVehicle.getByRole('button', { name: 'Прибрати' }))
+    fireEvent.change(
+      within(compatibility).getByRole('textbox', { name: 'Рік до' }),
+      { target: { value: '2019' } },
+    )
+    expect(partMocks.replaceCompatibilities).not.toHaveBeenCalled()
+    const user = userEvent.setup()
+    const save = screen.getByRole('button', { name: 'Зберегти зміни' })
+    await user.click(save)
+    if (failure === 'server') {
+      expect(
+        await screen.findByText(
+          'Дані запчастини збережено. Не вдалося підтвердити збереження сумісності.',
+        ),
+      ).toBeVisible()
+      expect(partMocks.update).toHaveBeenCalledTimes(1)
+      await user.click(save)
+    }
+    expect(await screen.findByText('Картка запчастини')).toBeVisible()
+    expect(partMocks.replaceCompatibilities).toHaveBeenCalledTimes(
+      failure === 'server' ? 2 : 1,
+    )
+    expect(partMocks.replaceCompatibilities).toHaveBeenCalledWith(
+      'part-1',
+      'v1',
+      [
+        {
+          equipmentTypeId: 'type-car',
+          makeId: 'make-ford',
+          modelId: 'model-focus',
+          generationId: 'focus-generation',
+          yearFrom: 2018,
+          yearTo: 2019,
+        },
+      ],
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as AbortSignal,
+      }),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(partMocks.update).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('keeps the last required compatibility on a free part', async () => {
   partMocks.get.mockResolvedValueOnce({
     id: 'part-1',
-    source: 'batch',
-    carId: null,
-    intakeId: 'intake-1',
+    source: 'free',
     name: 'Фара',
     quantityTotal: 1,
-    unit: 'шт',
     condition: 'good',
-    notes: null,
-    oemCode: null,
-    partType: null,
     desiredSalePrice: null,
-    compatCarBrand: null,
-    compatCarModel: null,
-    compatCarYear: null,
   })
-  const savedCompatibility = {
+  partMocks.compatibilities.mockResolvedValueOnce({
     partId: 'part-1',
     version: 'v1',
     items: [
@@ -1048,37 +1186,13 @@ it('edits saved compatibility without replacing the donor observations', async (
         equipmentTypeName: 'Легкове авто',
         makeId: 'make-ford',
         makeName: 'Ford',
-        modelId: 'model-focus',
-        modelName: 'Focus',
-        generationId: 'focus-generation',
-        generationName: 'III',
-        yearFrom: 2018,
-        yearTo: 2018,
-        evidenceType: 'Manual',
+        yearFrom: null,
+        yearTo: null,
+        evidenceType: 'manual',
         isEditable: true,
       },
-      {
-        id: 'compat-2',
-        equipmentTypeId: 'type-car',
-        equipmentTypeName: 'Легкове авто',
-        makeId: 'make-vw',
-        makeName: 'Volkswagen',
-        modelId: null,
-        modelName: null,
-        evidenceType: 'DonorObservation',
-        isEditable: false,
-      },
     ],
-  }
-  partMocks.compatibilities.mockResolvedValueOnce(savedCompatibility)
-  partMocks.replaceCompatibilities.mockResolvedValueOnce({
-    ...savedCompatibility,
-    version: 'v2',
-    items: savedCompatibility.items.map((item) =>
-      item.isEditable ? { ...item, yearTo: 2019 } : item,
-    ),
   })
-
   render(
     <MemoryRouter initialEntries={['/app/yard/parts/part-1/edit']}>
       <Routes>
@@ -1090,53 +1204,20 @@ it('edits saved compatibility without replacing the donor observations', async (
     </MemoryRouter>,
   )
 
-  const compatibility = await screen.findByRole('region', {
-    name: 'Сумісність',
-  })
-  expect(await within(compatibility).findByText('Ford')).toBeVisible()
-  expect(within(compatibility).getByText('Focus')).toBeVisible()
-  expect(within(compatibility).getByText('Volkswagen')).toBeVisible()
-  expect(
-    within(compatibility).getAllByRole('button', { name: 'Прибрати' }),
-  ).toHaveLength(1)
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  const compatibility = within(
+    await screen.findByRole('region', { name: 'Сумісність' }),
+  )
   fireEvent.click(
-    within(compatibility).getByRole('button', { name: 'Додати ще авто' }),
+    await compatibility.findByRole('button', { name: 'Прибрати' }),
   )
-  const newVehicle = within(
-    within(compatibility).getByRole('region', { name: 'Авто 3' }),
-  )
-  fireEvent.click(newVehicle.getByRole('button', { name: 'Прибрати' }))
-  fireEvent.change(
-    within(compatibility).getByRole('textbox', { name: 'Рік до' }),
-    { target: { value: '2019' } },
-  )
-  expect(partMocks.replaceCompatibilities).not.toHaveBeenCalled()
   await userEvent
     .setup()
     .click(screen.getByRole('button', { name: 'Зберегти зміни' }))
-  await vi.waitFor(() =>
-    expect(partMocks.replaceCompatibilities).toHaveBeenCalledTimes(1),
-  )
-  expect(partMocks.replaceCompatibilities).toHaveBeenCalledWith(
-    'part-1',
-    'v1',
-    [
-      {
-        equipmentTypeId: 'type-car',
-        makeId: 'make-ford',
-        modelId: 'model-focus',
-        generationId: 'focus-generation',
-        yearFrom: 2018,
-        yearTo: 2019,
-      },
-    ],
-    expect.objectContaining({
-      signal: expect.any(AbortSignal) as AbortSignal,
-    }),
-  )
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(partMocks.update).toHaveBeenCalledTimes(1)
+  expect(
+    compatibility.getByText('Додайте щонайменше одне сумісне авто.'),
+  ).toBeVisible()
+  expect(partMocks.update).not.toHaveBeenCalled()
+  expect(partMocks.replaceCompatibilities).not.toHaveBeenCalled()
 })
 
 it('opens part editing as a standalone page and returns to the card', async () => {

@@ -169,6 +169,9 @@ export const partFormMessages = defineMessages({
     quantityInStock: 'Кількість на складі',
     compatFromSourceLocked: 'З авто-джерела.',
     compatReadOnlyRow: 'Лише перегляд.',
+    compatRequired: 'Додайте щонайменше одне сумісне авто.',
+    compatSaveInvalid:
+      'Дані запчастини збережено. Перевірте марку, модель і роки сумісності.',
     reloadCompatibility: 'Оновити дані сумісності',
     compatSaveFailed:
       'Дані запчастини збережено. Не вдалося підтвердити збереження сумісності.',
@@ -362,6 +365,9 @@ export const partFormMessages = defineMessages({
     quantityInStock: 'Quantity in the warehouse',
     compatFromSourceLocked: 'From the source vehicle.',
     compatReadOnlyRow: 'Read only.',
+    compatRequired: 'Add at least one compatible vehicle.',
+    compatSaveInvalid:
+      'Part details were saved. Check the make, model and compatibility years.',
     reloadCompatibility: 'Reload compatibility',
     compatSaveFailed:
       'Part details were saved. Could not confirm that compatibility was saved.',
@@ -553,6 +559,9 @@ export const partFormMessages = defineMessages({
     quantityInStock: 'Ilość w magazynie',
     compatFromSourceLocked: 'Z pojazdu źródłowego.',
     compatReadOnlyRow: 'Tylko do odczytu.',
+    compatRequired: 'Dodaj co najmniej jeden zgodny pojazd.',
+    compatSaveInvalid:
+      'Dane części zostały zapisane. Sprawdź markę, model i lata kompatybilności.',
     reloadCompatibility: 'Odśwież kompatybilność',
     compatSaveFailed:
       'Dane części zostały zapisane. Nie udało się potwierdzić zapisu kompatybilności.',
