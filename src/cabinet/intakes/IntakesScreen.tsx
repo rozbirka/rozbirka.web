@@ -2023,7 +2023,6 @@ function PartForm({
                 {tp('addCar')}
               </Button>
             </div>
-            <Notice tone="warn">{tp('compatOnlyOnCreate')}</Notice>
           </SectionPanel>
 
           {canPlace ? (

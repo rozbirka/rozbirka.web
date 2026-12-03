@@ -1,5 +1,5 @@
 import type { VehicleEquipmentSelection } from '@/api/equipment'
-import type { PartCompatibilityInput } from '@/api/parts'
+import type { PartCompatibilityInput, PartCompatibilityItem } from '@/api/parts'
 import { SOURCE_LOCALE, translate, type Locale } from '@/i18n'
 import { compatibilityMessages } from './compatibility-messages'
 
@@ -140,4 +140,77 @@ export function compatibilityInputs(
       yearTo: year(yearToText(row)),
     }
   })
+}
+
+export function isEditableCompatibility(item: PartCompatibilityItem): boolean {
+  return item.isEditable ?? item.evidenceType.toLowerCase() === 'manual'
+}
+
+export function isDonorCompatibility(item: PartCompatibilityItem): boolean {
+  return item.evidenceType.toLowerCase() === 'donorobservation'
+}
+
+function storedRow(item: PartCompatibilityItem): CompatibilityRow {
+  return {
+    key: item.id,
+    equipmentTypeId: item.equipmentTypeId,
+    ...(item.makeId ? { makeId: item.makeId } : {}),
+    modelId: item.modelId ?? undefined,
+    generationId: item.generationId ?? undefined,
+    brand: item.makeName ?? '',
+    model: item.modelName ?? '',
+    generation: item.generationName ?? '',
+    yearFrom: item.yearFrom == null ? '' : String(item.yearFrom),
+    yearTo: item.yearTo == null ? '' : String(item.yearTo),
+  }
+}
+
+export function editableCompatibility(items: PartCompatibilityItem[]) {
+  return new Map(
+    items
+      .filter(isEditableCompatibility)
+      .map((item) => [item.id, { item, row: storedRow(item) }]),
+  )
+}
+
+export function replacementCompatibilityInputs(
+  rows: CompatibilityRow[],
+  initial: ReturnType<typeof editableCompatibility>,
+): PartCompatibilityInput[] {
+  return rows.flatMap((row) => {
+    const original = initial.get(row.key)
+    if (original?.row !== row) return compatibilityInputs([row])
+    const { item } = original
+    return [
+      {
+        equipmentTypeId: item.equipmentTypeId,
+        makeId: item.makeId,
+        modelId: item.modelId,
+        generationId: item.generationId ?? null,
+        yearFrom: item.yearFrom ?? null,
+        yearTo: item.yearTo ?? null,
+      },
+    ]
+  })
+}
+
+export function matchesSavedCompatibility(
+  items: PartCompatibilityItem[],
+  inputs: PartCompatibilityInput[],
+): boolean {
+  const key = (input: PartCompatibilityInput) =>
+    JSON.stringify([
+      input.equipmentTypeId,
+      input.makeId ?? null,
+      input.modelId ?? null,
+      input.generationId ?? null,
+      input.yearFrom ?? null,
+      input.yearTo ?? null,
+    ])
+  const saved = new Set(items.filter(isEditableCompatibility).map(key))
+  const expected = new Set(inputs.map(key))
+  return (
+    saved.size === expected.size &&
+    [...expected].every((item) => saved.has(item))
+  )
 }
