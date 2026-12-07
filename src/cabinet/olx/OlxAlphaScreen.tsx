@@ -6,7 +6,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router'
-import { LoaderCircle, Settings } from 'lucide-react'
+import { Download, LoaderCircle, Settings, Upload } from 'lucide-react'
 import {
   Button,
   DateValue,
@@ -667,20 +667,34 @@ function OlxWorkspace({
             <>
               <nav
                 aria-label={ti('queueType')}
-                className="rz-tabs w-fit max-w-full"
+                className="rz-seg w-fit max-w-full flex-wrap"
               >
-                <Link
-                  to={queueHref}
-                  aria-current={importingQueue ? undefined : 'page'}
-                >
-                  {ti('publicationQueue')}
-                </Link>
-                <Link
-                  to={importQueueHref}
-                  aria-current={importingQueue ? 'page' : undefined}
-                >
-                  {ti('importQueue')}
-                </Link>
+                {[
+                  {
+                    href: queueHref,
+                    label: ti('publicationQueue'),
+                    current: !importingQueue,
+                    Icon: Upload,
+                  },
+                  {
+                    href: importQueueHref,
+                    label: ti('importQueue'),
+                    current: importingQueue,
+                    Icon: Download,
+                  },
+                ].map(({ href, label, current, Icon }) => (
+                  <Button
+                    key={href}
+                    asChild
+                    variant="quiet"
+                    className="flex-1 justify-center aria-[current=page]:bg-app-selected aria-[current=page]:text-app-strong"
+                  >
+                    <Link to={href} aria-current={current ? 'page' : undefined}>
+                      <Icon aria-hidden />
+                      {label}
+                    </Link>
+                  </Button>
+                ))}
               </nav>
               {importingQueue ? (
                 <OlxImportQueue
