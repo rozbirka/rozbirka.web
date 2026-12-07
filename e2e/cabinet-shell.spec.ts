@@ -6885,9 +6885,9 @@ test('OLX OAuth import recovers the same stock card after a lost response', asyn
   await page.getByRole('link', { name: 'Імпорт з OLX', exact: true }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: title, exact: true }).click()
-  const advertDetails = page.getByRole('dialog', { name: 'Оголошення OLX' })
-  await advertDetails.getByRole('button', { name: 'Додати на склад' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Імпорт запчастин з OLX' })
+  const advertDetails = page.getByRole('dialog', { name: title, exact: true })
+  // The import tab opens the advert straight into its import form.
+  const sheet = advertDetails
   await expect(
     sheet.getByRole('button', { name: /Партія на складі/ }),
   ).toHaveCount(0)
@@ -6900,7 +6900,7 @@ test('OLX OAuth import recovers the same stock card after a lost response', asyn
   await expect(sheet.getByText(/Не вдалося створити запчастину/)).toBeVisible()
   await confirm.click()
   await expect(
-    page.getByText('Це оголошення вже прив’язано до запчастини.'),
+    page.getByText('Цю запчастину вже імпортовано з OLX.'),
   ).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'Відкрити запчастину' }),
@@ -6934,6 +6934,7 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
     { id: '741000103', title: 'Диск для масового імпорту' },
     { id: '741000104', title: 'Крило для масового імпорту' },
   ].map((advert) => ({ ...advert, status: 'active', linkedPart: null }))
+  const detailReads: string[] = []
   let started = false
   let finished = false
   const extraImports = Array.from({ length: 7 }, (_, index) => ({
@@ -6954,13 +6955,13 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
     items: [
       {
         advertId: adverts[0]?.id,
-        quantity: 2,
+        quantity: 1,
         status: finished ? 'imported' : 'processing',
         partId: finished ? importedPart : null,
       },
       {
         advertId: adverts[1]?.id,
-        quantity: 2,
+        quantity: 1,
         status: finished ? 'existing' : 'queued',
         partId: finished ? existingPart : null,
       },
@@ -6972,7 +6973,7 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
       },
       {
         advertId: adverts[3]?.id,
-        quantity: 2,
+        quantity: 1,
         status: finished ? 'failed' : 'queued',
         error: finished ? 'OLX_IMPORT_PHOTO_UNAVAILABLE' : null,
       },
@@ -7009,6 +7010,27 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
       return fulfillData(route, { items: adverts, page: 1, hasMore: false })
     if (path.endsWith('/live/adverts/local'))
       return fulfillData(route, { items: [], page: 1, hasMore: false })
+    const advert = adverts.find(({ id }) =>
+      path.endsWith(`/live/adverts/${id}`),
+    )
+    if (advert) {
+      detailReads.push(advert.id)
+      return fulfillData(route, {
+        advert,
+        categoryName: 'Автозапчастини / Оптика',
+        description: `Опис деталі ${advert.title}`,
+        photos: [],
+        attributes: [
+          { code: 'state', label: 'state', values: ['used'] },
+          {
+            code: 'compatibility_list',
+            label: 'compatibility_list',
+            values: ['Volkswagen ID.4'],
+          },
+        ],
+        contactName: 'Контакт з OLX',
+      })
+    }
     if (path.endsWith('/live/import-jobs') && request.method() === 'POST') {
       expect(started).toBe(false)
       expect(request.postDataJSON()).toEqual({
@@ -7016,7 +7038,7 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
         expectedAccountId: accountId,
         items: adverts.map(({ id }, index) => ({
           advertId: id,
-          quantity: index === 2 ? 5 : 2,
+          quantity: index === 2 ? 5 : 1,
         })),
       })
       started = true
@@ -7060,19 +7082,42 @@ test('OLX bulk import opens the durable queue with per-advert results', async ({
   await page.getByRole('button', { name: 'Імпортувати вибрані' }).click()
   const sheet = page.getByRole('dialog', { name: 'Масовий імпорт з OLX' })
   await expect(
+    sheet.getByText('Опис деталі Фара для масового імпорту'),
+  ).toBeVisible()
+  await expect(sheet.getByText('Вживана')).toBeVisible()
+  await expect(sheet.getByText('Volkswagen ID.4')).toBeVisible()
+  await expect(sheet.getByText('Контакт з OLX')).toHaveCount(0)
+  expect(detailReads).toEqual([adverts[0]?.id])
+  await sheet
+    .getByRole('button', { name: /^Бампер для масового імпорту/ })
+    .click()
+  await expect(
+    sheet.getByText('Опис деталі Бампер для масового імпорту'),
+  ).toBeVisible()
+  expect(detailReads).toEqual([adverts[0]?.id, adverts[1]?.id])
+  await expect(
     sheet.getByRole('button', { name: /Партія на складі/ }),
   ).toHaveCount(0)
+  await expect(
+    sheet.getByRole('textbox', { name: 'Кількість для всіх запчастин' }),
+  ).toHaveCount(0)
   await sheet
-    .getByRole('textbox', { name: 'Кількість для всіх запчастин' })
-    .fill('2')
-  await sheet
-    .getByRole('textbox', { name: 'Кількість для оголошення № 741000103' })
+    .getByRole('textbox', { name: 'Кількість · Диск для масового імпорту' })
     .fill('5')
   expect(started).toBe(false)
   await sheet.getByRole('button', { name: 'Додати на склад' }).click()
   await expect(page).toHaveURL(
     new RegExp(`/olx/queue\\?view=import&job=${jobId}$`),
   )
+  const queueNavigation = page.getByRole('navigation', {
+    name: 'Тип завдання OLX',
+  })
+  await expect(
+    queueNavigation.getByRole('link', { name: 'Імпорт', exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(
+    queueNavigation.getByRole('link', { name: 'Публікація', exact: true }),
+  ).toHaveAttribute('href', '/app/koval/olx/queue')
   await expect(
     page.getByRole('progressbar', { name: 'Опрацьовано 0 з 4' }),
   ).toBeVisible()

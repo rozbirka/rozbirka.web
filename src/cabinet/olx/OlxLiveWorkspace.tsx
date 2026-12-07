@@ -48,7 +48,15 @@ import type {
 } from '@/api/olx-live'
 import { commonMessages, useFormat, useLocale, useT } from '@/i18n'
 import { olxLiveMessages } from './olx-live-messages'
-import { OlxAdvertDetailsPanel } from './OlxAdvertDetailsPanel'
+import {
+  OlxAdvertDetailsLoader,
+  OlxAdvertDetailsPanel,
+  OlxAdvertDetailsPlaceholder,
+} from './OlxAdvertDetailsPanel'
+import {
+  OlxImportPartPreview,
+  OlxImportPartSkeleton,
+} from './OlxImportPartPreview'
 import { OlxImportBatchForm, OlxImportPartForm } from './OlxImportPartForm'
 import { canImportOlxAdvert } from './olx-import-eligibility'
 import { olxImportMessages } from './olx-import-messages'
@@ -219,6 +227,8 @@ export function OlxLiveWorkspace({
     ReadonlyMap<string, OlxAdvert>
   >(() => new Map())
   const [importBatch, setImportBatch] = useState<OlxAdvert[] | null>(null)
+  const [importBatchActions, setImportBatchActions] =
+    useState<HTMLDivElement | null>(null)
   const importBatchTrigger = useRef<HTMLElement | null>(null)
   const [batch, setBatch] = useState<{
     mode: BulkMode
@@ -250,6 +260,8 @@ export function OlxLiveWorkspace({
     ? (current?.adverts.find((item) => item.id === selectedAdvert.id) ??
       selectedAdvert)
     : null
+  const importPreviewAdvert =
+    bulkImport && !importing && !imported ? activeAdvert : null
   const activePartId = canReadParts
     ? (activeAdvert?.linkedPart?.partId ?? null)
     : null
@@ -261,6 +273,9 @@ export function OlxLiveWorkspace({
       : null
   const canImportActive =
     canImport && accountId && activeAdvert && canImportOlxAdvert(activeAdvert)
+  // The import tab opens an advert straight into its import form: stock and
+  // quantity sit under the advert's data, so one click adds the part.
+  const directImport = Boolean(bulkImport && canImportActive && !imported)
 
   function resetImport() {
     returnToImportTrigger.current = false
@@ -987,8 +1002,11 @@ export function OlxLiveWorkspace({
       {bulkImport && importBatch && accountId && (
         <Sheet
           open
+          size="lg"
           title={ti(fillMissingFields ? 'completeImport' : 'batchTitle')}
+          description={ti('advertsCount', { count: importBatch.length })}
           pending={editorBusy}
+          footer={<div ref={setImportBatchActions} className="contents" />}
           onOpenChange={(open) => {
             if (!open) setImportBatch(null)
           }}
@@ -1002,6 +1020,8 @@ export function OlxLiveWorkspace({
             accountId={accountId}
             adverts={importBatch}
             fillMissingFields={fillMissingFields}
+            queueHref={bulkImport.queueHref}
+            actionsTarget={importBatchActions}
             accountingCurrency={currency}
             onBack={() => setImportBatch(null)}
             onPendingChange={setEditorBusy}
@@ -1045,7 +1065,7 @@ export function OlxLiveWorkspace({
       {(canReadParts || isAdvertOpen) && (
         <Sheet
           open={preparing || isAdvertOpen}
-          size={isAdvertOpen ? 'md' : 'lg'}
+          size={isAdvertOpen && !importing ? 'md' : 'lg'}
           className={
             editorPartId !== null || isAdvertOpen
               ? ''
@@ -1054,18 +1074,42 @@ export function OlxLiveWorkspace({
           title={
             importing
               ? ti('title')
-              : activeAdvert
-                ? tp('listingTitle')
-                : partId
-                  ? tp('title')
-                  : t('prepare')
+              : importPreviewAdvert
+                ? importPreviewAdvert.title
+                : activeAdvert
+                  ? tp('listingTitle')
+                  : partId
+                    ? tp('title')
+                    : t('prepare')
           }
           description={
-            activeAdvert?.title ?? (partId ? undefined : t('prepareHint'))
+            importPreviewAdvert ? (
+              <span className="inline-flex flex-wrap items-center gap-x-2">
+                <span>{ti('importTab')}</span>
+                {importPreviewAdvert.url && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <a
+                      href={importPreviewAdvert.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1"
+                    >
+                      {tp('open')}
+                      <ExternalLink aria-hidden className="size-3.5" />
+                    </a>
+                  </>
+                )}
+              </span>
+            ) : (
+              (activeAdvert?.title ?? (partId ? undefined : t('prepareHint')))
+            )
           }
           pending={editorBusy}
           footer={
-            !importing && (editorPartId !== null || isAdvertOpen) ? (
+            importing || directImport ? (
+              <div ref={setEditorActions} className="contents" />
+            ) : editorPartId !== null || isAdvertOpen ? (
               <>
                 <Button
                   variant="quiet"
@@ -1082,7 +1126,7 @@ export function OlxLiveWorkspace({
                   {tc(activeAdvert ? 'close' : 'back')}
                 </Button>
                 <div ref={setEditorActions} className="contents" />
-                {!editorPartId && activeAdvert?.url && (
+                {!bulkImport && !editorPartId && activeAdvert?.url && (
                   <Button
                     asChild
                     variant={canImportActive ? 'ghost' : 'primary'}
@@ -1095,6 +1139,11 @@ export function OlxLiveWorkspace({
                       <ExternalLink aria-hidden />
                       {tp('open')}
                     </a>
+                  </Button>
+                )}
+                {bulkImport && !imported && activePartHref && (
+                  <Button asChild>
+                    <Link to={activePartHref}>{ti('openPart')}</Link>
                   </Button>
                 )}
                 {canImportActive && (
@@ -1155,25 +1204,61 @@ export function OlxLiveWorkspace({
               </Notice>
             </div>
           )}
-          {activeAdvert && !importing && (
-            <OlxAdvertDetailsPanel
+          {activeAdvert && (
+            <OlxAdvertDetailsLoader
               key={JSON.stringify([accountId, activeAdvert.id])}
-              advert={activeAdvert}
+              id={activeAdvert.id}
               accountId={accountId}
-            />
+            >
+              {(read) =>
+                directImport && accountId ? (
+                  <OlxImportPartForm
+                    accountId={accountId}
+                    advert={activeAdvert}
+                    read={read}
+                    actionsTarget={editorActions}
+                    accountingCurrency={currency}
+                    backLabel={tc('close')}
+                    onBack={() => {
+                      setSelectedAdvert(null)
+                      resetImport()
+                    }}
+                    onPendingChange={setEditorBusy}
+                    onImported={finishImport}
+                  />
+                ) : importing && accountId ? (
+                  <div ref={focusImportView} tabIndex={-1}>
+                    <OlxImportPartForm
+                      accountId={accountId}
+                      advert={activeAdvert}
+                      read={read}
+                      actionsTarget={editorActions}
+                      accountingCurrency={currency}
+                      onBack={backFromImport}
+                      onPendingChange={setEditorBusy}
+                      onImported={finishImport}
+                    />
+                  </div>
+                ) : bulkImport ? (
+                  read.details ? (
+                    <OlxImportPartPreview
+                      details={read.details}
+                      differentCurrency={false}
+                    />
+                  ) : (
+                    <OlxAdvertDetailsPlaceholder read={read}>
+                      <OlxImportPartSkeleton />
+                    </OlxAdvertDetailsPlaceholder>
+                  )
+                ) : (
+                  <OlxAdvertDetailsPanel advert={activeAdvert} read={read} />
+                )
+              }
+            </OlxAdvertDetailsLoader>
           )}
-          {importing && activeAdvert && accountId ? (
-            <div ref={focusImportView} tabIndex={-1}>
-              <OlxImportPartForm
-                accountId={accountId}
-                advert={activeAdvert}
-                accountingCurrency={currency}
-                onBack={backFromImport}
-                onPendingChange={setEditorBusy}
-                onImported={finishImport}
-              />
-            </div>
-          ) : imported ? null : editorPartId ? (
+          {importing ||
+          imported ||
+          (bulkImport && activeAdvert) ? null : editorPartId ? (
             <OlxPreparationPanel
               key={editorPartId}
               id={editorPartId}

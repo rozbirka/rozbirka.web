@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   olxLiveApi,
   type OlxAdvert,
@@ -17,7 +17,7 @@ import {
   Skeleton,
   StatusPill,
 } from '@/components/app'
-import { commonMessages, useT } from '@/i18n'
+import { commonMessages, useLocale, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { olxAdvertDetailsMessages } from './olx-advert-details-messages'
 import {
@@ -26,23 +26,30 @@ import {
   olxLiveMessages,
 } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
+import {
+  olxPartAttributeLabel,
+  olxPartAttributeValue,
+} from './olx-part-attribute-labels'
 
-export function OlxAdvertDetailsPanel({
-  advert,
+export interface OlxAdvertDetailsRead {
+  details: OlxAdvertDetails | null
+  failed: boolean
+  retry: () => void
+}
+
+export function OlxAdvertDetailsLoader({
+  id,
   accountId,
+  children,
 }: {
-  advert: OlxAdvert
+  id: string
   accountId: string | undefined
+  children: (read: OlxAdvertDetailsRead) => ReactNode
 }) {
-  const t = useT(olxAdvertDetailsMessages)
-  const tl = useT(olxLiveMessages)
-  const tp = useT(olxPublicationMessages)
-  const tc = useT(commonMessages)
   const [attempt, setAttempt] = useState(0)
   const [details, setDetails] = useState<OlxAdvertDetails | null>(null)
   const [failed, setFailed] = useState(false)
   const [tenantSignal] = useState(() => tenantRequestScope.signal)
-  const id = advert.id
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,6 +65,26 @@ export function OlxAdvertDetailsPanel({
     return () => controller.abort()
   }, [id, accountId, attempt, tenantSignal])
 
+  return children({
+    details,
+    failed,
+    retry: () => {
+      setFailed(false)
+      setAttempt((current) => current + 1)
+    },
+  })
+}
+
+export function OlxAdvertDetailsPanel({
+  advert,
+  read,
+}: {
+  advert: OlxAdvert
+  read: OlxAdvertDetailsRead
+}) {
+  const tl = useT(olxLiveMessages)
+  const tp = useT(olxPublicationMessages)
+  const { details } = read
   const listing = details?.advert ?? advert
 
   return (
@@ -85,68 +112,81 @@ export function OlxAdvertDetailsPanel({
           </Fact>
         </FactList>
       </SectionPanel>
-      {failed ? (
-        <Notice
-          tone="warn"
-          action={
-            <Button
-              size="sm"
-              onClick={() => {
-                setFailed(false)
-                setAttempt((current) => current + 1)
-              }}
-            >
-              {tc('retry')}
-            </Button>
-          }
-        >
-          {t('error')}
-        </Notice>
-      ) : details ? (
+      {details ? (
         <AdvertContent details={details} />
       ) : (
-        <AdvertContentSkeleton />
+        <OlxAdvertDetailsPlaceholder read={read} />
       )}
     </div>
   )
 }
 
-function AdvertContentSkeleton() {
+export function OlxAdvertDetailsPlaceholder({
+  read,
+  children,
+}: {
+  read: OlxAdvertDetailsRead
+  children?: ReactNode
+}) {
   const t = useT(olxAdvertDetailsMessages)
+  const tc = useT(commonMessages)
+
+  if (read.failed) {
+    return (
+      <Notice
+        tone="warn"
+        action={
+          <Button size="sm" onClick={read.retry}>
+            {tc('retry')}
+          </Button>
+        }
+      >
+        {t('error')}
+      </Notice>
+    )
+  }
+
   return (
     <>
       <p className="sr-only" role="status">
         {t('loading')}
       </p>
-      <div aria-hidden className="grid min-w-0 gap-4">
-        <SectionPanel title={t('photos')} headingLevel={3} variant="plain">
-          <PhotoStripSkeleton variant="compact" />
-        </SectionPanel>
-        <SectionPanel title={t('description')} headingLevel={3} variant="plain">
-          <div className="grid gap-3">
-            <Skeleton className="w-full" />
-            <Skeleton className="w-5/6" />
-            <Skeleton className="w-1/2" />
-          </div>
-        </SectionPanel>
-        <SectionPanel title={t('details')} headingLevel={3} variant="plain">
-          <FactList columns={2}>
-            {(['category', 'city', 'contactName', 'createdAt'] as const).map(
-              (label) => (
-                <Fact key={label} label={t(label)}>
-                  <Skeleton className="my-1.5 w-3/5" />
-                </Fact>
-              ),
-            )}
-          </FactList>
-        </SectionPanel>
-      </div>
+      {children ?? (
+        <div aria-hidden className="grid min-w-0 gap-4">
+          <SectionPanel title={t('photos')} headingLevel={3} variant="plain">
+            <PhotoStripSkeleton variant="compact" />
+          </SectionPanel>
+          <SectionPanel
+            title={t('description')}
+            headingLevel={3}
+            variant="plain"
+          >
+            <div className="grid gap-3">
+              <Skeleton className="w-full" />
+              <Skeleton className="w-5/6" />
+              <Skeleton className="w-1/2" />
+            </div>
+          </SectionPanel>
+          <SectionPanel title={t('details')} headingLevel={3} variant="plain">
+            <FactList columns={2}>
+              {(['category', 'city', 'contactName', 'createdAt'] as const).map(
+                (label) => (
+                  <Fact key={label} label={t(label)}>
+                    <Skeleton className="my-1.5 w-3/5" />
+                  </Fact>
+                ),
+              )}
+            </FactList>
+          </SectionPanel>
+        </div>
+      )}
     </>
   )
 }
 
 function AdvertContent({ details }: { details: OlxAdvertDetails }) {
   const t = useT(olxAdvertDetailsMessages)
+  const { locale } = useLocale()
   const values = [
     ['category', details.categoryName ?? details.categoryId],
     ['city', details.cityName ?? details.cityId],
@@ -224,10 +264,16 @@ function AdvertContent({ details }: { details: OlxAdvertDetails }) {
               return (
                 <Fact
                   key={code}
-                  label={compatibility ? t('compatibility') : label}
+                  label={olxPartAttributeLabel(code, label, locale)}
                 >
                   {names.length > 0 && (
-                    <span className="wrap-anywhere">{names.join(', ')}</span>
+                    <span className="wrap-anywhere">
+                      {names
+                        .map((value) =>
+                          olxPartAttributeValue(code, value.trim(), locale),
+                        )
+                        .join(', ')}
+                    </span>
                   )}
                   {missingNames && (
                     <span className="rz-caption block">

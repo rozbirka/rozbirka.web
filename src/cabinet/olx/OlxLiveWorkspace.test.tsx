@@ -41,6 +41,11 @@ const coreParts = vi.hoisted(() => ({
   compatibilities: vi.fn(),
 }))
 vi.mock('@/api/parts', () => ({ partsApi: coreParts }))
+const inventory = vi.hoisted(() => ({
+  getWarehouses: vi.fn(),
+  getZones: vi.fn(),
+}))
+vi.mock('@/api/inventory', () => ({ inventoryApi: inventory }))
 vi.mock('@/components/parts/PartSearchPicker', () => ({
   PartSearchPicker: ({
     onSelect,
@@ -78,6 +83,8 @@ beforeEach(() => {
   coreParts.get.mockResolvedValue(null)
   coreParts.categories.mockResolvedValue([])
   coreParts.compatibilities.mockResolvedValue({ items: [] })
+  inventory.getWarehouses.mockResolvedValue([])
+  inventory.getZones.mockResolvedValue([])
   account.connection.mockResolvedValue({
     available: true,
     connected: true,
@@ -265,7 +272,9 @@ it('loads the selected OLX advert details even when it is not linked to a part',
     categoryName: 'Запчастини / Фари',
     photos: ['https://ireland.apollo.olxcdn.com/advert.jpg'],
     attributes: [
-      { code: 'state', label: 'Стан', values: ['Вживане'] },
+      { code: 'state', label: 'state', values: ['used'] },
+      { code: 'parts_type', label: 'parts_type', values: ['original'] },
+      { code: 'part_number', label: 'part_number', values: ['1EA915684D'] },
       {
         code: 'compatibility_list',
         label: 'Список сумісності',
@@ -287,7 +296,15 @@ it('loads the selected OLX advert details even when it is not linked to a part',
   expect(await drawer.findByText('Фара з цілими кріпленнями.')).toBeVisible()
   expect(drawer.getByText('Запчастини / Фари')).toBeVisible()
   expect(drawer.getByText('Львів')).toBeVisible()
-  expect(drawer.getByText('Вживане')).toBeVisible()
+  expect(drawer.getByText('Стан деталі')).toBeVisible()
+  expect(drawer.getByText('Вживана')).toBeVisible()
+  expect(drawer.getByText('Тип запчастини')).toBeVisible()
+  expect(drawer.getByText('Оригінал')).toBeVisible()
+  expect(drawer.getByText('OEM-код')).toBeVisible()
+  expect(drawer.getByText('1EA915684D')).toBeVisible()
+  expect(
+    drawer.queryByText(/^(state|used|parts_type|original|part_number)$/),
+  ).toBeNull()
   expect(drawer.getByText('Сумісні авто')).toBeVisible()
   expect(drawer.getByText('Volkswagen ID.4')).toBeVisible()
   expect(drawer.getByText('Деякі назви моделей недоступні')).toBeVisible()
@@ -309,10 +326,44 @@ it('loads the selected OLX advert details even when it is not linked to a part',
 it.each(['active', 'unpaid', 'limited'])(
   'imports a %s advert directly from its details',
   async (status) => {
+    const advert = { id: '123', title: 'Фара на OLX', status }
     api.adverts.mockResolvedValue({
-      items: [{ id: '123', title: 'Фара на OLX', status }],
+      items: [advert],
       hasMore: false,
     })
+    api.advertDetails.mockResolvedValue({
+      advert,
+      description: 'Фара з цілими кріпленнями.',
+      categoryName: 'Запчастини / Фари',
+      photos: ['https://ireland.apollo.olxcdn.com/advert.jpg'],
+      attributes: [
+        { code: 'state', label: 'Стан', values: ['new'] },
+        {
+          code: 'compatibility_list',
+          label: 'Сумісність',
+          values: ['Volkswagen ID.4'],
+        },
+      ],
+    })
+    inventory.getWarehouses.mockResolvedValue([
+      { id: 'default', isActive: true, isSystemDefault: true },
+    ])
+    inventory.getZones.mockResolvedValue([
+      {
+        id: '1',
+        warehouseId: 'other',
+        warehouseName: 'Інший склад',
+        isActive: true,
+        isSystemUnassigned: true,
+      },
+      {
+        id: '2',
+        warehouseId: 'default',
+        warehouseName: 'Основний склад',
+        isActive: true,
+        isSystemUnassigned: true,
+      },
+    ])
     api.importAdvert.mockResolvedValue({
       partId: 'imported-part',
       advertId: '123',
@@ -332,6 +383,20 @@ it.each(['active', 'unpaid', 'limited'])(
     const drawer = within(screen.getByRole('dialog'))
     fireEvent.click(drawer.getByRole('button', { name: 'Додати на склад' }))
     expect(api.importAdvert).not.toHaveBeenCalled()
+    expect(await drawer.findByText('Фара з цілими кріпленнями.')).toBeVisible()
+    expect(drawer.getByText('Фари')).toHaveAttribute(
+      'title',
+      'Запчастини / Фари',
+    )
+    expect(drawer.getByText('Нова')).toBeVisible()
+    expect(drawer.getByText('Volkswagen ID.4')).toBeVisible()
+    expect(drawer.getByRole('heading', { name: 'Склад' })).toBeVisible()
+    expect(await drawer.findByText('Основний склад')).toBeVisible()
+    expect(drawer.getByText('Без зони')).toBeVisible()
+    expect(
+      drawer.getByRole('region', { name: 'Фото запчастини' }),
+    ).toBeVisible()
+    expect(api.advertDetails).toHaveBeenCalledTimes(1)
     expect(
       drawer.getByRole('textbox', { name: 'Кількість на складі' }),
     ).toHaveValue('1')
@@ -339,7 +404,9 @@ it.each(['active', 'unpaid', 'limited'])(
     fireEvent.click(drawer.getByRole('button', { name: 'Додати на склад' }))
 
     expect(
-      await drawer.findByText('Запчастину імпортовано й прив’язано до OLX.'),
+      await drawer.findByText(
+        'Запчастину імпортовано з OLX і додано на склад.',
+      ),
     ).toBeVisible()
     expect(
       drawer.getByRole('link', { name: 'Відкрити запчастину' }),
@@ -360,6 +427,7 @@ it('does not show import in advert details without import permission', async () 
   })
   render(<OlxLiveWorkspace canReadParts accountId="seller-1" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Фара на OLX' }))
+  await waitFor(() => expect(api.advertDetails).toHaveBeenCalled())
   expect(screen.queryByRole('button', { name: 'Додати на склад' })).toBeNull()
 })
 
