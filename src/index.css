@@ -95,14 +95,6 @@
   --ease-rz-out: var(--rz-ease-out);
 }
 
-@font-face {
-  font-family: 'Visuelt Hero';
-  src: url('/fonts/VisueltPro-Hero.woff2') format('woff2');
-  font-weight: 300;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* Redesign type: Manrope for text, JetBrains Mono for codes and labels.
    Self-hosted like Visuelt so no screen waits on a third-party font host. */
 @font-face {
