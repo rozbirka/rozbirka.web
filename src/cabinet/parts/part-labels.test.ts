@@ -49,6 +49,23 @@ it('shows the immutable released shelf path in sale history without exposing ids
   expect(historyDetails('{"released_placements":[null,3,{}]}')).toEqual([])
 })
 
+it.each([
+  [null, '1000'],
+  ['USD', '1000\u00a0$'],
+  ['CAD', '1000\u00a0CAD'],
+])(
+  'shows a single price in sale history with currency %s',
+  (currency, price) => {
+    expect(
+      historyDetails(
+        '{"quantity":1,"unit_price":1000,"total_price":1000}',
+        'uk',
+        currency,
+      ),
+    ).toEqual(['кількість 1', `ціна ${price}`])
+  },
+)
+
 it('translates filter vocabulary regardless of server casing', () => {
   expect(conditionLabel('Good')).toBe('Хороший')
   expect(conditionLabel('Fair')).toBe('Задовільний')

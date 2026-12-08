@@ -1,19 +1,12 @@
 import type { ReactNode } from 'react'
-import { currencyName, parseCurrency } from '@/i18n/currencies'
+import {
+  currencyName,
+  currencySymbolOrCode,
+  parseCurrency,
+} from '@/i18n/currencies'
 import { formatDate, formatMoney, formatNumber } from '@/i18n/format'
 import { useLocale } from '@/i18n/LocaleProvider'
 import { cn } from '@/lib/utils'
-
-/**
- * Legacy suffixes kept for existing screens. Currency-aware screens pass
- * `currencyDisplay="code"`: ISO code and per-currency precision (CAD and USD
- * share `$`, so symbols cannot carry the new currencies).
- */
-const currencyLabel: Record<string, string> = {
-  UAH: '₴',
-  USD: '$',
-  EUR: '€',
-}
 
 /**
  * Money. Grouped digits, tabular figures so columns line up, and the currency
@@ -55,7 +48,7 @@ export function Amount({
 
   const suffix =
     currencyDisplay === 'symbol' && currency
-      ? (currencyLabel[currency] ?? currency)
+      ? currencySymbolOrCode(currency)
       : ''
   // The ISO code is read letter by letter; the currency's name, said after
   // the amount, is what a screen reader user actually needs.

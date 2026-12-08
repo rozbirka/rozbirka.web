@@ -16,6 +16,24 @@ export function splitRecipientName(value: string): RecipientName {
   }
 }
 
+export function suggestRecipientName(
+  label: string | null,
+): Pick<RecipientName, 'lastName' | 'firstName'> | null {
+  const value = label?.trim() ?? ''
+  const words = value.split(/\s+/)
+  // A customer label can also contain a note, a phone number or a nickname.
+  if (
+    words.length > 3 ||
+    !words.every((word) =>
+      /^\p{L}[\p{L}\p{M}]*(?:[’'ʼ-]\p{L}[\p{L}\p{M}]*)*$/u.test(word),
+    )
+  ) {
+    return null
+  }
+  const { lastName, firstName } = splitRecipientName(value)
+  return { lastName, firstName }
+}
+
 export const recipientFullName = (value: RecipientName): string =>
   [value.lastName, value.firstName, value.middleName]
     .map((part) => part.trim())

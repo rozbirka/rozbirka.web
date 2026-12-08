@@ -875,9 +875,7 @@ it('shows server-authoritative compatibility in the part overview', async () => 
   expect(within(card).getByText('2018')).toBeVisible()
   expect(within(card).getByText('—')).toBeVisible()
   expect(within(card).queryByText('undefined')).not.toBeInTheDocument()
-  // The donor row is Core's own, and the screen says so rather than offering
-  // an edit that would be refused.
-  expect(within(card).getByText('авто-джерело, не редагується')).toBeVisible()
+  expect(card).not.toHaveTextContent('авто-джерело, не редагується')
   expect(screen.queryByLabelText('Марка')).not.toBeInTheDocument()
 })
 
@@ -3810,6 +3808,7 @@ it('shows reservation data without unsupported actions, amounts or delivery plac
 
 it('groups history by day and narrows it to what was asked for', async () => {
   const user = userEvent.setup()
+  cabinetMock.tenant.accountingCurrency = 'UAH'
   partMocks.get.mockResolvedValue({
     id: 'part-1',
     name: 'Bumper',
@@ -3836,7 +3835,7 @@ it('groups history by day and narrows it to what was asked for', async () => {
       {
         id: 'e1',
         eventType: 'sold',
-        data: '{"quantity":2}',
+        data: '{"quantity":2,"unit_price":1000,"total_price":2000}',
         createdAt: '2026-09-19T14:48:00Z',
         user: { id: 'u1', name: 'Олег Ткач' },
         order: { id: 'o-1037', number: 1037 },
@@ -3874,6 +3873,7 @@ it('groups history by day and narrows it to what was asked for', async () => {
   // Two days, and the two events of the second one share a single heading.
   expect(within(card).getByText('19.09.2026')).toBeVisible()
   expect(within(card).getAllByText('02.08.2026')).toHaveLength(1)
+  expect(within(card).getByText('кількість 2 · ціна 1000 ₴')).toBeVisible()
   // A before-and-after pair earns the arrow; a lone fact does not.
   expect(within(card).getByText('200')).toBeVisible()
   expect(within(card).getByText('180')).toBeVisible()
@@ -3942,6 +3942,9 @@ it('narrows the sales table to reserves or to sales', async () => {
   ).toBeVisible()
   expect(within(sales).getByText('Андрій Коваль')).toBeVisible()
   expect(within(sales).getByText('Олег Шевчук')).toBeVisible()
+  expect(
+    within(sales).getByText('Продано', { selector: '.rz-pill' }),
+  ).toHaveClass('rz-pill--danger')
 
   await user.click(within(sales).getByRole('button', { name: /У резерві/ }))
   expect(

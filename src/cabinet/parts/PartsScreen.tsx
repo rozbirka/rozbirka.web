@@ -2299,7 +2299,9 @@ function PartDetailScreen({
                                   ) : (
                                     <StatusPill
                                       tone={
-                                        row.kind === 'reserved' ? 'warn' : 'ok'
+                                        row.kind === 'reserved'
+                                          ? 'warn'
+                                          : 'danger'
                                       }
                                     >
                                       {row.kind === 'reserved'
@@ -2404,11 +2406,8 @@ function PartDetailScreen({
                           <span className="font-mono">
                             {yearSpan(item.yearFrom, item.yearTo, t)}
                           </span>
-                          {isDonorCompatibility(item) ? (
-                            <span className="rz-caption ml-2">
-                              {t('donorReadonly')}
-                            </span>
-                          ) : item.modelName === null ? (
+                          {!isDonorCompatibility(item) &&
+                          item.modelName === null ? (
                             <span className="rz-caption ml-2">
                               {t('anyModel')}
                             </span>
@@ -2478,7 +2477,11 @@ function PartDetailScreen({
                               event.data,
                             )
                             const change = historyChange(event.data)
-                            const facts = historyDetails(event.data, locale)
+                            const facts = historyDetails(
+                              event.data,
+                              locale,
+                              event.eventType === 'sold' ? partCurrency : null,
+                            )
                             return (
                               <li key={event.id}>
                                 <span aria-hidden className="rz-timeline__icon">

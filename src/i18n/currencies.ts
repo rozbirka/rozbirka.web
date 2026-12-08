@@ -19,6 +19,16 @@ export const SUPPORTED_CURRENCIES = [
 
 export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]
 
+const currencySymbols: Readonly<Partial<Record<string, string>>> = {
+  UAH: '₴',
+  USD: '$',
+  EUR: '€',
+}
+
+export function currencySymbolOrCode(currency: string): string {
+  return currencySymbols[currency] ?? currency
+}
+
 export interface CurrencyInfo {
   code: SupportedCurrency
   /** Minor-unit digits shown for amounts (ISO 4217); JPY has none. */
