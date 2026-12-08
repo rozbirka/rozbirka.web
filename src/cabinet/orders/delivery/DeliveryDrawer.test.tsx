@@ -336,7 +336,7 @@ it('preserves an explicit prepayment requirement for an already configured trust
   ).toBeChecked()
 })
 
-it('fills only the phone from customer search', async () => {
+it('offers to fill recipient names from the selected customer', async () => {
   vi.mocked(customersApi.search).mockResolvedValue([
     {
       id: 'customer-2',
@@ -360,6 +360,32 @@ it('fills only the phone from customer search', async () => {
   expect(screen.getByLabelText('Прізвище')).toHaveValue('')
   expect(screen.getByLabelText('Ім’я')).toHaveValue('')
   expect(screen.getByLabelText('Телефон')).toHaveValue('+380671234567')
+  await user.click(screen.getByRole('button', { name: 'Автозаповнення' }))
+  expect(screen.getByLabelText('Прізвище')).toHaveValue('Коваль')
+  expect(screen.getByLabelText('Ім’я')).toHaveValue('Олена')
+  expect(screen.getByLabelText('По батькові')).toHaveValue('')
+})
+
+it('offers the order customer’s single name and leaves the surname editable', async () => {
+  const user = userEvent.setup()
+  renderDrawer(null, { customerName: 'Олена' })
+
+  expect(screen.getByLabelText('Ім’я')).toHaveValue('')
+  const suggestion = screen.getByRole('button', { name: 'Автозаповнення' })
+  expect(
+    screen.getByLabelText('Телефон').compareDocumentPosition(suggestion) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    suggestion.compareDocumentPosition(
+      screen.getByRole('heading', { name: /Куди/ }),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  await user.click(suggestion)
+
+  expect(screen.getByLabelText('Ім’я')).toHaveValue('Олена')
+  expect(screen.getByLabelText('Прізвище')).toHaveValue('')
+  expect(screen.getByLabelText('Прізвище')).toHaveFocus()
 })
 
 it('requires a separate surname when the recipient only has a given name and sends surname first', async () => {
@@ -440,6 +466,9 @@ it('never derives postal recipient names from an arbitrary customer label', () =
   expect(screen.getByLabelText('Ім’я')).toHaveValue('')
   expect(screen.getByLabelText('По батькові')).toHaveValue('')
   expect(screen.getByLabelText('Телефон')).toHaveValue('+380503381172')
+  expect(
+    screen.queryByRole('button', { name: 'Автозаповнення' }),
+  ).not.toBeInTheDocument()
 })
 
 it('preserves manually entered recipient names when a customer is selected', async () => {
@@ -469,6 +498,9 @@ it('preserves manually entered recipient names when a customer is selected', asy
   expect(screen.getByLabelText('Ім’я')).toHaveValue('Владислав')
   expect(screen.getByLabelText('По батькові')).toHaveValue('Ігорович')
   expect(screen.getByLabelText('Телефон')).toHaveValue('+380634181690')
+  expect(
+    screen.queryByRole('button', { name: 'Автозаповнення' }),
+  ).not.toBeInTheDocument()
 })
 
 it('validates an unsaved delivery without configuring the ordinary order', async () => {

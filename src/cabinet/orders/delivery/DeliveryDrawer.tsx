@@ -26,7 +26,11 @@ import { hryvnia, uah } from './delivery-money'
 import { deliveryDrawerMessages } from './drawer-messages'
 import { deliveryProblemMessage } from './nova-poshta-availability'
 import { waybillMessages } from './waybill-messages'
-import { recipientFullName, splitRecipientName } from './recipient-name'
+import {
+  recipientFullName,
+  splitRecipientName,
+  suggestRecipientName,
+} from './recipient-name'
 import { SummaryList } from './WaybillCreateSheet'
 import {
   dimensionsLine,
@@ -106,6 +110,7 @@ const formatNumber = (value: number) => String(value).replace('.', ',')
  */
 export function DeliveryDrawer({
   customerSearchAllowed = false,
+  customerName,
   customerPhone,
   delivery,
   dispatchPoints,
@@ -175,7 +180,7 @@ export function DeliveryDrawer({
       defaultPoint?.id ??
       '',
   )
-  // Customer labels may be nicknames; only saved postal details can prefill a recipient name.
+  // Restore saved postal names. Customer labels require explicit confirmation.
   const [recipientName, setRecipientName] = useState(() =>
     splitRecipientName(saved?.recipient.name ?? ''),
   )
@@ -186,6 +191,20 @@ export function DeliveryDrawer({
   const [phone, setPhone] = useState(
     saved?.recipient.phone ?? customerPhone ?? '',
   )
+  const matchesOrderCustomer =
+    recipientQuery.trim() === '' &&
+    normalizePhone(phone) === normalizePhone(customerPhone ?? '')
+  const nameSuggestion =
+    recipientName.lastName.trim() === '' &&
+    recipientName.firstName.trim() === ''
+      ? suggestRecipientName(
+          recipientCustomerId !== null
+            ? recipientQuery
+            : matchesOrderCustomer
+              ? customerName
+              : null,
+        )
+      : null
   const [settlement, setSettlement] = useState<NovaPoshtaSettlement | null>(
     saved?.recipient.settlementRef
       ? {
@@ -530,6 +549,24 @@ export function DeliveryDrawer({
             </Field>
           </div>
         </div>
+        {nameSuggestion !== null && (
+          <Button
+            className="max-w-full justify-self-start [@media(pointer:coarse)]:min-h-touch"
+            disabled={busy}
+            onClick={() => {
+              setRecipientName((current) => ({
+                ...current,
+                ...nameSuggestion,
+              }))
+              clear('firstName')
+              if (nameSuggestion.lastName) clear('lastName')
+              focusField('lastName')
+            }}
+            size="sm"
+          >
+            {t('applyRecipientName')}
+          </Button>
+        )}
       </SheetGroup>
 
       <SheetGroup n="2" title={t('groupTo')}>

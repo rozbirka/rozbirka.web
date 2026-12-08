@@ -7,6 +7,7 @@ import {
   type Locale,
   type MessageKey,
 } from '@/i18n'
+import { currencySymbolOrCode } from '@/i18n/currencies'
 import { partLabelMessages } from './part-labels-messages'
 
 /**
@@ -199,6 +200,7 @@ const fieldLabel = (key: string, locale: Locale) => {
 export const historyDetails = (
   raw: string | null,
   locale: Locale = SOURCE_LOCALE,
+  priceCurrency: string | null = null,
 ): string[] => {
   const trimmed = raw?.trim()
   if (!trimmed) return []
@@ -217,9 +219,17 @@ export const historyDetails = (
         value !== '' &&
         typeof value !== 'object' &&
         !/(^|_)id$/.test(key) &&
-        key !== 'order_number',
+        key !== 'order_number' &&
+        key !== 'total_price',
     )
-    .map(([key, value]) => `${fieldLabel(key, locale)} ${String(value)}`)
+    .map(([key, value]) => {
+      const field = HISTORY_FIELD_KEYS[key]
+      const suffix =
+        priceCurrency && (field === 'fieldPrice' || field === 'fieldSalePrice')
+          ? `\u00a0${currencySymbolOrCode(priceCurrency)}`
+          : ''
+      return `${fieldLabel(key, locale)} ${String(value)}${suffix}`
+    })
   const placements = (parsed as Record<string, unknown>)['released_placements']
   if (Array.isArray(placements)) {
     for (const placement of placements) {
