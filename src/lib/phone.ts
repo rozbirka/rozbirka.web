@@ -115,6 +115,14 @@ export function isValidSignInPhone(e164: string): boolean {
   return true
 }
 
+/** Maximum number of digits, including the country code, for a contact. */
+export function maxContactPhoneDigits(e164: string): number {
+  const country = phoneCountry(e164)
+  if (!country) return 15
+  const rule = RULES[country]
+  return rule.dial.length + Math.max(...rule.lengths)
+}
+
 /**
  * A plausible international number for a customer contact: the UA/GB/PL
  * rules when it is one of those, otherwise 8–15 digits (E.164 maximum).
@@ -123,7 +131,7 @@ export function isValidContactPhone(e164: string): boolean {
   if (!/^\+[1-9]\d+$/.test(e164)) return false
   if (phoneCountry(e164)) return isValidSignInPhone(e164)
   const length = e164.length - 1
-  return length >= 8 && length <= 15
+  return length >= 8 && length <= maxContactPhoneDigits(e164)
 }
 
 /**
