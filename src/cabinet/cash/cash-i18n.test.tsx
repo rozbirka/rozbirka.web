@@ -94,6 +94,21 @@ it('reads a till card in Polish', () => {
 })
 
 it.each([
+  ['uk', 'sale_in', 'in', 'Order #544', 'Замовлення №544'],
+  [
+    'uk',
+    'RefundOut',
+    'out',
+    'Refund Order #542',
+    'Замовлення №542: повернення коштів',
+  ],
+  [
+    'uk',
+    'RefundOut',
+    'out',
+    'Payment withdrawn from Order #542',
+    'Замовлення №542: скасування платежу',
+  ],
   [
     'uk',
     'sale_in',
@@ -162,6 +177,9 @@ it.each([
       />,
     )
     expect(screen.getByText(expected)).toBeVisible()
+    if (locale === 'uk' && direction === 'out') {
+      expect(screen.getByText('Повернення клієнту · Olena')).toBeVisible()
+    }
     expect(entry.note).toBe(note)
   },
 )

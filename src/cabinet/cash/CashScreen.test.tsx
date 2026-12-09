@@ -297,6 +297,7 @@ it('counts all, active, and cashless registers without dropping safe registers',
   )
 
   expect(await screen.findByText('Готівка')).toBeVisible()
+  expect(screen.getAllByText('Готівкова · Фізичні гроші')).toHaveLength(3)
   const filters = screen.getByRole('group', { name: 'Фільтр кас' })
   expect(within(filters).getByRole('button', { name: /Усі\s*5/ })).toBeVisible()
   expect(
@@ -1883,7 +1884,9 @@ it.each([
     )
     const user = userEvent.setup()
     render(<RouterProvider router={router} />)
-    await user.click((await screen.findByText('Order #362')).closest('tr')!)
+    await user.click(
+      (await screen.findByText('Замовлення №362')).closest('tr')!,
+    )
     expect(router.state.location.pathname).toBe(
       ordersAllowed
         ? '/app/garage/orders/order-nav'
