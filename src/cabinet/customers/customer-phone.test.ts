@@ -3,6 +3,7 @@ import {
   customerPhoneForSave,
   displayCustomerPhone,
   isCustomerPhoneAcceptable,
+  limitCustomerPhoneDraft,
   normalizeCustomerPhoneDraft,
   newCustomerPhoneDraft,
 } from './customer-phone'
@@ -40,6 +41,25 @@ describe('customer phone draft', () => {
   it('never trims a long number to a Ukrainian length', () => {
     expect(normalizeCustomerPhoneDraft('+380777123444444')).toBe(
       '+380777123444444',
+    )
+  })
+})
+
+describe('limited customer phone draft', () => {
+  it.each([
+    ['+380733112244555555', '+380733112244'],
+    ['+380 (73) 311-22-44 55', '+380 (73) 311-22-44'],
+    ['+380073311224455', '+380733112244'],
+    ['+44 20 7946 0314 55', '+44 20 7946 0314'],
+    ['0048 512 345 678 55', '0048 512 345 678'],
+    ['+49 123 456 789 0123 55', '+49 123 456 789 0123'],
+  ])('limits the digits in %s to %s', (draft, expected) => {
+    expect(limitCustomerPhoneDraft(draft, 'UA')).toBe(expected)
+  })
+
+  it('counts national digits against the business country limit', () => {
+    expect(limitCustomerPhoneDraft('020 7946 0314 55', 'GB')).toBe(
+      '020 7946 0314',
     )
   })
 })

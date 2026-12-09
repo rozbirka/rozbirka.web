@@ -132,8 +132,8 @@ import { useLatestMutationGuard } from '../use-latest-mutation-guard'
 import { useVisibleRefresh } from '../use-visible-refresh'
 import {
   customerPhoneForSave,
+  limitCustomerPhoneDraft,
   newCustomerPhoneDraft,
-  normalizeCustomerPhoneDraft,
 } from '../customers/customer-phone'
 import { useTenantSettings } from '@/auth/useTenantSettings'
 import { isPhoneCountry } from '@/lib/phone'
@@ -1023,7 +1023,10 @@ export function OrderForm({
                       inputMode="tel"
                       onChange={(event) =>
                         setNewCustomerPhone(
-                          normalizeCustomerPhoneDraft(event.target.value),
+                          limitCustomerPhoneDraft(
+                            event.target.value,
+                            phoneCountry,
+                          ),
                         )
                       }
                       value={newCustomerPhone}

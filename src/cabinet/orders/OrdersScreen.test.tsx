@@ -606,8 +606,10 @@ it('creates a customer inline before canonical order creation', async () => {
 
   await openInlineCustomerForm(user)
   await user.type(screen.getByLabelText('Ім’я нового клієнта'), 'Нова Ірина')
-  expect(screen.getByLabelText('Телефон нового клієнта')).toHaveValue('+380')
-  await user.type(screen.getByLabelText('Телефон нового клієнта'), '501112233')
+  const phone = screen.getByLabelText('Телефон нового клієнта')
+  expect(phone).toHaveValue('+380')
+  await user.type(phone, '501112233555')
+  expect(phone).toHaveValue('+380501112233')
   await user.click(screen.getByRole('button', { name: 'Створити клієнта' }))
   await selectPickerPart(user, 'part-1')
   fireEvent.change(screen.getByLabelText(/^Кількість /), {

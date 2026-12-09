@@ -1,6 +1,7 @@
 import {
   formatPhone,
   isValidContactPhone,
+  maxContactPhoneDigits,
   normalizePhone,
   phoneDialCode,
   PHONE_COUNTRIES,
@@ -44,6 +45,21 @@ export const normalizeCustomerPhoneDraft = (value: string) => {
   for (const dial of TRUNK_DIAL_CODES)
     if (draft.startsWith(`+${dial}0`))
       return `+${dial}${draft.slice(dial.length + 2)}`
+  return draft
+}
+
+/** Limit the length of a new phone draft while keeping its display format. */
+export function limitCustomerPhoneDraft(value: string, country: PhoneCountry) {
+  const draft = normalizeCustomerPhoneDraft(value)
+  const e164 = customerPhoneForSave(draft, country)
+  if (e164 === null) return draft
+  const excess = e164.length - 1 - maxContactPhoneDigits(e164)
+  if (excess <= 0) return draft
+
+  // The draft can include formatting, a trunk zero or a 00 prefix.
+  const digits = [...draft.matchAll(/\d/g)]
+  const firstExcess = digits[digits.length - excess]
+  if (firstExcess) return draft.slice(0, firstExcess.index).trimEnd()
   return draft
 }
 
