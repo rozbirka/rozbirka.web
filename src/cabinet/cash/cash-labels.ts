@@ -12,14 +12,16 @@ import { cashMessages } from './cash-messages'
 
 type CashKey = MessageKey<typeof cashMessages>
 
-/** The two kinds of till the API accepts when one is created. */
+/** Physical tills can be returned as `safe` or `cash`. */
 const REGISTER_TYPE: Readonly<Record<string, CashKey>> = {
   cash: 'typeCash',
+  safe: 'typeCash',
   bank: 'typeBank',
 }
 
 const REGISTER_HINT: Readonly<Record<string, CashKey>> = {
   cash: 'typeCashHint',
+  safe: 'typeCashHint',
   bank: 'typeBankHint',
 }
 
@@ -33,6 +35,7 @@ const MOVEMENT: Readonly<Record<string, CashKey>> = {
   order_payment: 'mvOrderPayment',
   order_refund: 'mvOrderRefund',
   refund_out: 'mvRefundOut',
+  RefundOut: 'mvRefundOut',
   intake_payment: 'mvIntakePayment',
   car_purchase: 'mvCarPurchase',
   expense: 'mvExpense',
@@ -89,8 +92,11 @@ export function useCashText(): CashText {
       movementText: (code) => label(MOVEMENT, code) ?? code,
       transactionDescription: (entry) => {
         const note = entry.note
+        const movement = MOVEMENT[entry.type]
         if (entry.referenceId && note) {
-          if (entry.type === 'sale_in' && entry.direction === 'in') {
+          if (movement === 'mvSale' && entry.direction === 'in') {
+            const order = /^Order #(\d+)$/.exec(note)
+            if (order) return t('orderNote', { number: order[1]! })
             const payment = /^Delivery order #(\d+): (prepayment|cod)$/.exec(
               note,
             )
@@ -102,15 +108,18 @@ export function useCashText(): CashText {
                 { number: payment[1]! },
               )
           }
-          if (entry.type === 'refund_out' && entry.direction === 'out') {
+          if (movement === 'mvRefundOut' && entry.direction === 'out') {
             const refund =
-              /^(?:Delivery payment refund #|Повернення коштів за замовленням #)(\d+)$/.exec(
+              /^(?:Refund Order #|Delivery payment refund #|Повернення коштів за замовленням #)(\d+)$/.exec(
                 note,
               )
-            if (refund) return t('deliveryRefund', { number: refund[1]! })
+            if (refund) return t('orderRefundNote', { number: refund[1]! })
+            const withdrawn = /^Payment withdrawn from Order #(\d+)$/.exec(note)
+            if (withdrawn)
+              return t('orderPaymentWithdrawnNote', { number: withdrawn[1]! })
           }
         }
-        return note ?? label(MOVEMENT, entry.type) ?? entry.type
+        return note ?? (movement === undefined ? entry.type : t(movement))
       },
       registerType: (type) => label(REGISTER_TYPE, type) ?? type,
       registerHint: (type) => label(REGISTER_HINT, type),
