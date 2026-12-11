@@ -515,6 +515,8 @@ function CashRegisterEdit({
   const mutationsAllowed = canMutate(definition, cabinet, false)
   const navigate = useNavigate()
   const [register, setRegister] = useState<CashRegister | null>(null)
+  const supportsCurrencies =
+    register?.type === 'safe' || register?.type === 'cash'
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -553,7 +555,7 @@ function CashRegisterEdit({
     }
   }
   const changeCurrency = async (currency: string, action: 'add' | 'remove') => {
-    if (busy || !mutationsAllowed || register?.type !== 'cash') return
+    if (busy || !mutationsAllowed || !supportsCurrencies) return
     setBusy(true)
     setError(null)
     let scope: ReturnType<typeof requireLatestMutation> | null = null
@@ -648,7 +650,7 @@ function CashRegisterEdit({
             </p>
             <p className="rz-caption m-0">{t('typeFixed')}</p>
           </div>
-          {register.type === 'cash' && (
+          {supportsCurrencies && (
             <fieldset className="grid gap-3">
               <legend className="rz-label mb-2">{t('currencies')}</legend>
               <div className="grid gap-2">
@@ -727,7 +729,7 @@ function CashRegisterForm({
   const navigate = useNavigate()
   const cashPath = location.pathname.replace(/\/(?:new|[^/]+\/edit)$/, '')
   const [name, setName] = useState('')
-  const [type, setType] = useState('cash')
+  const [type, setType] = useState('safe')
   const { locale } = useLocale()
   const [currencies, setCurrencies] = useState<string[]>(['UAH'])
   const effectiveCurrencies = type === 'bank' ? ['UAH'] : currencies
@@ -837,7 +839,7 @@ function CashRegisterForm({
             <div className="grid gap-2 sm:grid-cols-2">
               {[
                 {
-                  value: 'cash',
+                  value: 'safe',
                   label: t('typeCash'),
                   hint: t('cashOptionHint'),
                 },
