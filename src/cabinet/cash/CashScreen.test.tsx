@@ -1198,7 +1198,7 @@ it('preserves ledger total pages and moves backward and forward through the URL'
   )
 })
 
-it('creates a register with contract-supported currencies and opening balances', async () => {
+it('creates a physical register using the API type safe and preserves opening balances', async () => {
   cashMocks.create.mockResolvedValue({ id: 'cash-2' })
   const user = userEvent.setup()
   render(
@@ -1215,7 +1215,7 @@ it('creates a register with contract-supported currencies and opening balances',
 
   expect(cashMocks.create).toHaveBeenCalledWith({
     name: 'Основна каса',
-    type: 'cash',
+    type: 'safe',
     currencies: ['UAH', 'USD'],
     initialBalances: { UAH: 1000, USD: 25 },
   })
@@ -1285,7 +1285,7 @@ it('adds GBP to an existing UAH cash register and refreshes its currencies', asy
     Promise.resolve({
       id: 'cash-1',
       name: 'Готівкова каса',
-      type: 'cash',
+      type: 'safe',
       isActive: true,
       balances,
     }),
@@ -1301,7 +1301,8 @@ it('adds GBP to an existing UAH cash register and refreshes its currencies', asy
     </MemoryRouter>,
   )
 
-  await user.click(await screen.findByRole('button', { name: 'Додати GBP' }))
+  expect(await screen.findByRole('group', { name: 'Валюти' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Додати GBP' }))
 
   await waitFor(() =>
     expect(cashMocks.addCurrency).toHaveBeenCalledWith('cash-1', 'GBP'),
@@ -1411,7 +1412,7 @@ it('removes an unused cash register currency and refreshes the balances', async 
     Promise.resolve({
       id: 'cash-1',
       name: 'Готівкова каса',
-      type: 'cash',
+      type: 'safe',
       isActive: true,
       balances,
     }),

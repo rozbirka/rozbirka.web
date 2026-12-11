@@ -2808,6 +2808,78 @@ test('shows settlement loading before a delayed catalogue response @hardening', 
   ).toHaveCount(0)
 })
 
+test('creates a physical cash register and shows its currencies when editing @cabinet-smoke', async ({
+  page,
+}) => {
+  const register = {
+    id: 'safe-1',
+    name: 'Тумбочка',
+    type: 'safe',
+    isActive: true,
+    balances: { UAH: 5000 },
+  }
+  await installCabinetApiBoundary(page, { businessOperations: true })
+  await page.route(/\/api\/v1\/cash(?:[/?]|$)/, async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname === '/api/v1/cash' && request.method() === 'POST') {
+      const { type } = request.postDataJSON() as { type?: unknown }
+      if (type !== 'safe' && type !== 'bank')
+        return fulfillData(
+          route,
+          { errors: { Type: ["Type must be 'safe' or 'bank'."] } },
+          400,
+        )
+      return fulfillData(route, { ...register, type }, 201)
+    }
+    if (url.pathname === '/api/v1/cash') return fulfillData(route, [])
+    if (url.pathname === '/api/v1/cash/daily-summary')
+      return fulfillData(route, {
+        date: url.searchParams.get('Date'),
+        registers: [],
+      })
+    if (url.pathname === '/api/v1/cash/safe-1')
+      return fulfillData(route, register)
+    if (url.pathname === '/api/v1/cash/safe-1/transactions')
+      return fulfillData(route, {
+        items: [],
+        page: 1,
+        pageSize: 20,
+        total: 0,
+        totalPages: 0,
+      })
+    return route.fallback()
+  })
+
+  await loginFrom(page)
+  await page.goto('/app/koval/cash')
+  await page.getByRole('link', { name: 'Нова каса' }).click()
+  const form = page.getByRole('dialog', { name: 'Нова каса' })
+  await form.getByLabel('Назва', { exact: true }).fill(register.name)
+  await form.getByRole('radio', { name: /Готівкова/ }).check()
+  await form.getByLabel('Баланс UAH').fill('5000')
+
+  const created = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/cash' &&
+      response.request().method() === 'POST',
+  )
+  await form.getByRole('button', { name: 'Зберегти' }).click()
+  const response = await created
+  expect(response.status()).toBe(201)
+  expect(response.request().postDataJSON()).toEqual({
+    name: register.name,
+    type: 'safe',
+    currencies: ['UAH'],
+    initialBalances: { UAH: 5000 },
+  })
+  await expect(page.getByText('Готівкова · Фізичні гроші')).toBeVisible()
+  await page.getByRole('link', { name: 'Редагувати', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Редагування каси' })
+  await expect(edit.getByRole('group', { name: 'Валюти' })).toBeVisible()
+  await expect(edit.getByText('UAH (Українська гривня)')).toBeVisible()
+})
+
 test('reuses the browser payment key after a network failure and reports one error @hardening', async ({
   page,
 }) => {
