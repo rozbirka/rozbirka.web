@@ -1,3 +1,4 @@
+import { isPlanCode } from '@/lib/plan-selection'
 import { apiClient, publicApiClient } from './client'
 import type { RequestOptions } from './contracts'
 import type {
@@ -61,7 +62,8 @@ export function isContractManagedSubscription(
   return (
     subscription.source === null &&
     subscription.manageVia === 'web' &&
-    subscription.planCode?.startsWith('enterprise_') === true
+    (subscription.planCode === 'pro_monthly' ||
+      subscription.planCode === 'enterprise_monthly')
   )
 }
 
@@ -146,7 +148,8 @@ export const billingApi = {
       '/billing/plans',
       requestConfig(options),
     )
-    return resp.data
+    // Also protect feature prompts when a cached catalog includes retired offers.
+    return resp.data.filter((plan) => isPlanCode(plan.code))
   },
 
   /**

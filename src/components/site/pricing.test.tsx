@@ -46,11 +46,11 @@ const apiPlans = [
     interval: '1m',
     trialDays: 14,
     limits: {
-      cars: 20,
-      intakes: 25,
-      parts: 2000,
-      users: 5,
-      cashRegisters: 2,
+      cars: null,
+      intakes: null,
+      parts: null,
+      users: null,
+      cashRegisters: null,
       photosPerPart: null,
     },
     features: fullFeatures,
@@ -179,6 +179,7 @@ describe('Pricing destinations', () => {
     expect(await screen.findByText('Pro')).toBeInTheDocument()
     expect(screen.queryByText('Enterprise')).toBeNull()
     expect(screen.queryByText('$299')).toBeNull()
+    expect(screen.getByText(/користувачі й каси без обмежень/)).toBeVisible()
     expect(screen.queryByText('Популярний')).toBeNull()
     const included = screen.getByRole('heading', { name: 'Включено' })
       .nextElementSibling as HTMLElement

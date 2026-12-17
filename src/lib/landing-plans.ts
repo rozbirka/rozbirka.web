@@ -18,26 +18,28 @@ export interface LandingPlan {
 export const landingPlanMessages = defineMessages({
   uk: {
     period: 'місяць',
-    proDescription: 'Все необхідне, щоб масштабувати продажі',
-    proPerk1: '20 авто, 2 000 запчастин',
-    proPerk2: '5 користувачів, 2 каси',
-    proPerk3: 'Партії, звіти та QR-коди',
+    proDescription:
+      'Авто, партії, запчастини, користувачі й каси без обмежень.',
+    proPerk1: 'Необмежена кількість авто, партій і запчастин',
+    proPerk2: 'Користувачі й каси без обмежень',
+    proPerk3: 'Звіти та QR-коди',
     proCta: 'Почати 14 днів безкоштовно',
   },
   'en-GB': {
     period: 'month',
-    proDescription: 'Everything you need to scale your sales',
-    proPerk1: '20 cars, 2,000 parts',
-    proPerk2: '5 users, 2 tills',
-    proPerk3: 'Batches, reports and QR codes',
+    proDescription: 'Unlimited cars, batches, parts, users and tills.',
+    proPerk1: 'Unlimited cars, batches and parts',
+    proPerk2: 'Unlimited users and tills',
+    proPerk3: 'Reports and QR codes',
     proCta: 'Start 14-day free trial',
   },
   pl: {
     period: 'miesiąc',
-    proDescription: 'Wszystko, czego potrzebujesz, by zwiększać sprzedaż',
-    proPerk1: '20 aut, 2000 części',
-    proPerk2: '5 użytkowników, 2 kasy',
-    proPerk3: 'Partie, raporty i kody QR',
+    proDescription:
+      'Samochody, partie, części, użytkownicy i kasy bez limitów.',
+    proPerk1: 'Samochody, partie i części bez limitów',
+    proPerk2: 'Użytkownicy i kasy bez limitów',
+    proPerk3: 'Raporty i kody QR',
     proCta: 'Zacznij 14 dni za darmo',
   },
 })
@@ -66,7 +68,7 @@ export function fallbackLandingPlans(
 export const FALLBACK_LANDING_PLANS: readonly LandingPlan[] =
   fallbackLandingPlans(SOURCE_LOCALE)
 
-/** Plans the landing sells. Enterprise ($299) is not offered here. */
+/** Plans the landing sells. */
 const order: PlanCode[] = ['pro_monthly']
 
 const featureContract = [
@@ -82,11 +84,11 @@ const contracts = {
     amount: 59,
     features: featureContract,
     limits: {
-      cars: 20,
-      intakes: 25,
-      parts: 2000,
-      users: 5,
-      cashRegisters: 2,
+      cars: null,
+      intakes: null,
+      parts: null,
+      users: null,
+      cashRegisters: null,
       photosPerPart: null,
     },
   },
@@ -113,13 +115,13 @@ function mapPlan(
   plan: PublicPlanDto,
   fallbackPlans: readonly LandingPlan[],
 ): LandingPlan | null {
-  if (!(plan.code in contracts)) return null
+  if (!Object.hasOwn(contracts, plan.code)) return null
   const code = plan.code as keyof typeof contracts
   const fallback = fallbackPlans.find((candidate) => candidate.code === code)
   const contract = contracts[code]
   const limitsMatch = Object.entries(contract.limits).every(
     ([key, value]) =>
-      plan.limits[key as keyof PublicPlanDto['limits']] === value,
+      (plan.limits[key as keyof PublicPlanDto['limits']] ?? null) === value,
   )
   const expectedFeatures = [...contract.features].sort()
   const featuresMatch =

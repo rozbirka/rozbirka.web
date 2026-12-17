@@ -234,7 +234,38 @@ beforeEach(() => {
   vi.mocked(teamApi.revokeInvitation).mockResolvedValue(undefined)
 })
 
+function withSeats(max: number | null) {
+  const current = cabinet()
+  const unlimited = { used: 0, max: null }
+  vi.mocked(useCabinet).mockReturnValue({
+    ...current,
+    snapshot: {
+      ...current.snapshot,
+      entitlement: {
+        state: 'active',
+        usage: {
+          cars: unlimited,
+          intakes: unlimited,
+          parts: unlimited,
+          users: { used: 6, max },
+          cashRegisters: unlimited,
+        },
+      },
+    },
+  })
+}
+
+it('shows unlimited team access without a seat upgrade link', async () => {
+  withSeats(null)
+  renderScreen()
+  expect(
+    await screen.findByText('Зайнято 6 — тариф не обмежує кількість людей.'),
+  ).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Збільшити ліміт' })).toBeNull()
+})
+
 it('opens billing from the team seat limit link', async () => {
+  withSeats(10)
   const router = createMemoryRouter(
     [
       {

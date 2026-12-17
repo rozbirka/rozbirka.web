@@ -66,19 +66,19 @@ const cancellableSubscription: ProviderAwareSubscriptionDto = {
   canCancel: true,
 }
 
-const litePlan: PublicPlanDto = {
-  code: 'lite_monthly',
-  name: 'Lite',
-  amount: 29,
+const proPlan: PublicPlanDto = {
+  code: 'pro_monthly',
+  name: 'Pro',
+  amount: 59,
   currency: 'USD',
   interval: '1m',
   trialDays: 14,
   limits: {
-    cars: 10,
-    intakes: 10,
-    parts: 1000,
-    users: 2,
-    cashRegisters: 1,
+    cars: null,
+    intakes: null,
+    parts: null,
+    users: null,
+    cashRegisters: null,
     photosPerPart: null,
   },
   features: [],
@@ -202,6 +202,29 @@ it('uses the cabinet subscription snapshot without loading it again', () => {
   expect(billingApi.getSubscription).not.toHaveBeenCalled()
 })
 
+it.each(['active', 'trial'] as const)(
+  'hides limits and upgrade actions for unlimited %s access',
+  (state) => {
+    const unlimited = { used: 40, max: null }
+    vi.mocked(useCabinet).mockReturnValue(
+      cabinet(undefined, {
+        ...subscription,
+        state,
+        usage: {
+          cars: unlimited,
+          intakes: unlimited,
+          parts: unlimited,
+          users: unlimited,
+          cashRegisters: unlimited,
+        },
+      }),
+    )
+    renderScreen(<SubscriptionScreen />)
+    expect(screen.queryByText('Ліміти тарифу')).toBeNull()
+    expect(screen.queryByText('Підвищити тариф')).toBeNull()
+  },
+)
+
 it('keeps subscription usage text at WCAG AA contrast', () => {
   const view = renderScreen(<SubscriptionScreen />)
 
@@ -238,12 +261,12 @@ it('never offers Mono checkout for native subscriptions in the plans screen', as
       manageVia: 'google',
     }),
   )
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
 
   renderScreen(<PlansScreen />)
 
   expect(
-    await screen.findByRole('heading', { name: 'Lite' }),
+    await screen.findByRole('heading', { name: 'Pro' }),
   ).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
   expect(screen.getByText(/Google Play/)).toBeInTheDocument()
@@ -253,7 +276,7 @@ it.each([
   ['apple_iap', 'web'],
   ['mono', 'apple'],
   ['apple_iap', null],
-  [null, 'web'],
+  [null, 'apple'],
 ] as const)(
   'fails closed for mismatched provider metadata (%s, %s)',
   (source, manageVia) => {
@@ -281,28 +304,32 @@ it.each([
   },
 )
 
-it('describes a contract-managed enterprise plan without a store warning', () => {
-  vi.mocked(useCabinet).mockReturnValue(
-    cabinet(undefined, {
-      ...cancellableSubscription,
-      planCode: 'enterprise_monthly',
-      planName: 'Enterprise',
-      source: null,
-      manageVia: 'web',
-    }),
-  )
+it.each(['pro_monthly', 'enterprise_monthly'])(
+  'describes contract-managed %s without a store warning',
+  (planCode) => {
+    vi.mocked(useCabinet).mockReturnValue(
+      cabinet(undefined, {
+        ...cancellableSubscription,
+        planCode,
+        planName: planCode === 'pro_monthly' ? 'Pro' : 'Enterprise',
+        source: null,
+        manageVia: 'web',
+      }),
+    )
 
-  renderScreen(<SubscriptionScreen />)
+    renderScreen(<SubscriptionScreen />)
 
-  expect(
-    screen.getByText(
-      'Корпоративний тариф підключено за договором. Зміни узгоджуються з менеджером Rozbirka.',
-    ),
-  ).toBeVisible()
-  expect(
-    screen.queryByText(/Керування підпискою недоступне/),
-  ).not.toBeInTheDocument()
-})
+    expect(screen.queryByText('Enterprise')).toBeNull()
+    expect(
+      screen.getByText(
+        'Доступ надано за договором. Зміни узгоджуються з менеджером Rozbirka.',
+      ),
+    ).toBeVisible()
+    expect(
+      screen.queryByText(/Керування підпискою недоступне/),
+    ).not.toBeInTheDocument()
+  },
+)
 
 it('revalidates the latest provider before dispatching Mono reactivation', async () => {
   const currentCabinet = cabinet(undefined, {
@@ -450,18 +477,18 @@ it('loads plans with a signal that aborts on tenant transition', async () => {
 
 it('hides checkout controls without billing.manage regardless of role name', async () => {
   vi.mocked(useCabinet).mockReturnValue(cabinet(['billing.view']))
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
 
   renderScreen(<PlansScreen />)
 
   expect(
-    await screen.findByRole('heading', { name: 'Lite' }),
+    await screen.findByRole('heading', { name: 'Pro' }),
   ).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
 })
 
 it('checks billing.manage immediately before checkout dispatch', async () => {
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
   vi.mocked(billingApi.subscribe).mockReturnValue(new Promise(() => undefined))
   const user = userEvent.setup()
   renderScreen(<PlansScreen />)
@@ -469,13 +496,13 @@ it('checks billing.manage immediately before checkout dispatch', async () => {
   await user.click(await screen.findByRole('button', { name: 'Обрати' }))
 
   expect(billingApi.subscribe).toHaveBeenCalledWith(
-    { planCode: 'lite_monthly' },
+    { planCode: 'pro_monthly' },
     { signal: tenantRequestScope.signal },
   )
 })
 
 it('rechecks the latest permission instead of trusting the rendered control', async () => {
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
   const currentCabinet = cabinet()
   vi.mocked(useCabinet).mockReturnValue(currentCabinet)
   const user = userEvent.setup()
@@ -583,7 +610,7 @@ it('prevents pending Mono payment cancellation after provider management changes
 it('shows a retryable plans error instead of treating a network failure as empty', async () => {
   vi.mocked(billingApi.getPlans)
     .mockRejectedValueOnce(new AxiosError('offline', 'ERR_NETWORK'))
-    .mockResolvedValueOnce([litePlan])
+    .mockResolvedValueOnce([proPlan])
   const user = userEvent.setup()
   renderScreen(<PlansScreen />)
 
@@ -595,7 +622,7 @@ it('shows a retryable plans error instead of treating a network failure as empty
   await user.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
 
   expect(
-    await screen.findByRole('heading', { name: 'Lite' }),
+    await screen.findByRole('heading', { name: 'Pro' }),
   ).toBeInTheDocument()
   expect(billingApi.getPlans).toHaveBeenCalledTimes(2)
 })
@@ -619,7 +646,7 @@ it('shows a retryable payments error instead of treating a network failure as em
 })
 
 it('surfaces a backend checkout denial without leaking an unhandled rejection', async () => {
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
   vi.mocked(billingApi.subscribe).mockRejectedValue(
     axiosFailure(403, 'raw backend permission detail'),
   )
@@ -669,7 +696,7 @@ it('surfaces a conflicting payment cancellation without leaking an unhandled rej
 })
 
 it.each(['pastDue', 'blocked'] as const)(
-  'recovers an expired %s renewal by cancelling Mono before opening the same plan checkout',
+  'recovers an expired %s renewal by cancelling Mono before opening Pro checkout',
   async (state) => {
     const overdue = {
       ...cancellableSubscription,
@@ -715,7 +742,7 @@ it.each(['pastDue', 'blocked'] as const)(
 
     await waitFor(() =>
       expect(billingApi.subscribe).toHaveBeenCalledWith(
-        { planCode: 'enterprise_monthly' },
+        { planCode: 'pro_monthly' },
         { signal: tenantRequestScope.signal },
       ),
     )
@@ -754,7 +781,7 @@ it('does not create a replacement checkout when Mono cancellation is unconfirmed
   ).toBeEnabled()
 })
 
-it('retries a failed replacement checkout on the original plan without cancelling Mono twice', async () => {
+it('retries a failed replacement checkout on Pro without cancelling Mono twice', async () => {
   const overdue = {
     ...cancellableSubscription,
     state: 'pastDue' as const,
@@ -781,12 +808,14 @@ it('retries a failed replacement checkout on the original plan without cancellin
     screen.getAllByRole('button', { name: 'Оплатити іншою карткою' })[0]!,
   )
   await screen.findByRole('alert')
-  await user.click(screen.getAllByRole('button', { name: /^Оплатити 29/ })[0]!)
+  await user.click(
+    screen.getAllByRole('button', { name: 'Оформити підписку' })[0]!,
+  )
 
   await waitFor(() => expect(billingApi.subscribe).toHaveBeenCalledTimes(2))
   expect(billingApi.cancel).toHaveBeenCalledOnce()
   expect(billingApi.subscribe).toHaveBeenLastCalledWith(
-    { planCode: 'enterprise_monthly' },
+    { planCode: 'pro_monthly' },
     { signal: tenantRequestScope.signal },
   )
 })
@@ -945,7 +974,7 @@ it('ignores a recognized tenant-scope cancellation while a new plans generation 
   const oldLoad = deferred<PublicPlanDto[]>()
   vi.mocked(billingApi.getPlans)
     .mockReturnValueOnce(oldLoad.promise)
-    .mockResolvedValueOnce([litePlan])
+    .mockResolvedValueOnce([proPlan])
   let currentCabinet = cabinet(undefined, subscription, 4)
   vi.mocked(useCabinet).mockImplementation(() => currentCabinet)
   const view = renderScreen(<PlansScreen />)
@@ -957,7 +986,7 @@ it('ignores a recognized tenant-scope cancellation while a new plans generation 
   oldLoad.reject(new CanceledError())
 
   expect(
-    await screen.findByRole('heading', { name: 'Lite' }),
+    await screen.findByRole('heading', { name: 'Pro' }),
   ).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
@@ -1025,7 +1054,7 @@ it.each([
         canSubscribe: true,
       }),
     )
-    vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+    vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
     vi.mocked(billingApi.subscribe).mockRejectedValue(new Error('offline'))
     renderScreen(<PlansScreen />)
     await userEvent
@@ -1033,7 +1062,7 @@ it.each([
       .click(await screen.findByRole('button', { name: 'Обрати' }))
     await waitFor(() =>
       expect(billingApi.subscribe).toHaveBeenCalledWith(
-        { planCode: 'lite_monthly' },
+        { planCode: 'pro_monthly' },
         { signal: tenantRequestScope.signal },
       ),
     )
@@ -1073,9 +1102,9 @@ it.each(['apple_iap', 'google_play'] as const)(
         canSubscribe: true,
       }),
     )
-    vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+    vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
     renderScreen(<PlansScreen />)
-    await screen.findByRole('heading', { name: 'Lite' })
+    await screen.findByRole('heading', { name: 'Pro' })
     expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
     expect(billingApi.subscribe).not.toHaveBeenCalled()
   },
@@ -1096,13 +1125,13 @@ it.each([
         source,
         manageVia,
         state: 'blocked',
-        planCode: 'lite_monthly',
+        planCode: 'pro_monthly',
         currentPeriodEnd: '2020-01-01T00:00:00Z',
         canSubscribe,
         canReactivate: true,
       }),
     )
-    vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+    vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
     renderScreen(<PlansScreen />)
     expect(await screen.findByRole('button', { name: 'Обрати' })).toBeEnabled()
   },
@@ -1151,9 +1180,9 @@ it.each([
         planCode: null,
       }),
     )
-    vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+    vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
     renderScreen(<PlansScreen />)
-    await screen.findByRole('heading', { name: 'Lite' })
+    await screen.findByRole('heading', { name: 'Pro' })
     expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
   },
 )
@@ -1245,13 +1274,13 @@ it('keeps the active Mono plan current even when access is blocked', async () =>
     cabinet(undefined, {
       ...cancellableSubscription,
       state: 'blocked',
-      planCode: litePlan.code,
+      planCode: proPlan.code,
       canReactivate: true,
     }),
   )
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
   renderScreen(<PlansScreen />)
-  await screen.findByRole('heading', { name: 'Lite' })
+  await screen.findByRole('heading', { name: 'Pro' })
   expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
 })
 
@@ -1271,7 +1300,7 @@ it.each(['apple_iap', 'google_play'] as const)(
         canReactivate: true,
       }),
     )
-    vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+    vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
     renderScreen(<PlansScreen />)
     expect(await screen.findByRole('button', { name: 'Обрати' })).toBeEnabled()
   },
@@ -1291,9 +1320,9 @@ it('does not substitute trial dates for an unknown paid-store period end', async
       canReactivate: true,
     }),
   )
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
   renderScreen(<PlansScreen />)
-  await screen.findByRole('heading', { name: 'Lite' })
+  await screen.findByRole('heading', { name: 'Pro' })
   expect(screen.queryByRole('button', { name: 'Обрати' })).toBeNull()
 })
 
@@ -1331,7 +1360,7 @@ it('renders the subscription in English (UK) with UK dates', () => {
 })
 
 it('renders plans in English (UK) and Polish', async () => {
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
 
   const { unmount } = renderScreen(
     <LocaleProvider locale="en-GB" syncDocumentLang={false}>
@@ -1468,11 +1497,17 @@ it('archive overview does not blame an old failed payment after a newer successf
 })
 
 it('archive plans show the catalogue as a table with real API limits and checkout actions', async () => {
-  vi.mocked(billingApi.getPlans).mockResolvedValue([litePlan])
+  vi.mocked(billingApi.getPlans).mockResolvedValue([
+    { ...proPlan, code: 'enterprise_monthly', name: 'Enterprise', amount: 299 },
+    proPlan,
+  ])
   renderScreen(<PlansScreen />)
   const table = await screen.findByRole('table', { name: 'Тарифи' })
-  expect(table).toHaveTextContent('Lite')
-  expect(table).toHaveTextContent('1000')
+  expect(table).toHaveTextContent('Pro')
+  expect(table).toHaveTextContent('∞')
+  expect(table).toHaveTextContent('59')
+  expect(table).not.toHaveTextContent('Enterprise')
+  expect(screen.getAllByRole('button', { name: 'Обрати' })).toHaveLength(1)
   expect(screen.getByRole('button', { name: 'Обрати' })).toBeEnabled()
   expect(
     screen.queryByRole('heading', { name: 'Що входить у кожен тариф' }),

@@ -80,11 +80,11 @@ const activeSubscription = {
   canReactivate: false,
   canActivateTrial: false,
   usage: {
-    cars: { used: 1, max: 100 },
-    intakes: { used: 1, max: 100 },
-    parts: { used: 1, max: 1000 },
-    users: { used: 1, max: 10 },
-    cashRegisters: { used: 1, max: 2 },
+    cars: { used: 1, max: null },
+    intakes: { used: 1, max: null },
+    parts: { used: 1, max: null },
+    users: { used: 1, max: null },
+    cashRegisters: { used: 1, max: null },
   },
   features: ['reports.advanced', 'team_collaboration'],
 }
@@ -100,18 +100,18 @@ const blockedSubscription = {
 
 const publicPlans = [
   {
-    code: 'lite_monthly',
-    name: 'Lite',
-    amount: 29000,
-    currency: 'UAH',
+    code: 'pro_monthly',
+    name: 'Pro',
+    amount: 59,
+    currency: 'USD',
     interval: '1m',
     trialDays: 14,
     limits: {
-      cars: 10,
-      intakes: 10,
-      parts: 1000,
-      users: 2,
-      cashRegisters: 1,
+      cars: null,
+      intakes: null,
+      parts: null,
+      users: null,
+      cashRegisters: null,
       photosPerPart: null,
     },
     features: [],
@@ -1157,6 +1157,8 @@ async function expectReleasedScreenSettled(page: Page, path: string) {
       page.getByRole('heading', { name: 'Підписка', level: 1 }),
     ).toBeVisible()
     await expect(page.getByText('Koval Pro', { exact: true })).toBeVisible()
+    await expect(page.getByText('Ліміти тарифу')).toHaveCount(0)
+    await expect(page.getByText('Підвищити тариф')).toHaveCount(0)
     return
   }
   if (path === '/app/koval/settings/billing/plans') {
@@ -1166,7 +1168,7 @@ async function expectReleasedScreenSettled(page: Page, path: string) {
     await expect(
       page
         .getByRole('table', { name: 'Тарифи', exact: true })
-        .getByRole('rowheader', { name: /^Lite/ }),
+        .getByRole('rowheader', { name: /^Pro/ }),
     ).toBeVisible()
     return
   }
