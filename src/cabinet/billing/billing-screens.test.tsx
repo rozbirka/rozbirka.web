@@ -305,13 +305,14 @@ it.each([
 )
 
 it.each(['pro_monthly', 'enterprise_monthly'])(
-  'describes contract-managed %s without a store warning',
-  (planCode) => {
+  'shows the access end date without contract or charge copy for manual %s',
+  async (planCode) => {
     vi.mocked(useCabinet).mockReturnValue(
       cabinet(undefined, {
         ...cancellableSubscription,
         planCode,
         planName: planCode === 'pro_monthly' ? 'Pro' : 'Enterprise',
+        currentPeriodEnd: '2099-10-14T10:00:00Z',
         source: null,
         manageVia: 'web',
       }),
@@ -320,16 +321,42 @@ it.each(['pro_monthly', 'enterprise_monthly'])(
     renderScreen(<SubscriptionScreen />)
 
     expect(screen.queryByText('Enterprise')).toBeNull()
-    expect(
-      screen.getByText(
-        'Доступ надано за договором. Зміни узгоджуються з менеджером Rozbirka.',
-      ),
-    ).toBeVisible()
+    expect(await screen.findByText('Доступ до')).toBeVisible()
+    expect(screen.getByText('14.10.2099')).toBeVisible()
+    expect(screen.queryByText(/Доступ надано за договором/)).toBeNull()
+    expect(screen.queryByText(/Наступне списання|до списання/)).toBeNull()
     expect(
       screen.queryByText(/Керування підпискою недоступне/),
     ).not.toBeInTheDocument()
   },
 )
+
+it('omits contract and provider warnings on plans for manual access', async () => {
+  vi.mocked(useCabinet).mockReturnValue(
+    cabinet(undefined, { ...cancellableSubscription, source: null }),
+  )
+  vi.mocked(billingApi.getPlans).mockResolvedValue([proPlan])
+  renderScreen(<PlansScreen />)
+
+  expect(await screen.findByRole('heading', { name: 'Pro' })).toBeVisible()
+  expect(screen.queryByText(/Доступ надано за договором/)).toBeNull()
+  expect(screen.queryByText(/Керування підпискою недоступне/)).toBeNull()
+})
+
+it('keeps the scheduled charge and countdown for an active Mono subscription', async () => {
+  vi.mocked(useCabinet).mockReturnValue(
+    cabinet(undefined, {
+      ...cancellableSubscription,
+      nextChargeAt: '2099-11-15T10:00:00Z',
+    }),
+  )
+  renderScreen(<SubscriptionScreen />)
+
+  expect(await screen.findByText('Наступне списання')).toBeVisible()
+  expect(screen.getByText('15.11.2099')).toBeVisible()
+  expect(screen.getByText(/до списання/)).toBeVisible()
+  expect(screen.queryByText('Доступ до')).toBeNull()
+})
 
 it('revalidates the latest provider before dispatching Mono reactivation', async () => {
   const currentCabinet = cabinet(undefined, {

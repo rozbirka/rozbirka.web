@@ -66,11 +66,6 @@ export function BillingUnavailableNotice() {
   return <Notice tone="warn">{t('managementUnavailable')}</Notice>
 }
 
-export function BillingContractNotice() {
-  const t = useT(billingMessages)
-  return <Notice tone="info">{t('contractManaged')}</Notice>
-}
-
 export function EmptyBillingPanel() {
   const t = useT(billingMessages)
   return (

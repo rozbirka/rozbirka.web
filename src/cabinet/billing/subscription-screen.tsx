@@ -51,7 +51,6 @@ import { plansMessages } from './plans-messages'
 import { subscriptionMessages } from './subscription-messages'
 import {
   billingManagementUnavailable,
-  BillingContractNotice,
   BillingManagementUnavailableError,
   BillingMutationGate,
   BillingUnavailableNotice,
@@ -388,7 +387,9 @@ export function SubscriptionPanel({
       canReactivate ||
       (subscription.canReactivate && !isMono))
   const renewalStopped = subscription.state === 'cancelled'
-  const nextChargeAt = scheduledCharge(subscription)
+  const manualAccess = contractManaged && subscription.state === 'active'
+  const showAccessUntil = manualAccess || renewalStopped
+  const nextChargeAt = manualAccess ? null : scheduledCharge(subscription)
   const failed = failedRenewal(subscription, history)
   const daysLeft =
     subscription.state === 'trial'
@@ -479,7 +480,7 @@ export function SubscriptionPanel({
         label={
           failed
             ? td('notCharged')
-            : renewalStopped
+            : showAccessUntil
               ? t('accessUntil')
               : accessEnded
                 ? td('periodEnd')
@@ -499,7 +500,7 @@ export function SubscriptionPanel({
           ) : (
             <DateValue
               value={
-                renewalStopped || accessEnded
+                showAccessUntil || accessEnded
                   ? subscription.currentPeriodEnd
                   : nextChargeAt
               }
@@ -510,15 +511,17 @@ export function SubscriptionPanel({
         meta={
           failed
             ? td('attemptFailed')
-            : renewalStopped
-              ? t('renewalStopped')
-              : accessEnded
-                ? td('accessEnded')
-                : daysLeft === null
-                  ? t('kpiNoChargeDate')
-                  : daysLeft >= 0
-                    ? t('daysToCharge', { days: daysText(daysLeft, locale) })
-                    : t('overdueBy', { days: daysText(-daysLeft, locale) })
+            : manualAccess
+              ? null
+              : renewalStopped
+                ? t('renewalStopped')
+                : accessEnded
+                  ? td('accessEnded')
+                  : daysLeft === null
+                    ? t('kpiNoChargeDate')
+                    : daysLeft >= 0
+                      ? t('daysToCharge', { days: daysText(daysLeft, locale) })
+                      : t('overdueBy', { days: daysText(-daysLeft, locale) })
         }
       />
       <Kpi
@@ -686,7 +689,6 @@ export function SubscriptionPanel({
           </a>
         </Notice>
       )}
-      {contractManaged && <BillingContractNotice />}
       {management.kind === 'unavailable' &&
         !canCheckout &&
         !contractManaged && <BillingUnavailableNotice />}
