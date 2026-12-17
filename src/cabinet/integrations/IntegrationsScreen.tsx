@@ -16,6 +16,8 @@ import {
 } from '@/api/integrations'
 import { normalizeApiProblem } from '@/api/errors'
 import { olxApi, type OlxConnection } from '@/api/olx'
+import novaPoshtaLogo from '@/assets/integrations/nova-poshta.png'
+import olxLogo from '@/assets/integrations/olx.svg'
 import { useTenantSettings } from '@/auth/useTenantSettings'
 import { useLocale, useT } from '@/i18n'
 import { useCabinet } from '../CabinetContext'
@@ -73,6 +75,19 @@ export function Mark({
   large?: boolean
 }) {
   const { locale } = useLocale()
+  if (code === 'OLX' || code === NOVA_POSHTA) {
+    const olx = code === 'OLX'
+    return (
+      <img
+        alt=""
+        src={olx ? olxLogo : novaPoshtaLogo}
+        className={`rounded-control shrink-0 object-contain ${large ? 'size-10' : 'size-8'} ${
+          olx ? 'bg-[#23e5db] p-1' : 'border-app-line border bg-white p-1'
+        }`}
+      />
+    )
+  }
+
   return (
     <span
       aria-hidden
