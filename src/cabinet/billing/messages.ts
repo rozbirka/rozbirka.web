@@ -49,8 +49,6 @@ export const billingMessages = defineMessages({
 
     managementUnavailable:
       'Керування підпискою недоступне. Оновіть сторінку — можливо, підписку перенесли в App Store або Google Play.',
-    contractManaged:
-      'Доступ надано за договором. Зміни узгоджуються з менеджером Rozbirka.',
     emptyTitle: 'Немає даних білінгу',
     emptyDescription: 'Дані недоступні. Спробуйте оновити сторінку.',
 
@@ -105,8 +103,6 @@ export const billingMessages = defineMessages({
 
     managementUnavailable:
       'Subscription management is unavailable. Refresh the page — the subscription may have moved to the App Store or Google Play.',
-    contractManaged:
-      'Your access is covered by a contract. Changes are agreed with your Rozbirka manager.',
     emptyTitle: 'No billing data',
     emptyDescription: 'The data is unavailable. Try refreshing the page.',
 
@@ -166,8 +162,6 @@ export const billingMessages = defineMessages({
 
     managementUnavailable:
       'Zarządzanie subskrypcją jest niedostępne. Odśwież stronę — subskrypcja mogła zostać przeniesiona do App Store lub Google Play.',
-    contractManaged:
-      'Dostęp przyznano na podstawie umowy. Zmiany uzgadnia się z menedżerem Rozbirka.',
     emptyTitle: 'Brak danych rozliczeń',
     emptyDescription: 'Dane są niedostępne. Spróbuj odświeżyć stronę.',
 

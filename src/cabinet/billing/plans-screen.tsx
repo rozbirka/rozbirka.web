@@ -32,7 +32,6 @@ import { plansMessages } from './plans-messages'
 import { subscriptionDesignMessages } from './subscription-design-messages'
 import {
   billingManagementUnavailable,
-  BillingContractNotice,
   BillingManagementUnavailableError,
   BillingMutationGate,
   BillingUnavailableNotice,
@@ -234,7 +233,6 @@ export function PlansScreen() {
           {t('managedByProvider', { provider: management.label })}
         </Notice>
       )}
-      {contractManaged && <BillingContractNotice />}
       {management.kind === 'unavailable' &&
         !canCheckout &&
         !contractManaged && <BillingUnavailableNotice />}
