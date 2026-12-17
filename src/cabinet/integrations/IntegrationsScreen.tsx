@@ -17,7 +17,7 @@ import {
 import { normalizeApiProblem } from '@/api/errors'
 import { olxApi, type OlxConnection } from '@/api/olx'
 import novaPoshtaLogo from '@/assets/integrations/nova-poshta.png'
-import olxLogo from '@/assets/integrations/olx.svg'
+import olxLogo from '@/assets/integrations/olx.svg?no-inline'
 import { useTenantSettings } from '@/auth/useTenantSettings'
 import { useLocale, useT } from '@/i18n'
 import { useCabinet } from '../CabinetContext'
