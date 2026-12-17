@@ -20,7 +20,7 @@ import {
 } from '@/api/billing'
 import { normalizeApiProblem } from '@/api/errors'
 import type { PublicPlanDto } from '@/api/types'
-import { readPlanCode } from '@/lib/plan-selection'
+import { isPlanCode, readPlanCode } from '@/lib/plan-selection'
 import { cn } from '@/lib/utils'
 import { ModuleAccessDeniedError } from '../policy'
 import { tenantRequestScope } from '../tenant-request-scope'
@@ -90,13 +90,15 @@ export function PlansScreen() {
       .getPlans({ signal })
       .then((loaded) => {
         if (!current || signal.aborted) return
+        // Cached catalogs may still include retired plans.
+        const plan = loaded.find((item) => isPlanCode(item.code))
         setPlansState(
-          loaded.length > 0
+          plan
             ? {
                 kind: 'ready',
                 generation,
                 attempt: loadAttempt,
-                plans: loaded,
+                plans: [plan],
               }
             : { kind: 'empty', generation, attempt: loadAttempt },
         )

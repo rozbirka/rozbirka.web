@@ -234,7 +234,7 @@ describe('ModuleBoundary', () => {
     // The paywall points at the catalogue, not at the dashboard: the reader
     // came here to open the module, not to leave.
     expect(
-      screen.getByRole('link', { name: 'Порівняти тарифи' }),
+      screen.getByRole('link', { name: 'Переглянути тариф' }),
     ).toHaveAttribute('href', '/app/koval/settings/billing/plans')
     expect(
       screen.queryByRole('heading', { name: 'Розділ поки недоступний' }),
@@ -391,7 +391,7 @@ it('does not offer forbidden billing routes or reveal billing summary to a block
   ).toBeVisible()
   for (const name of [
     'Перейти до підписки',
-    'Порівняти тарифи',
+    'Переглянути тариф',
     'Історія платежів',
   ])
     expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()

@@ -8,16 +8,17 @@ import {
 } from './plan-selection'
 
 describe('plan selection', () => {
-  it.each(['pro_monthly', 'enterprise_monthly'])(
-    'accepts supported plan %s',
-    (planCode) => {
-      expect(isPlanCode(planCode)).toBe(true)
-      expect(readPlanCode(`?plan=${planCode}`)).toBe(planCode)
-    },
-  )
+  it.each(['pro_monthly'])('accepts supported plan %s', (planCode) => {
+    expect(isPlanCode(planCode)).toBe(true)
+    expect(readPlanCode(`?plan=${planCode}`)).toBe(planCode)
+  })
 
   it('rejects missing and unknown plan codes', () => {
     expect(readPlanCode('')).toBeNull()
+    expect(readPlanCode('?plan=enterprise_monthly')).toBeNull()
+    expect(postAuthPath('?plan=enterprise_monthly', '/account')).toBe(
+      '/account',
+    )
     expect(readPlanCode('?plan=unknown')).toBeNull()
     expect(readPlanCode('?plan=lite_monthly')).toBeNull()
   })

@@ -906,12 +906,14 @@ export const TeamScreen: ComponentType<CabinetModuleScreenProps> = () => {
                       ? t('seatsNoteUnlimited', { used: seats.used })
                       : t('seatsNote', { used: seats.used, max: seats.max })}
                 </p>
-                <Link
-                  className="font-semibold"
-                  to={`/app/${cabinet.targetTenant?.slug ?? ''}/settings/billing/overview`}
-                >
-                  {t('raiseLimit')}
-                </Link>
+                {seats?.max != null && (
+                  <Link
+                    className="font-semibold"
+                    to={`/app/${cabinet.targetTenant?.slug ?? ''}/settings/billing/overview`}
+                  >
+                    {t('raiseLimit')}
+                  </Link>
+                )}
               </div>
             </section>
 

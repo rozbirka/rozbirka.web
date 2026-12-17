@@ -4,7 +4,7 @@ export const plansMessages = defineMessages({
   uk: {
     crumb: 'Налаштування · Підписка · Тарифи',
     title: 'Тарифи',
-    lead: 'Порівняйте ліміти й можливості, перш ніж міняти тариф.',
+    lead: 'Pro без обмежень на кількість авто, партій, запчастин, користувачів і кас.',
     loading: 'Завантажуємо тарифи…',
     loadFailedTitle: 'Тарифи не завантажилися',
     billingPeriod: 'Період оплати',
@@ -38,7 +38,7 @@ export const plansMessages = defineMessages({
   'en-GB': {
     crumb: 'Settings · Subscription · Plans',
     title: 'Plans',
-    lead: 'Compare limits and features before you change plan.',
+    lead: 'Pro includes unlimited cars, batches, parts, users and tills.',
     loading: 'Loading plans…',
     loadFailedTitle: 'Plans didn’t load',
     billingPeriod: 'Billing period',
@@ -72,7 +72,7 @@ export const plansMessages = defineMessages({
   pl: {
     crumb: 'Ustawienia · Subskrypcja · Plany',
     title: 'Plany',
-    lead: 'Porównaj limity i funkcje, zanim zmienisz plan.',
+    lead: 'Pro obejmuje samochody, partie, części, użytkowników i kasy bez limitów.',
     loading: 'Wczytywanie planów…',
     loadFailedTitle: 'Nie udało się wczytać planów',
     billingPeriod: 'Okres rozliczeniowy',

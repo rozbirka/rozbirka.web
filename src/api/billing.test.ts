@@ -32,6 +32,19 @@ describe('billingApi', () => {
     expect(billingApi).not.toHaveProperty('activateTrial')
   })
 
+  it('exposes only Pro from a cached catalog with retired offers', async () => {
+    publicApiClient.defaults.adapter = (config) =>
+      Promise.resolve({
+        ...response(config),
+        data: {
+          data: [{ code: 'enterprise_monthly' }, { code: 'pro_monthly' }],
+        },
+      })
+    await expect(billingApi.getPlans()).resolves.toEqual([
+      { code: 'pro_monthly' },
+    ])
+  })
+
   it('forwards AbortSignal through every request config', async () => {
     const controller = new AbortController()
     const observed: AbortSignal[] = []

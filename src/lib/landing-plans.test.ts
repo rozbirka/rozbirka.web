@@ -31,11 +31,11 @@ export const apiPlans = [
     interval: '1m',
     trialDays: 14,
     limits: {
-      cars: 20,
-      intakes: 25,
-      parts: 2000,
-      users: 5,
-      cashRegisters: 2,
+      cars: null,
+      intakes: null,
+      parts: null,
+      users: null,
+      cashRegisters: null,
       photosPerPart: null,
     },
     features: [
@@ -79,9 +79,9 @@ describe('landing plan contract', () => {
         price: '$59',
         trialDays: 14,
         perks: [
-          '20 авто, 2 000 запчастин',
-          '5 користувачів, 2 каси',
-          'Партії, звіти та QR-коди',
+          'Необмежена кількість авто, партій і запчастин',
+          'Користувачі й каси без обмежень',
+          'Звіти та QR-коди',
         ],
       }),
     ])
@@ -121,11 +121,11 @@ describe('landing plan contract', () => {
         name: 'Pro',
         price: '$59',
         period: 'month',
-        description: 'Everything you need to scale your sales',
+        description: 'Unlimited cars, batches, parts, users and tills.',
         perks: [
-          '20 cars, 2,000 parts',
-          '5 users, 2 tills',
-          'Batches, reports and QR codes',
+          'Unlimited cars, batches and parts',
+          'Unlimited users and tills',
+          'Reports and QR codes',
         ],
         ctaLabel: 'Start 14-day free trial',
       }),
@@ -134,9 +134,9 @@ describe('landing plan contract', () => {
     expect(fallbackLandingPlans('pl')[0]).toMatchObject({
       period: 'miesiąc',
       perks: [
-        '20 aut, 2000 części',
-        '5 użytkowników, 2 kasy',
-        'Partie, raporty i kody QR',
+        'Samochody, partie i części bez limitów',
+        'Użytkownicy i kasy bez limitów',
+        'Raporty i kody QR',
       ],
     })
     expect(fallbackLandingPlans()).toEqual(FALLBACK_LANDING_PLANS)

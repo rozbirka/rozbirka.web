@@ -187,7 +187,7 @@ export function SubscriptionScreen() {
           hasMonoManagement(current) &&
           current?.planCode &&
           current.planCode !== 'trial'
-            ? { planCode: current.planCode }
+            ? { planCode: 'pro_monthly' }
             : undefined
         ;({ checkoutUrl } = await billingApi.subscribe(request, {
           signal: scope.signal,
@@ -373,8 +373,10 @@ export function SubscriptionPanel({
   )
   const state = stateMeta[subscription.state]
   const planLabel =
-    subscription.planName ??
-    (subscription.state === 'trial' ? t('trialAccess') : t('noPlan'))
+    subscription.planCode === 'enterprise_monthly'
+      ? t('archivedPlan')
+      : (subscription.planName ??
+        (subscription.state === 'trial' ? t('trialAccess') : t('noPlan')))
   const isMono = management.kind === 'mono'
   const canRecover = canRecoverWithAnotherCard(subscription)
   const canReactivate = subscription.canReactivate && !accessEnded
@@ -406,8 +408,7 @@ export function SubscriptionPanel({
     ? `${(subscription.cardBrand ?? 'Card').toUpperCase()} •••• ${subscription.cardLast4}`
     : null
   const knownPrice =
-    !!subscription.planCode &&
-    subscription.planCode !== 'trial' &&
+    subscription.planCode === 'pro_monthly' &&
     typeof subscription.amount === 'number' &&
     subscription.amount > 0
   const payMoney = format.money(subscription.amount, subscription.currency)
@@ -712,7 +713,7 @@ export function SubscriptionPanel({
                   </dl>
                 </BillingCard>
               </>
-            ) : (
+            ) : limits.some(({ data }) => data.max != null) ? (
               <BillingCard title={t('planLimits')}>
                 {overLimits.length > 0 && (
                   <Notice
@@ -747,7 +748,7 @@ export function SubscriptionPanel({
                   ))}
                 </dl>
               </BillingCard>
-            )}
+            ) : null}
           </>
         }
         aside={

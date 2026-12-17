@@ -17,7 +17,7 @@ export const accessMessages = defineMessages({
     accessErrorTitle: 'Не вдалося перевірити доступ',
     accessErrorBody:
       'Не вдалося отримати ваші права для цієї розбірки. Оновіть сторінку та спробуйте ще раз.',
-    comparePlans: 'Порівняти тарифи',
+    comparePlans: 'Переглянути тариф',
     unavailableTitle: 'Розділ поки недоступний',
     unavailableBody:
       '{module} поки недоступний у вашій розбірці. Посилання запрацює, щойно розділ увімкнуть.',
@@ -102,7 +102,7 @@ export const accessMessages = defineMessages({
     accessErrorTitle: 'Couldn’t check access',
     accessErrorBody:
       'Couldn’t get your permissions for this business. Refresh the page and try again.',
-    comparePlans: 'Compare plans',
+    comparePlans: 'View plan',
     unavailableTitle: 'Section not available yet',
     unavailableBody:
       '{module} isn’t available for your business yet. The link will work as soon as the section is switched on.',
@@ -189,7 +189,7 @@ export const accessMessages = defineMessages({
     accessErrorTitle: 'Nie udało się sprawdzić dostępu',
     accessErrorBody:
       'Nie udało się pobrać Twoich uprawnień dla tej firmy. Odśwież stronę i spróbuj ponownie.',
-    comparePlans: 'Porównaj plany',
+    comparePlans: 'Zobacz plan',
     unavailableTitle: 'Sekcja jeszcze niedostępna',
     unavailableBody:
       'Sekcja „{module}” nie jest jeszcze dostępna w Twojej firmie. Link zadziała, gdy tylko sekcja zostanie włączona.',
