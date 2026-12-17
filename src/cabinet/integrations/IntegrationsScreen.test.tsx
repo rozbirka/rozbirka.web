@@ -7,6 +7,8 @@ import { integrationsApi, type Integration } from '@/api/integrations'
 import { olxApi } from '@/api/olx'
 import type { Tenant } from '@/api/types'
 import { tenantSettings } from '@/api/tenant-settings'
+import novaPoshtaLogo from '@/assets/integrations/nova-poshta.png'
+import olxLogo from '@/assets/integrations/olx.svg'
 import { useTenantSettings } from '@/auth/useTenantSettings'
 import { LocaleProvider } from '@/i18n'
 import { useCabinet, type CabinetContextValue } from '../CabinetContext'
@@ -123,7 +125,15 @@ it('shows the saved OLX connection alongside Nova Poshta with its settings link'
   const link = await screen.findByRole('link', { name: /OLX/ })
   expect(link).toHaveAttribute('href', '/app/koval/settings/integrations/olx')
   expect(within(link).getByText('Підключено')).toBeVisible()
-  expect(screen.getByRole('link', { name: /Нова пошта/ })).toBeVisible()
+  const delivery = screen.getByRole('link', { name: /Нова пошта/ })
+  expect(delivery).toBeVisible()
+  expect(within(link).getByAltText('')).toHaveAttribute('src', olxLogo)
+  expect(within(delivery).getByAltText('')).toHaveAttribute(
+    'src',
+    novaPoshtaLogo,
+  )
+  expect(within(link).getAllByText('OLX')).toHaveLength(1)
+  expect(within(delivery).queryByText('НП')).toBeNull()
   expect(screen.getByText(/Підключено 2 із 2/)).toBeVisible()
   expect(screen.queryByText('synthetic-seller')).toBeNull()
 })
@@ -160,6 +170,11 @@ it('shows the same connect action for available OLX and Nova Poshta', async () =
   const novaPoshta = within(available).getByRole('button', {
     name: 'Підключити',
   })
+  expect(
+    within(available)
+      .getAllByAltText('')
+      .map((img) => img.getAttribute('src')),
+  ).toEqual([olxLogo, novaPoshtaLogo])
   expect(olx).toHaveTextContent(/^Підключити$/)
   expect(novaPoshta).toBeVisible()
   expect(within(available).queryByText('Ще не перевірено')).toBeNull()
