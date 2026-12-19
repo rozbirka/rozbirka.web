@@ -1,30 +1,328 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
-type Schema = components['schemas']
-export type OlxAdvertPage = Schema['OlxAdvertPage']
-export type OlxImportAdvert = Schema['OlxImportAdvertView']
-export type ImportOlxAdvert = Schema['OlxImportAdvertRequest']
-export type OlxImportJob = Schema['OlxImportJobView']
-export type StartOlxImportJob = Schema['StartOlxImportJobRequest']
-export type RetryOlxImportJob = Schema['RetryOlxImportJobRequest']
-export type OlxAdvert = Schema['OlxAdvertView']
-export type OlxAdvertDetails = Schema['OlxAdvertDetailsView']
-export type OlxLocalAdvert = Schema['OlxLocalAdvertView']
-export type OlxLocalAdvertPage = Schema['OlxLocalAdvertPage']
-export type OlxCategory = Schema['OlxCategoryView']
-export type OlxAttribute = Schema['OlxAttributeView']
-export type OlxVehicleOption = Schema['OlxVehicleOptionView']
-export type OlxCity = Schema['OlxCityView']
-export type OlxDistrict = Schema['OlxDistrictView']
-export type OlxPreparation = Schema['OlxPreparationView']
-export type OlxPrepareContent = Schema['OlxPrepareRequest']
-export type OlxPreview = Schema['OlxPreviewView']
-export type OlxLivePublication = Schema['OlxLivePublicationView']
-export type OlxPublicationJob = Schema['OlxPublicationJobView']
-export type StartOlxPublicationJob = Schema['StartOlxPublicationJobRequest']
-export type RetryOlxPublicationJob = Schema['RetryOlxPublicationJobRequest']
+interface OlxAdvertAttributeView {
+  code: string
+  label: string
+  values: string[]
+}
+
+interface OlxAdvertLink {
+  error?: string | null
+  excluded?: boolean | null
+  lastSyncedAt?: string | null
+  moderationReason?: string | null
+  oemCode?: string | null
+  partId?: string | null
+  partName?: string | null
+  publicationState?: string | null
+  quantityAvailable?: number | null
+  withdrawalReason?: string | null
+}
+
+interface OlxCompleteReconciliationRequest {
+  accountId: string
+}
+
+interface OlxImportJobItemView {
+  advertId: string
+  error?: string | null
+  fillMissingFields: boolean
+  partId?: string | null
+  quantity: number
+  status: string
+}
+
+interface OlxLinkAdvertRequest {
+  advertId: string
+  expectedAccountId?: string | null
+  expectedRevision?: string | null
+}
+
+export interface OlxListingSettings {
+  cityId?: number | null
+  contactName?: string | null
+  contactPhone?: string | null
+  descriptionSuffix?: string | null
+  districtId?: number | null
+}
+
+interface OlxOptionView {
+  code: string
+  label: string
+}
+
+interface OlxPartSnapshot {
+  currency?: string | null
+  partId: string
+  photos: string[]
+  price?: number | null
+  publicDescription?: string | null
+  status: string
+  title: string
+}
+
+interface OlxPreviewIssue {
+  code: string
+  field: string
+}
+
+interface OlxPublicationJobPart {
+  partId: string
+  revision: string
+}
+
+interface OlxPublicationJobResult {
+  advertId?: string | null
+  error?: string | null
+  errorFields?: string[] | null
+  observedStatus?: string | null
+  partId: string
+  status: string
+}
+
+interface OlxPublishRequest {
+  expectedAccountId?: string | null
+  expectedRevision: string
+}
+
+interface OlxReconciliationView {
+  completedAt: string
+}
+
+interface OlxSaveDraftRequest {
+  content: OlxPrepareContent
+  expectedAccountId?: string | null
+  expectedRevision?: string | null
+}
+
+interface OlxSetExclusionRequest {
+  excluded: boolean
+  expectedAccountId: string
+}
+
+interface StartOlxImportJobItem {
+  advertId: string
+  fillMissingFields?: boolean | null
+  quantity: number
+}
+
+export interface OlxAdvertPage {
+  checkedAt: string
+  hasMore: boolean
+  isStale?: boolean | null
+  items: OlxAdvert[]
+  page: number
+}
+
+export interface OlxImportAdvert {
+  advertId: string
+  created: boolean
+  partId: string
+  updated: boolean
+}
+
+export interface ImportOlxAdvert {
+  expectedAccountId: string
+  fillMissingFields?: boolean | null
+  intakeId?: string | null
+  quantity: number
+}
+
+export interface OlxImportJob {
+  accountId: string
+  createdAt: string
+  error?: string | null
+  id: string
+  items: OlxImportJobItemView[]
+  processed: number
+  retryOfJobId?: string | null
+  status: string
+  total: number
+  updatedAt: string
+}
+
+export interface StartOlxImportJob {
+  advertIds?: string[] | null
+  expectedAccountId: string
+  intakeId?: string | null
+  items?: StartOlxImportJobItem[] | null
+  operationId: string
+  quantity?: number | null
+}
+
+export interface RetryOlxImportJob {
+  advertIds: string[]
+  operationId: string
+}
+
+export interface OlxAdvert {
+  currency?: string | null
+  externalId?: string | null
+  id: string
+  linkedPart?: OlxAdvertLink
+  price?: number | null
+  status: string
+  title: string
+  url?: string | null
+}
+
+export interface OlxAdvertDetails {
+  activatedAt?: string | null
+  advert: OlxAdvert
+  advertiserType?: string | null
+  attributes: OlxAdvertAttributeView[]
+  autoExtendEnabled?: boolean | null
+  categoryId?: number | null
+  categoryName?: string | null
+  checkedAt?: string | null
+  cityId?: number | null
+  cityName?: string | null
+  contactName?: string | null
+  contactPhone?: string | null
+  createdAt?: string | null
+  description?: string | null
+  districtId?: number | null
+  districtName?: string | null
+  isStale?: boolean | null
+  negotiable?: boolean | null
+  photos: string[]
+  validTo?: string | null
+}
+
+export interface OlxLocalAdvert {
+  currency?: string | null
+  error?: string | null
+  excluded: boolean
+  oemCode?: string | null
+  partId: string
+  partName: string
+  price?: number | null
+  publicationState?: string | null
+  quantityAvailable: number
+  requiresData: boolean
+}
+
+export interface OlxLocalAdvertPage {
+  hasMore: boolean
+  items: OlxLocalAdvert[]
+  page: number
+}
+
+export interface OlxCategory {
+  id: number
+  name: string
+  path: string
+  photosLimit: number
+}
+
+export interface OlxAttribute {
+  code: string
+  label: string
+  max?: number | null
+  min?: number | null
+  multiple: boolean
+  numeric: boolean
+  required: boolean
+  values: OlxOptionView[]
+}
+
+export interface OlxVehicleOption {
+  code: string
+  label: string
+  make: string
+}
+
+export interface OlxCity {
+  county?: string | null
+  id: number
+  municipality?: string | null
+  name: string
+  region: string
+}
+
+export interface OlxDistrict {
+  id: number
+  name: string
+}
+
+export interface OlxPreparation {
+  listingSettings?: OlxListingSettings
+  part: OlxPartSnapshot
+  staleCatalogueCheckedAt?: string | null
+  suggestedAdvertiserType?: string | null
+  suggestedVehicle?: OlxVehicleOption
+  suggestions: OlxCategory[]
+}
+
+export interface OlxPrepareContent {
+  advertiserType: string
+  attributes: Record<string, string[]>
+  categoryConfirmed: boolean
+  categoryId?: number | null
+  cityId?: number | null
+  contactName: string
+  contactPhone: string
+  districtId?: number | null
+  publicDescription: string
+  useDraftSellerDetails?: boolean | null
+}
+
+export interface OlxPreview {
+  category?: OlxCategory
+  issues: OlxPreviewIssue[]
+  part: OlxPartSnapshot
+}
+
+export interface OlxLivePublication {
+  advertId?: string | null
+  canLinkExisting: boolean
+  canRestore?: boolean | null
+  canWrite: boolean
+  checkedAt?: string | null
+  content?: OlxPrepareContent
+  error?: string | null
+  errorFields?: string[] | null
+  excluded: boolean
+  moderationReason?: string | null
+  observedStatus?: string | null
+  partId: string
+  removeRequested: boolean
+  requiresManualRestore?: boolean | null
+  revision?: string | null
+  state: string
+  submissionRevision?: string | null
+  url?: string | null
+}
+
+export interface OlxPublicationJob {
+  accountId: string
+  createdAt: string
+  error?: string | null
+  id: string
+  inFlightPartId?: string | null
+  partNames: Record<string, string>
+  partOems: Record<string, string>
+  parts: OlxPublicationJobPart[]
+  requestedByName?: string | null
+  results: OlxPublicationJobResult[]
+  retryOfJobId?: string | null
+  status: string
+  updatedAt: string
+}
+
+export interface StartOlxPublicationJob {
+  accountId: string
+  operationId: string
+  parts: OlxPublicationJobPart[]
+}
+
+export interface RetryOlxPublicationJob {
+  expectedRevisions?: Record<string, string> | null
+  operationId: string
+  partIds: string[]
+}
+
 const live = '/integrations/olx/live'
 export const olxLiveApi = {
   async startPublicationJob(
@@ -76,10 +374,10 @@ export const olxLiveApi = {
   async completeReconciliation(
     accountId: string,
     options: RequestOptions = {},
-  ): Promise<Schema['OlxReconciliationView']> {
-    const request: Schema['OlxCompleteReconciliationRequest'] = { accountId }
+  ): Promise<OlxReconciliationView> {
+    const request: OlxCompleteReconciliationRequest = { accountId }
     return (
-      await apiClient.post<Schema['OlxReconciliationView']>(
+      await apiClient.post<OlxReconciliationView>(
         '/integrations/olx/reconciliation/complete',
         request,
         options,
@@ -106,7 +404,7 @@ export const olxLiveApi = {
       ...options
     }: RequestOptions & { expectedAccountId?: string } = {},
   ): Promise<OlxLivePublication> {
-    const request: Schema['OlxSaveDraftRequest'] = {
+    const request: OlxSaveDraftRequest = {
       content,
       expectedRevision,
       ...(expectedAccountId ? { expectedAccountId } : {}),
@@ -128,7 +426,7 @@ export const olxLiveApi = {
       ...options
     }: RequestOptions & { expectedAccountId?: string } = {},
   ): Promise<OlxLivePublication> {
-    const request: Schema['OlxLinkAdvertRequest'] = {
+    const request: OlxLinkAdvertRequest = {
       advertId,
       expectedRevision,
       ...(expectedAccountId ? { expectedAccountId } : {}),
@@ -149,7 +447,7 @@ export const olxLiveApi = {
       ...options
     }: RequestOptions & { expectedAccountId?: string } = {},
   ): Promise<OlxLivePublication> {
-    const request: Schema['OlxPublishRequest'] = {
+    const request: OlxPublishRequest = {
       expectedRevision,
       ...(expectedAccountId ? { expectedAccountId } : {}),
     }
@@ -198,7 +496,7 @@ export const olxLiveApi = {
   },
   async setExclusion(
     id: string,
-    request: Schema['OlxSetExclusionRequest'],
+    request: OlxSetExclusionRequest,
     options: RequestOptions = {},
   ): Promise<OlxLivePublication> {
     return (

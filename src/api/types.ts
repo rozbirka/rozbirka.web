@@ -1,17 +1,33 @@
 import type { SupportedCurrency } from '../i18n/currencies'
 import type { Locale } from '../i18n/locales'
-import type { components } from './generated/core'
 
-// === Core authentication (`/auth/*` in the pinned Core contract) ===
+// === Core authentication (`/auth/*` in Core) ===
 
-type CoreSchemas = components['schemas']
+export interface SendOtpRequest {
+  phone: string
+}
 
-export type SendOtpRequest = CoreSchemas['SendOtpRequest']
-export type SendOtpResponse = CoreSchemas['OtpSendResponse']
-export type VerifyOtpRequest = CoreSchemas['VerifyOtpRequest']
+export interface SendOtpResponse {
+  challengeId: string
+  cooldownSeconds: number
+  expiresAt: string
+  resendAt: string
+  retryAfterSeconds: number
+}
+
+export interface VerifyOtpRequest {
+  challengeId: string
+  code: string
+  phone: string
+}
 
 /** User returned by the verify endpoints; `language` `null` = automatic. */
-export type VerifyUser = CoreSchemas['VerifyUserDto']
+export interface VerifyUser {
+  displayName: string
+  id: string
+  language?: string | null
+  phone: string
+}
 
 /**
  * The Worker's session verify response: Core's `VerifyResponse` without the
@@ -28,26 +44,32 @@ export interface SessionRefreshResponse {
   expiresIn: number
 }
 
-export type UpdateNameRequest = CoreSchemas['UpdateNameRequest']
+export interface UpdateNameRequest {
+  name: string
+}
 
 /**
  * PATCH /auth/me/language — `null` returns to automatic selection. Narrower
  * than Core's `UpdateLanguageRequest` (any string): the web sends only
- * supported locales; contract-alignment.ts keeps the two in step.
+ * supported locales.
  */
 export interface UpdateLanguageRequest {
   language: Locale | null
 }
 
 /** Response of PATCH /auth/me/name and /auth/me/language. */
-export type UpdateNameResponse = CoreSchemas['UpdateNameResponse']
+export interface UpdateNameResponse extends SessionRefreshResponse {
+  user: User
+}
 
 /**
  * GET /auth/me. `language` is the saved personal interface language (`uk`,
  * `en-GB`, `pl`; `null` = automatic) and is validated by the locale resolver
  * before use; `effectiveLanguage` is Core's own resolution.
  */
-export type User = CoreSchemas['MeResponse']
+export interface User extends VerifyUser {
+  effectiveLanguage: string
+}
 
 // === Tenants (rozbirka.core) ===
 

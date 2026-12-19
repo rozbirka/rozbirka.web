@@ -3,10 +3,9 @@ import type { Page, RequestOptions } from './contracts'
 import { localizeApiError } from './error-localization'
 
 /**
- * Optional customer address (REQ-LOCALIZATION AC-34/AC-35). Core adds these
- * on an unpinned branch, so every field may be absent: a response without
- * them reads as `null` (not set). The customer's country may differ from the
- * business country and never changes tenant settings.
+ * Optional customer address (REQ-LOCALIZATION AC-34/AC-35). Missing address
+ * fields read as `null`. The customer's country may differ from the business
+ * country and never changes tenant settings.
  */
 export const CUSTOMER_ADDRESS_FIELDS = [
   'countryCode',

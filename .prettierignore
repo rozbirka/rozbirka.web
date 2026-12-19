@@ -10,7 +10,6 @@ playwright-report
 test-results
 gha-creds-*.json
 worker-configuration.d.ts
-src/api/generated/*.ts
 
 docs/superpowers/
 docs/design-system/

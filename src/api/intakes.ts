@@ -99,7 +99,7 @@ export interface AddIntakePartRequest {
   photoKeys: string[]
 }
 
-/** OpenAPI PartDetailDto returned by POST /intakes/{id}/parts. */
+/** PartDetailDto returned by POST /intakes/{id}/parts. */
 export interface IntakePartCreateResult {
   id: string
   name: string

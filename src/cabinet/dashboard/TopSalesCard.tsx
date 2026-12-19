@@ -6,9 +6,8 @@ import { CardEmpty, CardNote, CardRow, DashboardCard } from './dashboard-card'
 import { dashboardMoneyMessages } from './money-messages'
 
 /**
- * The part's revenue and the currency it is in. The pending contract sends
- * `revenue` in the accounting currency; the pinned one only `revenueUsd`,
- * which is USD by its own name — not a guess.
+ * Read `revenue` in the accounting currency. Older responses provide only
+ * `revenueUsd`, which is always in US dollars.
  */
 const topRevenue = (
   topPart: DashboardTopPart,

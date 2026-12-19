@@ -352,7 +352,6 @@ it('retains release quality, browser and performance gates', async () => {
     'check:static',
     'test:unit',
     'test:contracts',
-    'contracts:check',
     'test:integration',
     'test:e2e',
     'test:smoke',

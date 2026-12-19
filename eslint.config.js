@@ -14,7 +14,6 @@ export default defineConfig([
     '.wrangler',
     '.worktrees/',
     'worker-configuration.d.ts',
-    'src/api/generated/*.ts',
   ]),
   {
     files: ['**/*.{ts,tsx}'],

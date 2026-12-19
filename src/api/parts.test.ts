@@ -83,7 +83,7 @@ it('normalizes omitted compatibility years to null', async () => {
   })
 })
 
-it('round-trips only OpenAPI-supported part changes and does not fabricate compatibility fields', async () => {
+it('round-trips only supported part changes and does not fabricate compatibility fields', async () => {
   let request: InternalAxiosRequestConfig | undefined
   apiClient.defaults.adapter = (config) => {
     request = config

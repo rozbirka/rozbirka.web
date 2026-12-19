@@ -96,7 +96,7 @@
 }
 
 /* Redesign type: Manrope for text, JetBrains Mono for codes and labels.
-   Self-hosted like Visuelt so no screen waits on a third-party font host. */
+   Self-hosted so no screen waits on a third-party font host. */
 @font-face {
   font-family: 'Manrope';
   src: url('/fonts/manrope-latin.woff2') format('woff2');
@@ -700,10 +700,6 @@
   --radius-section: 48px;
   --radius-card: 32px;
   --radius-pill: 9999px;
-}
-
-.font-visuelt {
-  font-family: 'Visuelt Pro', system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* shadcn semantic tokens (kept minimal — only what we use) */

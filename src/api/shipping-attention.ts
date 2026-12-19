@@ -1,10 +1,26 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
-export type TrackingAttention = components['schemas']['TrackingAttentionDto']
-export type TrackingAttentionItem =
-  components['schemas']['TrackingAttentionItemDto']
+export interface TrackingAttention {
+  delayedCount: number
+  items: TrackingAttentionItem[]
+  page: number
+  pageSize: number
+  pausedCount: number
+  total: number
+}
+
+export interface TrackingAttentionItem {
+  direction: string
+  integrationId: string
+  number?: string | null
+  orderId: string
+  orderNumber: number
+  paused: boolean
+  reason: string
+  shipmentId: string
+  since: string
+}
 
 export async function getTrackingAttention(
   page = 1,

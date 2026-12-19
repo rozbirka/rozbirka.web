@@ -11,8 +11,7 @@ export interface LandingLeadRequest {
 
 /**
  * Core posts the lead to the Telegram support group; nothing is stored.
- * The endpoint is anonymous and rate limited, so it is not part of the
- * generated cabinet contract.
+ * The public endpoint is anonymous and rate limited.
  */
 export const supportApi = {
   async createLead(body: LandingLeadRequest): Promise<void> {

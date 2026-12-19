@@ -1,13 +1,79 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 import type {
   NovaPoshtaDivision,
   NovaPoshtaPage,
   NovaPoshtaSettlement,
 } from './integrations'
 
-type ReturnWire = components['schemas']['ProviderReturnDetail']
+interface NovaPoshtaReturnAddress {
+  address?: string | null
+  city?: string | null
+  contactPerson?: string | null
+  counterparty?: string | null
+  nonCash: boolean
+  phone?: string | null
+  ref: string
+}
+
+interface NovaPoshtaReturnReason {
+  description: string
+  ref: string
+}
+
+interface ProviderExternalReturnCandidates {
+  candidates: ReturnCandidateWire[]
+  sourceVersion: string
+}
+
+interface ReturnCandidateWire {
+  addressRecipient?: string | null
+  contactPersonRecipient?: string | null
+  number: string
+  ref: string
+  reverseNumber?: string | null
+  sourceNumber: string
+  status?: string | null
+}
+
+interface ProviderReturnCapability {
+  blockReason?: string | null
+  canCreate: boolean
+  canFindExternal: boolean
+}
+
+interface ReturnQuoteWire {
+  cost?: number | null
+  scheduledDeliveryDate?: string | null
+}
+
+interface ProviderReturnReverse {
+  number: string
+  status?: string | null
+  statusAt?: string | null
+}
+
+interface ReturnWire {
+  capability: ProviderReturnCapability
+  isExternal: boolean
+  nextTrackingAttemptAt?: string | null
+  requestNumber?: string | null
+  requestRef?: string | null
+  requestStatus?: string | null
+  reverse?: ProviderReturnReverse
+  sourceVersion: string
+  state?: string | null
+  syncProblem?: string | null
+  trackingCompleted: boolean
+  trackingEnabled: boolean
+  trackingFailures: number
+  trackingLastError?: string | null
+  trackingLastErrorAt?: string | null
+  trackingLastSuccessAt?: string | null
+  trackingPaused: boolean
+  trackingPending: boolean
+  version?: string | null
+}
 
 export interface ProviderReturnDetail {
   trackingLastSuccessAt?: string | null
@@ -42,12 +108,12 @@ export interface ProviderReturnChoice {
   ref: string
   description: string
 }
-export type ProviderReturnOptions =
-  components['schemas']['ProviderReturnOptions']
-export interface ProviderReturnInput extends Omit<
-  components['schemas']['ProviderReturnInput'],
-  'paymentMethod' | 'note' | 'recipientWarehouseRef' | 'recipientSettlementRef'
-> {
+export interface ProviderReturnOptions {
+  addresses: NovaPoshtaReturnAddress[]
+  reasons: NovaPoshtaReturnReason[]
+}
+
+export interface ProviderReturnInput {
   sourceVersion: string
   returnAddressRef: string
   recipientWarehouseRef?: string | undefined
@@ -164,7 +230,7 @@ export const providerReturnApi = {
     input: ProviderReturnInput,
   ): Promise<ProviderReturnQuote> {
     const result = (
-      await apiClient.post<components['schemas']['ProviderReturnQuote']>(
+      await apiClient.post<ReturnQuoteWire>(
         `${path(integration, shipment)}/quote`,
         input,
       )
@@ -202,7 +268,7 @@ export const providerReturnApi = {
     shipment: string,
   ): Promise<ProviderReturnCandidate[]> {
     const values = (
-      await apiClient.get<components['schemas']['ProviderReturnCandidate'][]>(
+      await apiClient.get<ReturnCandidateWire[]>(
         `${path(integration, shipment)}/candidates`,
       )
     ).data
@@ -234,9 +300,9 @@ export const providerReturnApi = {
     shipment: string,
   ): Promise<{ sourceVersion: string; candidates: ProviderReturnCandidate[] }> {
     const result = (
-      await apiClient.get<
-        components['schemas']['ProviderExternalReturnCandidates']
-      >(`${path(integration, shipment)}/external/candidates`)
+      await apiClient.get<ProviderExternalReturnCandidates>(
+        `${path(integration, shipment)}/external/candidates`,
+      )
     ).data
     return {
       sourceVersion: result.sourceVersion,

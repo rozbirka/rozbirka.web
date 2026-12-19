@@ -27,7 +27,7 @@ function response<T>(
 }
 
 describe('carsApi', () => {
-  it('sends the OpenAPI list filters without deriving financial values locally', async () => {
+  it('sends the car list filters without deriving financial values locally', async () => {
     let request!: InternalAxiosRequestConfig
     apiClient.defaults.adapter = (config) => {
       request = config
