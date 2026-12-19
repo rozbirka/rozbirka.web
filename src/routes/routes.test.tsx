@@ -77,6 +77,16 @@ describe('production route boundary', () => {
     expect(paths).toContain('/scan/:qrCode')
   })
 
+  it.each([
+    ['/connect/chatgpt', 'ChatGptConsent'],
+    ['/connect/chatgpt/access', 'ChatGptAccess'],
+    ['/connect/chatgpt/approval', 'ChatGptApproval'],
+  ])('requires login for %s', async (path, screen) => {
+    const route = createAppRoutes(false).find((route) => route.path === path)
+    const { element } = await loadRoute(route!)
+    expect(elementTypeNames(element)).toEqual(['RequireAuth', screen])
+  })
+
   it('registers the cabinet parent and lazy children', () => {
     const app = cabinetRoute()
     const childPaths = app?.children?.map((route) => route.path)

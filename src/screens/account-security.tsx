@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
-import { ArrowLeft, LogOut } from 'lucide-react'
+import { ArrowLeft, ArrowLeftRight, LogOut } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { AccountDeletion } from '@/components/account/account-deletion'
 import { Button, Card, FactRows } from '@/components/app'
 import { useDesignSystemRoot } from '@/components/app/use-design-system-root'
 import { AuthBrand } from './auth-brand'
 import { useT } from '@/i18n'
+import { accessMessages } from './chatgpt/access-messages'
 import { accountMessages } from '@/components/account/account-messages'
 
 /**
@@ -19,6 +20,7 @@ export function AccountSecurityScreen() {
   const auth = useAuth()
   const user = auth.user
   const t = useT(accountMessages)
+  const access = useT(accessMessages)
   return (
     <div className="rz flex min-h-dvh flex-col">
       <title>{t('documentTitle')}</title>
@@ -67,6 +69,15 @@ export function AccountSecurityScreen() {
               </Button>
               <p className="rz-caption m-0 text-pretty">{t('logoutHint')}</p>
             </div>
+          </Card>
+
+          <Card title="ChatGPT">
+            <Button asChild className="rz-btn--block" size="lg">
+              <Link to="/connect/chatgpt/access">
+                <ArrowLeftRight aria-hidden />
+                {access('access')}
+              </Link>
+            </Button>
           </Card>
 
           <AccountDeletion key={user?.id} />

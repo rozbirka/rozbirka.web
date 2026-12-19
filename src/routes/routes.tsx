@@ -403,6 +403,24 @@ const cabinetChildren = (): RouteObject[] => [
   },
 ]
 
+const chatGptRoute = (
+  path: string,
+  load: () => Promise<{ default: ComponentType }>,
+): RouteObject => ({
+  path,
+  hydrateFallbackElement,
+  lazy: async () => {
+    const { default: Screen } = await load()
+    return {
+      element: (
+        <RequireAuth>
+          <Screen />
+        </RequireAuth>
+      ),
+    }
+  },
+})
+
 export function createAppRoutes(
   includePrototypeRoutes: boolean,
 ): RouteObject[] {
@@ -457,6 +475,18 @@ export function createAppRoutes(
         }
       },
     },
+    chatGptRoute(
+      '/connect/chatgpt',
+      () => import('@/screens/chatgpt/ChatGptConsent'),
+    ),
+    chatGptRoute(
+      '/connect/chatgpt/access',
+      () => import('@/screens/chatgpt/ChatGptAccess'),
+    ),
+    chatGptRoute(
+      '/connect/chatgpt/approval',
+      () => import('@/screens/chatgpt/ChatGptApproval'),
+    ),
     {
       path: '/account/security',
       hydrateFallbackElement,

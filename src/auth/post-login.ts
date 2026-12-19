@@ -1,6 +1,9 @@
 import { accountPathForPlan, readPlanCode } from '@/lib/plan-selection'
 
 const SAFE_PATHS = [
+  /^\/connect\/chatgpt\/?\?request=[A-Za-z0-9_-]{43}$/,
+  /^\/connect\/chatgpt\/access\/?$/,
+  /^\/connect\/chatgpt\/approval\/?\?tenant=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}&id=[a-f0-9]{64}\.[a-f0-9]{32}$/,
   /^\/account(?:[/?#]|$)/,
   /^\/invite\/[A-Za-z0-9_-]{4,128}(?:[?#]|$)/,
   /^\/scan\/[A-Za-z0-9._~-]{1,256}(?:[?#]|$)/,

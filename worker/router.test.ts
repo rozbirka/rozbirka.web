@@ -44,9 +44,9 @@ function env(): EdgeEnv {
             },
           })
         }
-        if (path === '/fonts/visuelt.css') {
-          return new Response('@font-face{}', {
-            headers: { 'content-type': 'text/css' },
+        if (path === '/fonts/manrope-latin.woff2') {
+          return new Response('font', {
+            headers: { 'content-type': 'font/woff2' },
           })
         }
         if (path === '/og-cover-20261111.png') {
@@ -225,6 +225,30 @@ describe('edge routing', () => {
     },
   )
 
+  it.each([
+    '/connect/chatgpt',
+    '/connect/chatgpt/access',
+    '/connect/chatgpt/approval',
+  ])(
+    'serves a private, unframeable shell at %s without copying the request into HTML',
+    async (path) => {
+      const response = await handleRequest(
+        new Request('https://rozbirka.pro' + path + '?request=private-value'),
+        env(),
+      )
+      expect(response.status).toBe(200)
+      expect(response.headers.get('x-robots-tag')).toBe('noindex')
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+      expect(response.headers.get('content-security-policy')).toBe(
+        "frame-ancestors 'none'",
+      )
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+      const html = await response.text()
+      expect(html).toContain('shell')
+      expect(html).not.toContain('private-value')
+    },
+  )
+
   it.each(['/invite/ABCD1234', '/scan/QR-123'])(
     'serves a noindex SPA shell for resumable deep link %s',
     async (path) => {
@@ -352,13 +376,13 @@ describe('edge routing', () => {
     expect(previewAsset.headers.get('x-robots-tag')).toBe('noindex')
   })
 
-  it('serves the deferred font stylesheet as a revalidated static asset', async () => {
+  it('serves the application font as a revalidated static asset', async () => {
     const response = await handleRequest(
-      new Request('https://rozbirka.pro/fonts/visuelt.css'),
+      new Request('https://rozbirka.pro/fonts/manrope-latin.woff2'),
       env(),
     )
     expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('text/css')
+    expect(response.headers.get('content-type')).toBe('font/woff2')
     expect(response.headers.get('cache-control')).toBe(
       'max-age=0, must-revalidate',
     )

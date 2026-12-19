@@ -51,6 +51,10 @@ it('shows deletion and privacy without membership or a cabinet provider', () => 
     screen.getByRole('link', { name: 'Політика конфіденційності' }),
   ).toHaveAttribute('href', '/privacy')
   expect(screen.getByRole('button', { name: 'Вийти' })).toBeEnabled()
+  expect(screen.getByRole('link', { name: 'Доступ ChatGPT' })).toHaveAttribute(
+    'href',
+    '/connect/chatgpt/access',
+  )
 })
 
 it('speaks English (UK) and asks for an English confirmation word', async () => {
