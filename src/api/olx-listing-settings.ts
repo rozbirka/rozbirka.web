@@ -1,16 +1,13 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
-import type { OlxCity, OlxDistrict } from './olx-live'
+import type { OlxCity, OlxDistrict, OlxListingSettings } from './olx-live'
 
-type Schema = components['schemas']
-type SettingsResponse = Schema['OlxListingSettingsView']
-export type OlxListingSettingsView = Required<SettingsResponse>
-export type OlxListingSettingsRequest = Schema['OlxListingSettingsRequest']
+export type OlxListingSettingsView = Required<OlxListingSettings>
+export type OlxListingSettingsRequest = OlxListingSettings
 
 const base = '/integrations/olx/listing-settings'
 
-const normalize = (settings: SettingsResponse): OlxListingSettingsView => ({
+const normalize = (settings: OlxListingSettings): OlxListingSettingsView => ({
   contactName: settings.contactName ?? null,
   contactPhone: settings.contactPhone ?? null,
   cityId: settings.cityId ?? null,
@@ -21,7 +18,7 @@ const normalize = (settings: SettingsResponse): OlxListingSettingsView => ({
 export const olxListingSettingsApi = {
   async get(options: RequestOptions = {}): Promise<OlxListingSettingsView> {
     return normalize(
-      (await apiClient.get<SettingsResponse>(base, options)).data,
+      (await apiClient.get<OlxListingSettings>(base, options)).data,
     )
   },
 
@@ -30,7 +27,7 @@ export const olxListingSettingsApi = {
     options: RequestOptions = {},
   ): Promise<OlxListingSettingsView> {
     return normalize(
-      (await apiClient.put<SettingsResponse>(base, request, options)).data,
+      (await apiClient.put<OlxListingSettings>(base, request, options)).data,
     )
   },
 

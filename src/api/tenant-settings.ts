@@ -29,10 +29,8 @@ const parseFlag = (value: unknown): boolean | null =>
   typeof value === 'boolean' ? value : null
 
 /**
- * Validate the business-settings fields of a tenant DTO. Core adds them on an
- * unpinned branch, so each may be absent or carry a value this build does not
- * know: those become `null` (unknown / unsupported), never a guessed default
- * and never a crash.
+ * Validate the business settings on the tenant DTO. Missing or unsupported
+ * values become `null` so the UI can distinguish them from explicit choices.
  */
 export function normalizeTenant(raw: Tenant): Tenant {
   const source: RawBusinessSettings = raw

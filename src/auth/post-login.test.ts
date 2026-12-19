@@ -8,6 +8,10 @@ describe('safe post-login destinations', () => {
     '/\\evil',
     '/%0aevil',
     '/account?next=%7F',
+    '/connect/chatgpt?request=invalid',
+    '/connect/chatgpt?request=' + 'a'.repeat(43) + '&next=https://bad.example',
+    '/connect/chatgpt/access/other',
+    '/connect/chatgpt/approval?tenant=abc&id=wrong',
     '/privacy',
     '/unknown',
   ])('rejects %s', (value) => expect(isSafeCabinetPath(value)).toBe(false))
@@ -18,6 +22,17 @@ describe('safe post-login destinations', () => {
     '/invite/ABCD1234',
     '/scan/QR-123',
   ])('accepts %s', (value) => expect(isSafeCabinetPath(value)).toBe(true))
+
+  it.each([
+    '/connect/chatgpt?request=' + '_x-'.repeat(14) + '1',
+    '/connect/chatgpt/access',
+    '/connect/chatgpt/approval?tenant=55554444-3333-2222-1111-eeeeeeeeeeee&id=' +
+      'b'.repeat(64) +
+      '.' +
+      'f'.repeat(32),
+  ])('resumes %s after login without changing to the dashboard', (path) => {
+    expect(resolvePostLoginDestination('', path, { slug: 'yard' })).toBe(path)
+  })
 
   it('prefers invite, then scan, then plan, then fallback', () => {
     expect(

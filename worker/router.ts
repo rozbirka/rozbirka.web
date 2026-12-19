@@ -7,7 +7,9 @@ export interface EdgeEnv extends SessionEnv {
   }
 }
 
+const chatGptPath = /^\/connect\/chatgpt(?:\/(?:access|approval))?\/?$/
 const spaPaths = [
+  chatGptPath,
   /^\/$/,
   /^\/privacy\/?$/,
   /^\/login\/?$/,
@@ -119,6 +121,7 @@ function assetRequest(request: Request, path: string) {
 
 function shouldNoindex(url: URL) {
   return (
+    chatGptPath.test(url.pathname) ||
     url.hostname.startsWith('qa.') ||
     url.hostname.endsWith('.workers.dev') ||
     /^\/(?:login|account|invite|scan|app)(?:\/|$)/.test(url.pathname)
@@ -197,6 +200,14 @@ export async function handleRequest(request: Request, env: EdgeEnv) {
     let response = await env.ASSETS.fetch(assetRequest(request, shellPath))
     if (url.pathname !== '/') {
       response = await withCanonicalMetadata(response, url)
+    }
+    if (chatGptPath.test(url.pathname)) {
+      return withHeaders(response, {
+        'Cache-Control': 'private, no-store',
+        'Content-Security-Policy': "frame-ancestors 'none'",
+        'Referrer-Policy': 'no-referrer',
+        'X-Robots-Tag': 'noindex',
+      })
     }
     return withHeaders(response, {
       'Cache-Control': 'max-age=0, must-revalidate',

@@ -1,6 +1,5 @@
 import { apiClient } from './client'
 import type { Page, RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
 export interface PartListItem {
   id: string
@@ -128,7 +127,16 @@ export interface PartCompatibilityFilter {
  * empty one the same way.
  */
 export type PartOlxFilter = 'olx' | 'linked' | 'unlinked' | 'attention'
-export type PartOlxStatus = components['schemas']['PartOlxStatusDto']
+export interface PartOlxStatus {
+  advertId?: string | null
+  checkedAt?: string | null
+  lastSyncedAt?: string | null
+  needsAttention: boolean
+  observedStatus?: string | null
+  partId: string
+  state: string
+}
+
 export type PartSearchPage = Page<PartSearchItem> & { olxConnected?: boolean }
 
 export interface PartSearchRequest {

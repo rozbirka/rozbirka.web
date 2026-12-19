@@ -44,7 +44,7 @@ Do not report the cabinet working from a landing-page HTTP 200 or an anonymous
 `/session/refresh` 401. Verify the requested cabinet route and distinguish
 service health from an authenticated session. Never substitute QA endpoints.
 
-The app uses React 19, React Router 7, TypeScript 6, Vite 8, Tailwind CSS 4, Radix UI, Vitest, Playwright, and Wrangler. Use the committed lockfile and the Node/npm versions CI uses: Node 22 (`.nvmrc`, `engines`) and npm 11.16+ (`packageManager`). npm does not enforce `engines` here (and repo-wide `force=true` hides the warning), so check `node -v` yourself: a newer local Node may give results that differ from CI.
+The app uses React 19, React Router 7, TypeScript 6, Vite 8, Tailwind CSS 4, Radix UI, Vitest, Playwright, and Wrangler. Use the committed lockfile and the Node/npm versions CI uses: Node 22 (`.nvmrc`, `engines`) and npm 11.16+ (`packageManager`). npm does not enforce `engines` here, so check `node -v` yourself: a newer local Node may give results that differ from CI.
 
 - Install dependencies: `npm ci`
 - Start locally: `npm run dev:local` (plain `npm run dev` is Vite only, without the session BFF)
@@ -65,7 +65,7 @@ Before handing off a change, run `npm run check` and the build most relevant to 
 - Keep API calls in `src/api/`; reuse the shared client and types instead of creating screen-local HTTP code.
 - Treat authentication and tenant selection as security boundaries. Preserve token clearing on failed refresh or logout, send the selected tenant through the shared client, and never trust a client-selected tenant without server-side authorization.
 - Do not expose secrets in `VITE_*` variables, client bundles, rendered HTML, committed environment files, or `wrangler.jsonc`. Only values intentionally public to the browser belong in client environment variables.
-- Do not document or depend on unmerged feature branches, except in an explicitly labelled working snapshot such as `docs/ui`, which names its branch, HEAD and local changes. Confirm behavior against the target branch and generated API contract.
+- Do not document or depend on unmerged feature branches, except in an explicitly labelled working snapshot such as `docs/ui`, which names its branch, HEAD and local changes. Check request and response types against the Core controllers and DTOs on the target branch. Update the corresponding adapter tests when an endpoint changes.
 - Preserve semantic landmarks, keyboard navigation, visible focus, contrast, reduced-motion behavior, and existing accessibility tests.
 - Keep large source images out of runtime paths. Use the asset pipeline and optimized AVIF/WebP variants, and respect asset and Core Web Vitals budgets.
 - Keep QA and production behavior aligned. Any Cloudflare route, Worker, or deployment change must be reflected in `wrangler.jsonc` and the relevant workflow, without committing credentials.

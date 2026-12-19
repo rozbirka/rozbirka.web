@@ -24,7 +24,7 @@
 - Кабінет і продуктові форми: [app exports](../../src/components/app/index.ts), app/state tokens, компоненти в [cabinet](../../src/cabinet/).
 - [ui Button](../../src/components/ui/button.tsx) обслуговує лише dev-прототипи `/screens` і не є кнопкою лендингу чи кабінету; у кабінеті — [app Button](../../src/components/app/button.tsx), на лендингу — `Link` із brand-класами в site components.
 - [UX-CONTRACT](../../UX-CONTRACT.md) володіє описаними там interaction contracts; цей guide не переказує їхні бізнес-рішення. [DESIGN.md](../../DESIGN.md) — ідентичність і ключові значення токенів.
-- API та generated contracts живуть у [src/api](../../src/api/) і [contracts](../../contracts/). Стилі не визначають permissions, quotas або retry semantics.
+- Типи запитів і відповідей та API-клієнти зберігаються в [src/api](../../src/api/). Стилі не визначають permissions, quotas або retry semantics.
 
 ## Правило роботи
 

@@ -1,14 +1,58 @@
 import { isAxiosError } from 'axios'
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
-type Schema = components['schemas']
+interface OlxConversationAttachmentView {
+  index: number
+  name: string
+}
 
-export type OlxConversation = Schema['OlxConversationView']
-export type OlxConversationPage = Schema['OlxConversationPage']
-export type OlxConversationHistory = Schema['OlxConversationHistory']
-export type OlxConversationMessage = Schema['OlxConversationMessageView']
+interface OlxConversationPartView {
+  currency?: string | null
+  id: string
+  name: string
+  price?: number | null
+  quantityAvailable?: number | null
+}
+
+interface OlxConversationReadView {
+  markedRead: boolean
+}
+
+interface OlxConversationReplyView {
+  sent: boolean
+}
+
+export interface OlxConversation {
+  advertId: string
+  advertTitle?: string | null
+  createdAt: string
+  id: string
+  interlocutorId: string
+  interlocutorName?: string | null
+  linkedPart?: OlxConversationPartView
+  unreadCount: number
+}
+
+export interface OlxConversationPage {
+  canReply: boolean
+  hasMore: boolean
+  items: OlxConversation[]
+  page: number
+}
+
+export interface OlxConversationHistory {
+  canReply: boolean
+  messages: OlxConversationMessage[]
+}
+
+export interface OlxConversationMessage {
+  attachments?: OlxConversationAttachmentView[] | null
+  createdAt: string
+  direction: string
+  id: string
+  text: string
+}
 
 const threadsPath = '/integrations/olx/live/threads'
 const requestTimeout = 45_000
@@ -49,9 +93,9 @@ export const olxMessagesApi = {
     expectedAccountId: string,
     text: string,
     options: RequestOptions = {},
-  ): Promise<Schema['OlxConversationReplyView']> {
+  ): Promise<OlxConversationReplyView> {
     return (
-      await apiClient.post<Schema['OlxConversationReplyView']>(
+      await apiClient.post<OlxConversationReplyView>(
         messagesPath(threadId),
         { expectedAccountId, text },
         { timeout: requestTimeout, ...options },
@@ -62,9 +106,9 @@ export const olxMessagesApi = {
     threadId: string,
     expectedAccountId: string,
     options: RequestOptions = {},
-  ): Promise<Schema['OlxConversationReadView']> {
+  ): Promise<OlxConversationReadView> {
     return (
-      await apiClient.post<Schema['OlxConversationReadView']>(
+      await apiClient.post<OlxConversationReadView>(
         `${threadsPath}/${encodeURIComponent(threadId)}/read`,
         { expectedAccountId },
         { timeout: requestTimeout, ...options },

@@ -238,7 +238,7 @@ it('links the best-selling part to its own card when parts are open', () => {
   const row = screen.getByRole('link', { name: /Фара ліва LED/ })
   expect(row).toHaveAttribute('href', '/app/koval/parts/part-1')
   expect(row).toHaveTextContent('3 продажі за період')
-  // The pinned contract's revenueUsd is dollars by name, not a guess.
+  // The legacy revenueUsd field is always in US dollars.
   expect(row).toHaveTextContent(/1 140\sUSD/)
 })
 

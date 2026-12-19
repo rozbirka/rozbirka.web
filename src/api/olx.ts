@@ -1,11 +1,55 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
-export type OlxConnection = components['schemas']['OlxConnectionView']
-export type OlxPublication = components['schemas']['OlxPublicationView']
-export type OlxContent = components['schemas']['OlxContentRequest']
-export type OlxOAuthStart = components['schemas']['OlxOAuthStartView']
+interface OlxPayload {
+  currency: string
+  description: string
+  photos: string[]
+  price: number
+  title: string
+}
+
+export interface OlxConnection {
+  accountId?: string | null
+  available: boolean
+  connected: boolean
+  hasTemporarySyncError?: boolean | null
+  lastSuccessfulSyncAt?: string | null
+  mode: string
+  reconciliationCompletedAt?: string | null
+  reconnectRequired: boolean
+  scope?: string | null
+  verifiedAt?: string | null
+  writesAvailable: boolean
+}
+
+export interface OlxPublication {
+  advertId?: string | null
+  autoRestoreBlocked: boolean
+  content: OlxContent
+  coreStatus: string
+  error?: string | null
+  excluded: boolean
+  lastSent?: OlxPayload
+  observedAt?: string | null
+  observedStatus?: string | null
+  partId: string
+  syncState: string
+}
+
+export interface OlxContent {
+  attributes: Record<string, string>
+  categoryConfirmed: boolean
+  categoryId?: string | null
+  publicDescription: string
+}
+
+export interface OlxOAuthStart {
+  expiresAt: string
+  launchUrl: string
+  ticket: string
+}
+
 const path = (id: string) => `/olx-alpha/parts/${encodeURIComponent(id)}`
 export const olxApi = {
   async connection(options: RequestOptions = {}): Promise<OlxConnection> {

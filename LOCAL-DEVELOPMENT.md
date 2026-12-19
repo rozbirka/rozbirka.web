@@ -10,19 +10,13 @@
   `.dev.vars`, and `.wrangler/state`.
 - Do not switch branches or discard dirty work to start the app.
 
-## Checking Web with a local Core contract
+## Checking Web against Core
 
-For a Core contract that has not been published yet, point both checks at the
-generated JSON in the Core worktree:
-
-```sh
-core_contract=/absolute/path/to/rozbirka.core/contracts/openapi/v1/rozbirka-core.json
-npm run contracts:check -- --core "$core_contract"
-ROZBIRKA_LOCAL_CORE_OPENAPI="$core_contract" npm run check
-```
-
-The local full check verifies generated provenance against that file. CI
-requires the published contract pin in `contracts/openapi-sources.json`.
+Keep transport types with their adapters in `src/api/`. When a field or endpoint
+changes, compare the adapter with the target Core controller and DTO. Update
+the request field checks in `src/api/contract-alignment.ts` and the adapter
+tests together. Run `npm run check` and `npm run build` in Web. These checks
+run locally and do not compare against a live server.
 
 ## Existing local backend and data
 

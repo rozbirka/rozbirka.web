@@ -1,5 +1,4 @@
-import type { components as CoreComponents } from '../api/generated/core'
-import type { SubscriptionDto } from '../api/types'
+import type { BillingState, PlanUsageDto, SubscriptionDto } from '../api/types'
 
 export const ALL_PERMISSIONS = [
   'olx.integration.manage',
@@ -33,7 +32,26 @@ export const ALL_PERMISSIONS = [
 /** Canonical permissions accepted when authoring the cabinet registry. */
 export type Permission = (typeof ALL_PERMISSIONS)[number]
 
-export type CoreMePermissionsDto = CoreComponents['schemas']['MePermissionsDto']
+export interface CoreMePermissionsDto {
+  role: string
+  permissions: string[]
+  features: string[]
+  entitlement?: {
+    state: BillingState
+    usage: {
+      [Key in keyof PlanUsageDto]: { used: number; max?: number | null }
+    }
+  }
+  cabinetParityRollout: {
+    configuration: string
+    claim: {
+      audiences: string[]
+      grants: string[]
+      subjectId: string
+      version: number
+    }
+  }
+}
 
 /**
  * Legacy rollout data is accepted for wire compatibility but does not control access.

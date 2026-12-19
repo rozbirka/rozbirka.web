@@ -57,7 +57,7 @@ capabilities:
       status: partial
       operations:
         - POST /auth/phone
-      notes: Runtime endpoint exists, but immutable Identity OpenAPI and OTP hardening are pending under ROZ-124 and ROZ-125
+      notes: Runtime endpoint exists, but the Identity API contract and OTP hardening are pending under ROZ-124 and ROZ-125
     access:
       permissions:
         - anonymous
@@ -91,7 +91,7 @@ capabilities:
       status: partial
       operations:
         - POST /auth/verify
-      notes: Runtime endpoint exists, but immutable Identity OpenAPI, production OTP guarantees, and negative-path coverage are pending under ROZ-124 and ROZ-125
+      notes: Runtime endpoint exists, but the Identity API contract, production OTP guarantees, and negative-path coverage are pending under ROZ-124 and ROZ-125
     access:
       permissions:
         - anonymous

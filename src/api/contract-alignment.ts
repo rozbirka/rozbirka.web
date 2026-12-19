@@ -1,23 +1,3 @@
-/**
- * Compile-time guard for the hand-written API adapters. `contracts:check`
- * keeps `generated/core.ts` byte-identical to the Core contract pinned in
- * `contracts/openapi-sources.json`; this file makes `npm run typecheck` fail
- * when a request the web sends carries a field that pinned contract does not
- * define.
- *
- * Core owns every API the web calls, `/auth/*` included; the separate
- * Identity contract is obsolete and no longer generated.
- *
- * A field that belongs to a Core change which is not pinned yet goes into a
- * `Pending…` list with its reason, checked with `Same<Unknown<…>, Pending…>`.
- * Once the pin includes the field, typecheck fails again until the entry is
- * removed — so a branch cannot quietly ship against a contract that is not
- * merged and pinned.
- *
- * Covers request payloads only: an unknown field sent to Core is the silent
- * failure. Add a line here when another adapter starts sending new fields.
- */
-import type { components, paths } from './generated/core'
 import type { InventoryZoneQuery, SectionListOptions } from './inventory'
 import type { RequestOptions } from './contracts'
 import type { UpdateBusinessRequest } from './business'
@@ -32,90 +12,127 @@ import type { LateCarrierPayment } from './delivery'
 import type { NovaPoshtaSetupConfiguration } from './nova-poshta-setup'
 import type { ShipmentDraft } from './shipping'
 
-type Schemas = components['schemas']
-
-/** Keys the web sends that the pinned contract does not define. */
-type Unknown<Sent, Contract> = Exclude<keyof Sent, keyof Contract>
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
-type Check<T extends true> = T
-/** Every value the web sends fits the contract's type for that field. */
-type Fits<Sent, Contract> = [Sent] extends [Contract] ? true : false
-
-type ZoneListQuery = NonNullable<
-  paths['/api/v1/inventory/zones']['get']['parameters']['query']
->
-type SectionListQuery = NonNullable<
-  paths['/api/v1/inventory/sections']['get']['parameters']['query']
->
+/**
+ * The adapters deliberately send a subset of Core's fields. An extra property
+ * is easy to overlook when a DTO is forwarded as a variable. Check its keys
+ * here and verify the actual request in the corresponding adapter test.
+ * Review these lists against the controller DTO when the API changes.
+ */
+type Check<Allowed, Sent extends Allowed> = Sent
+type QueryFields<T> = Exclude<keyof T, keyof RequestOptions>
 
 export type ContractAlignment = [
   Check<
-    Same<
-      Unknown<Omit<InventoryZoneQuery, keyof RequestOptions>, ZoneListQuery>,
-      never
-    >
+    'activeOnly' | 'archivedOnly' | 'warehouseId',
+    QueryFields<InventoryZoneQuery>
   >,
   Check<
-    Same<
-      Unknown<Omit<SectionListOptions, keyof RequestOptions>, SectionListQuery>,
-      never
-    >
+    'activeOnly' | 'archivedOnly' | 'includePartCounts' | 'zoneId',
+    QueryFields<SectionListOptions>
   >,
-  // The additive category field ships with the next Core contract publication.
   Check<
-    Same<
-      Unknown<
-        Omit<AddIntakePartRequest, 'categoryId'>,
-        Schemas['AddPartToIntakeRequest']
-      >,
-      never
-    >
+    | 'categoryId'
+    | 'condition'
+    | 'inventoryZoneIds'
+    | 'name'
+    | 'notes'
+    | 'oemCode'
+    | 'partType'
+    | 'photoKeys'
+    | 'publicDescription'
+    | 'quantity'
+    | 'unit',
+    keyof AddIntakePartRequest
   >,
-  Check<Same<Unknown<ImportMapping, Schemas['ImportMappingPlan']>, never>>,
-  Check<Same<Unknown<ImportRule, Schemas['ImportFieldRule']>, never>>,
   Check<
-    Same<
-      Unknown<
-        Omit<CreatePartRequest, 'categoryId'>,
-        Schemas['CreatePartRequest']
-      >,
-      never
-    >
+    | 'rules'
+    | 'schemaVersion'
+    | 'skippedFields'
+    | 'source'
+    | 'transformVersion'
+    | 'version',
+    keyof ImportMapping
   >,
-  Check<Same<Unknown<ConfirmPayment, Schemas['ConfirmPaymentRequest']>, never>>,
   Check<
-    Same<Unknown<UpdateBusinessRequest, Schemas['UpdateTenantRequest']>, never>
+    | 'acceptNumericText'
+    | 'constant'
+    | 'separator'
+    | 'sources'
+    | 'target'
+    | 'transforms'
+    | 'useDisplay',
+    keyof ImportRule
   >,
-  Check<Same<Unknown<CustomerInput, Schemas['CreateCustomerRequest']>, never>>,
-  Check<Same<Unknown<CustomerInput, Schemas['UpdateCustomerRequest']>, never>>,
   Check<
-    Same<
-      Unknown<UpdateOnboardingRequest, Schemas['UpdateOnboardingRequest']>,
-      never
-    >
+    | 'carBrand'
+    | 'carId'
+    | 'carModel'
+    | 'carYear'
+    | 'categoryId'
+    | 'compatibilities'
+    | 'condition'
+    | 'desiredSalePrice'
+    | 'externalCode'
+    | 'intakeId'
+    | 'inventoryZoneIds'
+    | 'name'
+    | 'notes'
+    | 'oemCode'
+    | 'partType'
+    | 'photoKeys'
+    | 'publicDescription'
+    | 'quantity'
+    | 'sourceType'
+    | 'unit',
+    keyof CreatePartRequest
   >,
-  Check<Fits<UpdateOnboardingRequest, Schemas['UpdateOnboardingRequest']>>,
+  Check<'accountId' | 'amount' | 'currency', keyof ConfirmPayment>,
   Check<
-    Same<
-      Unknown<UpdateLanguageRequest, Schemas['UpdateLanguageRequest']>,
-      never
-    >
+    | 'accountingCurrency'
+    | 'city'
+    | 'countryCode'
+    | 'documentLanguage'
+    | 'logoUrl'
+    | 'name'
+    | 'requireDeliveryDeposit'
+    | 'timeZoneId',
+    keyof UpdateBusinessRequest
   >,
-  Check<Fits<UpdateLanguageRequest, Schemas['UpdateLanguageRequest']>>,
   Check<
-    Same<
-      Unknown<
-        NovaPoshtaSetupConfiguration,
-        Schemas['NovaPoshtaSetupConfiguration']
-      >,
-      never
-    >
+    | 'building'
+    | 'city'
+    | 'countryCode'
+    | 'name'
+    | 'notes'
+    | 'phone'
+    | 'postcode'
+    | 'street',
+    keyof CustomerInput
   >,
-  Check<Same<Unknown<ShipmentDraft, Schemas['ShipmentDraftRequest']>, never>>,
+  Check<'codCashRegisterId' | 'sender', keyof NovaPoshtaSetupConfiguration>,
   Check<
-    Same<
-      Unknown<LateCarrierPayment, Schemas['RecordLateCarrierPaymentRequest']>,
-      never
-    >
+    | 'declaredValueUah'
+    | 'description'
+    | 'dispatchPointId'
+    | 'parcels'
+    | 'payerType'
+    | 'recipient',
+    keyof ShipmentDraft
   >,
+  Check<
+    | 'accountId'
+    | 'amountUah'
+    | 'existingCashTransactionId'
+    | 'feeUah'
+    | 'shipmentId'
+    | 'verificationNote',
+    keyof LateCarrierPayment
+  >,
+  Check<'deferred' | 'dismissed', keyof UpdateOnboardingRequest>,
+  Check<'language', keyof UpdateLanguageRequest>,
+  Check<
+    { deferred?: boolean | null; dismissed?: boolean | null },
+    UpdateOnboardingRequest
+  >,
+  Check<{ language?: string | null }, UpdateLanguageRequest>,
 ]

@@ -1,10 +1,82 @@
 import { apiClient } from './client'
 import type { RequestOptions } from './contracts'
-import type { components } from './generated/core'
 
-export type Warehouse = components['schemas']['WarehouseDto']
-export type WarehouseDetail = components['schemas']['WarehouseDetailDto']
-export type InventoryZone = components['schemas']['InventoryZoneDto']
+interface InventorySessionPreview {
+  conflictingPartCount: number
+  coverageWarningPartCount: number
+  includedPartCount: number
+}
+
+type InventorySessionStatus =
+  | 'draft'
+  | 'inProgress'
+  | 'review'
+  | 'completed'
+  | 'cancelled'
+
+interface InventorySessionZone {
+  completedAt?: string | null
+  leaseExpiresAt?: string | null
+  leaseOwnerUserId?: string | null
+  status: InventorySessionZoneStatus
+  warehouseId: string
+  warehouseName: string
+  zoneCode: string
+  zoneId: string
+  zoneName: string
+}
+
+type InventorySessionZoneStatus = 'pending' | 'counting' | 'completed'
+
+interface WarehouseZone {
+  code: string
+  id: string
+  isActive: boolean
+  isSystemUnassigned: boolean
+  name: string
+}
+
+export interface Warehouse {
+  code: string
+  createdAt: string
+  id: string
+  isActive: boolean
+  isSystemDefault: boolean
+  name: string
+  qrCode: string
+  tenantId: string
+  updatedAt: string
+  zoneCount: number
+}
+
+export interface WarehouseDetail {
+  code: string
+  createdAt: string
+  id: string
+  isActive: boolean
+  isSystemDefault: boolean
+  name: string
+  qrCode: string
+  tenantId: string
+  unassignedPartCount: number
+  updatedAt: string
+  zones: WarehouseZone[]
+}
+
+export interface InventoryZone {
+  code: string
+  createdAt: string
+  id: string
+  isActive: boolean
+  isSystemUnassigned: boolean
+  name: string
+  qrCode: string
+  tenantId: string
+  updatedAt: string
+  warehouseId: string
+  warehouseName: string
+}
+
 export interface InventorySection {
   id: string
   zoneId: string
@@ -31,28 +103,121 @@ export interface InventoryShelf {
   sectionName: string
   partCount: number | null
 }
-export type InventorySession = components['schemas']['InventorySessionDto']
-export type InventorySessionResults =
-  components['schemas']['InventorySessionResultsDto']
-export type InventoryPartResult =
-  components['schemas']['InventoryPartResultDto']
-export type InventoryAuditEvent =
-  components['schemas']['InventoryAuditEventDto']
-export type InventoryScan = components['schemas']['InventoryScanDto']
-export type InventoryAdjustment =
-  components['schemas']['InventoryAdjustmentDto']
-export type PartPlacementJob = components['schemas']['PartPlacementJobDto']
-export type BatchPlacePartsRequest =
-  components['schemas']['BatchPlacePartsRequest']
-export type BatchPlacePartResult = components['schemas']['BatchPlacePartResult']
-export type PartInventoryZone =
-  components['schemas']['PartInventoryZoneDto'] & {
-    shelfId?: string | null
-    shelfName?: string | null
-    shelfCode?: string | null
-    sectionId?: string | null
-    sectionName?: string | null
-  }
+export interface InventorySession {
+  cancellationReason?: string | null
+  cancelledAt?: string | null
+  completedAt?: string | null
+  completedBy?: string | null
+  createdAt: string
+  createdBy: string
+  id: string
+  number: string
+  preview: InventorySessionPreview
+  startedAt?: string | null
+  startedBy?: string | null
+  status: InventorySessionStatus
+  zones: InventorySessionZone[]
+}
+
+export interface InventorySessionResults {
+  inventorySessionId: string
+  number: string
+  parts: InventoryPartResult[]
+}
+
+export interface InventoryPartResult {
+  actualQuantity: number
+  delta: number
+  expectedQuantity: number
+  hasCoverageWarning: boolean
+  partId: string
+  partName: string
+  partQrCode: string
+  result: string
+  unselectedZoneIds: string[]
+}
+
+export interface InventoryAuditEvent {
+  action: string
+  actorUserId: string
+  adjustmentId?: string | null
+  createdAt: string
+  detailsJson?: string | null
+  id: string
+  inventorySessionId: string
+  partId?: string | null
+  scanId?: string | null
+  zoneId?: string | null
+}
+
+export interface InventoryScan {
+  id: string
+  inventorySessionId: string
+  operationId: string
+  partId: string
+  partName: string
+  partQrCode: string
+  scannedAt: string
+  scannedBy: string
+  unexpected: boolean
+  voidReason?: string | null
+  voidedAt?: string | null
+  voidedBy?: string | null
+  zoneId: string
+  zonePartCount: number
+}
+
+export interface InventoryAdjustment {
+  actualQuantity: number
+  approvedBy: string
+  createdAt: string
+  delta: number
+  expectedQuantity: number
+  id: string
+  inventorySessionId: string
+  partId: string
+  reason: string
+}
+
+export interface PartPlacementJob {
+  errorCode?: string | null
+  id: string
+  partNames: Record<string, string>
+  placement: BatchPlacePartsRequest
+  processed: number
+  results: BatchPlacePartResult[]
+  status: string
+  total: number
+}
+
+export interface BatchPlacePartsRequest {
+  partIds: string[]
+  sectionId?: string | null
+  shelfId?: string | null
+  sourceZoneId: string
+  zoneId: string
+}
+
+export interface BatchPlacePartResult {
+  partId: string
+  reason?: string | null
+  status: string
+}
+
+export interface PartInventoryZone {
+  isSystemUnassigned: boolean
+  sectionId?: string | null
+  sectionName?: string | null
+  shelfCode?: string | null
+  shelfId?: string | null
+  shelfName?: string | null
+  warehouseId: string
+  warehouseName: string
+  zoneCode: string
+  zoneId: string
+  zoneName: string
+  zoneQrCode: string
+}
 
 export interface WarehouseInput {
   name: string
@@ -182,7 +347,6 @@ export const inventoryApi = {
       )
     ).data
   },
-  /** Requires the local Core restore contract until its published pin is updated. */
   async restoreZone(
     locationId: string,
     options: RequestOptions = {},
@@ -281,7 +445,6 @@ export const inventoryApi = {
       )
     ).data
   },
-  /** Requires the local Core restore contract until its published pin is updated. */
   async restoreSection(
     locationId: string,
     options: RequestOptions = {},

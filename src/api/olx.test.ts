@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { apiClient } from './client'
 import { launchOlxOAuth } from './olx'
+import { olxLiveApi, type OlxLivePublication } from './olx-live'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -37,4 +39,32 @@ it.each([
     }),
   ).toThrow()
   expect(submit).not.toHaveBeenCalled()
+})
+
+it('sends the expected account and revision when publishing an OLX advert', async () => {
+  const publication = {
+    partId: 'part/1',
+    state: 'published',
+    revision: 'r2',
+    canLinkExisting: false,
+    canWrite: true,
+    excluded: false,
+    removeRequested: false,
+  } satisfies OlxLivePublication
+  const post = vi
+    .spyOn(apiClient, 'post')
+    .mockResolvedValue({ data: publication })
+  const signal = new AbortController().signal
+
+  const result = await olxLiveApi.publish(publication.partId, 'r1', {
+    expectedAccountId: 'account-1',
+    signal,
+  })
+
+  expect(post).toHaveBeenCalledWith(
+    '/integrations/olx/live/parts/part%2F1/publish',
+    { expectedAccountId: 'account-1', expectedRevision: 'r1' },
+    expect.objectContaining({ signal }),
+  )
+  expect(result).toEqual(publication)
 })
