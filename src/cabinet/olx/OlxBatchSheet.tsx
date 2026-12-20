@@ -33,7 +33,9 @@ import { commonMessages, useLocale, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { OlxAttributeField } from './OlxAttributeField'
 import { OlxBatchPartEditor, type OlxBatchFixField } from './OlxBatchPartEditor'
+import { OlxBatchPublishSplit } from './OlxBatchPublishSplit'
 import { olxBatchMessages, olxBatchStopMessage } from './olx-batch-messages'
+import { defaultSplitRow, orderedSplitRows } from './olx-batch-split'
 import { createBatchAutofill } from './olx-draft-autofill'
 import { olxIssueKeys, olxLiveMessages } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
@@ -171,7 +173,8 @@ export function OlxBatchSheet({
   const [showSellerType, setShowSellerType] = useState(false)
   const [state, setState] = useState<State | null>(null)
   const [busy, setBusy] = useState<Action | 'start' | 'recheck' | null>(null)
-  const [fixingRow, setFixingRow] = useState<OlxBatchResult | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editorKey, setEditorKey] = useState(0)
   const [fixSaving, setFixSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [startError, setStartError] = useState<Message | null>(null)
@@ -190,6 +193,15 @@ export function OlxBatchSheet({
     (attribute) => attribute.values.length > 0,
   )
   const result = Boolean(state?.complete)
+  const reviewRows = state?.rows ?? []
+  const selectedRow =
+    reviewRows.find((row) => row.id === selectedId) ??
+    defaultSplitRow(reviewRows)
+  const fixingRow =
+    selectedRow?.status === 'blocked' && selectedRow.fixField
+      ? selectedRow
+      : null
+  const splitLayout = mode === 'publish' && !result && Boolean(setup)
 
   useEffect(() => {
     if (mode !== 'category' || !categoryId || result) return
@@ -300,9 +312,8 @@ export function OlxBatchSheet({
   }
 
   function closeFix() {
-    setFixingRow(null)
     setFixSaving(false)
-    resultBody.current?.focus()
+    setEditorKey((value) => value + 1)
   }
 
   async function recheckFixedRow(part: OlxBatchPart) {
@@ -318,15 +329,23 @@ export function OlxBatchSheet({
     try {
       const publication = await olxLiveApi.publication(part.id, { signal })
       const checked = await previewRow(part, publication, sellerType, signal)
-      setState(
-        (current) =>
-          current && {
-            ...current,
-            rows: current.rows.map((row) =>
-              row.id === part.id ? checked : row,
-            ),
-          },
-      )
+      setState((current) => {
+        if (!current) return current
+        const rows = current.rows.map((row) =>
+          row.id === part.id ? checked : row,
+        )
+        // Save and move on: once the part is ready, open the next one that
+        // still needs data, below it first.
+        if (checked.status !== 'blocked') {
+          const ordered = orderedSplitRows(current.rows)
+          const from = ordered.findIndex((row) => row.id === part.id)
+          const next = [...ordered.slice(from + 1), ...ordered.slice(0, from)]
+            .map((row) => rows.find((item) => item.id === row.id))
+            .find((row) => row?.status === 'blocked')
+          setSelectedId(next?.id ?? part.id)
+        }
+        return { ...current, rows }
+      })
     } catch (failure) {
       if (signal.aborted) return
       const message = olxBatchStopMessage(normalizeApiProblem(failure))
@@ -492,7 +511,7 @@ export function OlxBatchSheet({
       !accountId ||
       !canPublish ||
       working.current ||
-      fixingRow !== null ||
+      fixSaving ||
       exceedsJobLimit ||
       ready.length === 0
     )
@@ -627,9 +646,11 @@ export function OlxBatchSheet({
     <Sheet
       open
       className={
-        mode === 'category'
-          ? 'sm:w-[min(480px,100vw)]'
-          : 'sm:w-[min(520px,100vw)]'
+        splitLayout
+          ? 'sm:w-[min(900px,100vw)]'
+          : mode === 'category'
+            ? 'sm:w-[min(480px,100vw)]'
+            : 'sm:w-[min(520px,100vw)]'
       }
       title={t(
         mode === 'category'
@@ -681,14 +702,13 @@ export function OlxBatchSheet({
             <Button
               variant="primary"
               disabled={
-                blocked ||
-                fixingRow !== null ||
-                exceedsJobLimit ||
-                ready.length === 0
+                blocked || fixSaving || exceedsJobLimit || ready.length === 0
               }
               onClick={() => setConfirm(true)}
             >
-              {t('publishAction')}
+              {ready.length > 0 && !busy
+                ? `${t('publishAction')} · ${ready.length}`
+                : t('publishAction')}
             </Button>
           ) : null}
         </>
@@ -784,54 +804,61 @@ export function OlxBatchSheet({
           </>
         ) : !result ? (
           <>
-            <SectionPanel
-              title={t('marketplace')}
-              variant="plain"
-              className="[&>header]:pt-0 [&>div]:pb-0 border-b-0"
-              aside={
-                state &&
-                !blocked &&
-                !fixingRow &&
-                canPublish && (
-                  <Button
-                    variant="quiet"
-                    size="sm"
-                    onClick={() => void run('check')}
-                  >
-                    {t('recheck')}
-                  </Button>
-                )
-              }
-            >
-              <div className="rz-choice-card border-brand bg-brand-soft cursor-default">
-                <span
-                  aria-hidden
-                  className="border-brand mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full border"
-                >
-                  <span className="bg-brand size-1.5 rounded-full" />
-                </span>
-                <div className="grid min-w-0 gap-1">
-                  <strong className="rz-strong">OLX</strong>
-                  {canPublish && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="grid min-w-[12rem] flex-1 gap-1.5">
+                <span className="rz-strong font-semibold">OLX</span>
+                {canPublish &&
+                  (state && busy !== 'check' ? (
+                    <>
+                      <span className="rz-caption" aria-live="polite">
+                        {t('readiness', {
+                          ready: ready.length,
+                          blocked: state.rows.filter(
+                            (row) => row.status === 'blocked',
+                          ).length,
+                        })}
+                      </span>
+                      <span
+                        role="progressbar"
+                        aria-label={t('readyGroup')}
+                        aria-valuemin={0}
+                        aria-valuemax={state.rows.length}
+                        aria-valuenow={ready.length}
+                        className="rz-meter w-full"
+                      >
+                        <span
+                          className="bg-state-ok block h-full"
+                          style={{
+                            width: `${String(
+                              state.rows.length
+                                ? (ready.length / state.rows.length) * 100
+                                : 0,
+                            )}%`,
+                          }}
+                        />
+                      </span>
+                    </>
+                  ) : (
                     <span className="rz-caption" aria-live="polite">
-                      {state && busy !== 'check'
-                        ? t('readiness', {
-                            ready: ready.length,
-                            blocked: state.rows.filter(
-                              (row) => row.status === 'blocked',
-                            ).length,
-                          })
-                        : t('reviewLoading')}
+                      {t('reviewLoading')}
                     </span>
-                  )}
-                </div>
+                  ))}
               </div>
-            </SectionPanel>
+              {state && !blocked && !fixSaving && canPublish && (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => void run('check')}
+                >
+                  {t('recheck')}
+                </Button>
+              )}
+            </div>
             {showSellerType && (
               <SelectPicker
                 label={tl('advertiser')}
                 showLabel
-                disabled={blocked || !canPublish || fixingRow !== null}
+                disabled={blocked || !canPublish || fixSaving}
                 placeholder={tl('choose')}
                 value={sellerType}
                 hint={t('sellerHint')}
@@ -879,38 +906,46 @@ export function OlxBatchSheet({
                 : t('progress', { done: progress, total: parts.length })}
           </p>
         )}
-        {state && state.rows.length > 0 && (
-          <OlxBatchResults
-            rows={state.rows}
-            partsHref={partsHref}
-            busy={Boolean(busy) || fixSaving}
-            onNavigate={onClose}
-            {...(mode === 'publish' &&
-            !result &&
-            !stop &&
-            setup?.account.accountId &&
-            !startError
-              ? {
-                  repair: {
-                    activeId: fixingRow?.id,
-                    onOpen: setFixingRow,
-                    editor: fixingRow?.fixField ? (
-                      <OlxBatchPartEditor
-                        key={fixingRow.id}
-                        partId={fixingRow.id}
-                        field={fixingRow.fixField}
-                        suggestedDescription={fixingRow.suggestedDescription}
-                        accountId={setup.account.accountId}
-                        onClose={closeFix}
-                        onPendingChange={setFixSaving}
-                        onSaved={() => void recheckFixedRow(fixingRow)}
-                      />
-                    ) : null,
-                  },
-                }
-              : {})}
-          />
-        )}
+        {state &&
+          state.rows.length > 0 &&
+          (splitLayout ? (
+            <OlxBatchPublishSplit
+              rows={state.rows}
+              selected={selectedRow}
+              partsHref={partsHref}
+              busy={busy === 'start' || busy === 'recheck' || fixSaving}
+              onSelect={(row) => {
+                setSelectedId(row.id)
+                setEditorKey((value) => value + 1)
+              }}
+              onNavigate={onClose}
+              editor={
+                fixingRow?.fixField &&
+                !stop &&
+                !startError &&
+                busy !== 'check' &&
+                setup?.account.accountId ? (
+                  <OlxBatchPartEditor
+                    key={`${fixingRow.id}:${fixingRow.fixField}:${editorKey}`}
+                    partId={fixingRow.id}
+                    field={fixingRow.fixField}
+                    suggestedDescription={fixingRow.suggestedDescription}
+                    accountId={setup.account.accountId}
+                    onClose={closeFix}
+                    onPendingChange={setFixSaving}
+                    onSaved={() => void recheckFixedRow(fixingRow)}
+                  />
+                ) : null
+              }
+            />
+          ) : (
+            <OlxBatchResults
+              rows={state.rows}
+              partsHref={partsHref}
+              busy={Boolean(busy) || fixSaving}
+              onNavigate={onClose}
+            />
+          ))}
       </div>
       <ConfirmDialog
         open={confirm && !exceedsJobLimit}

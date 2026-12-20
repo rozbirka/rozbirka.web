@@ -415,6 +415,33 @@ export const olxBatchMessages = defineMessageRows({
     'Processed {done} of {total}',
     'Przetworzono {done} z {total}',
   ],
+  partsList: ['Запчастини', 'Parts', 'Części'],
+  issuesTitle: ['Що потрібно для OLX', 'Needed for OLX', 'Wymagane przez OLX'],
+  issuesCount: [
+    'Потрібно виправити: {count}',
+    'To fix: {count}',
+    'Do poprawy: {count}',
+  ],
+  readyDetail: [
+    'Дані заповнено. Запчастину опублікуємо разом з іншими готовими після підтвердження.',
+    'All data is filled in. The part is published with the other ready parts after confirmation.',
+    'Dane są uzupełnione. Część opublikujemy razem z innymi gotowymi po potwierdzeniu.',
+  ],
+  fixInPart: [
+    'Ці дані заповнюються в картці запчастини на вкладці OLX. Після змін натисніть «Перевірити ще раз».',
+    'Fill in this data on the part’s OLX tab, then select Check again.',
+    'Uzupełnij te dane na karcie OLX części, a potem wybierz Sprawdź ponownie.',
+  ],
+  checkInPart: [
+    'Перевірте стан у картці запчастини на вкладці OLX.',
+    'Check the status on the part’s OLX tab.',
+    'Sprawdź stan na karcie OLX części.',
+  ],
+  linkedDetail: [
+    'Запчастина вже має оголошення на OLX, тож цей запуск її не змінить.',
+    'The part already has an OLX advert, so this run leaves it unchanged.',
+    'Część ma już ogłoszenie w OLX, więc to uruchomienie jej nie zmieni.',
+  ],
   reviewNext: [
     'Перейти до публікації',
     'Continue to publication',
