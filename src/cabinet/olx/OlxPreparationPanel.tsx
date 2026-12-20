@@ -55,14 +55,23 @@ import { tenantRequestScope } from '../tenant-request-scope'
 import { olxBatchMessages } from './olx-batch-messages'
 import { OlxAttributeField } from './OlxAttributeField'
 import { OlxCityPicker } from './OlxCityPicker'
-import { OlxCompatibilityPicker } from './OlxCompatibilityPicker'
+import {
+  OlxCompatibilityList,
+  OlxCompatibilityPicker,
+} from './OlxCompatibilityPicker'
 import { olxCityLabel } from './olx-city-label'
+import {
+  maxDescriptionLength,
+  prepareOlxDraft,
+  suggestedVehicles,
+} from './olx-draft-autofill'
 import { createOlxDescriptionDraft } from './olx-description-draft'
 import {
   fillOlxAttributes,
+  fillMissingVehicles,
   initialOlxCategory,
   olxVehicleMakeCode,
-  selectOlxVehicleAttributes,
+  withOlxVehicles,
   type OlxAutofillPart,
 } from './olx-part-autofill'
 import {
@@ -85,6 +94,7 @@ import {
   hasAttributeValue,
   hasInvalidOlxCompatibility,
   isCompatibilityWithoutOptions,
+  vehicleKey,
 } from './olx-prepare-content'
 import type { OlxPartDraft } from './olx-part-oauth-return'
 
@@ -95,7 +105,6 @@ const pageLayout = {
 }
 
 const minDescriptionLength = 80
-const maxDescriptionLength = 9000
 const glassColorAttributes = new Set(['glass_color', 'stripe_color'])
 const focusableField =
   'button:not(:disabled), input:not(:disabled), textarea:not(:disabled)'
@@ -290,11 +299,12 @@ export function OlxPreparationPanel({
   const [autofill, setAutofill] = useState<{
     part: OlxAutofillPart
     compatibility: readonly PartCompatibilityItem[]
-    suggestedVehicle: OlxVehicleOption | null
+    suggestedVehicles: readonly OlxVehicleOption[]
     mappedCategoryId: number | undefined
   } | null>(null)
-  const [selectedVehicle, setSelectedVehicle] =
-    useState<OlxVehicleOption | null>(null)
+  // The filter belongs to the picker. Only the selected models determine the saved makes.
+  const [makeFilter, setMakeFilter] = useState<string | null>(null)
+  const [knownVehicles, setKnownVehicles] = useState<OlxVehicleOption[]>([])
   const [draftActions, setDraftActions] = useState<HTMLDivElement | null>(null)
   const hasPublicationResult =
     publication?.advertId != null ||
@@ -394,65 +404,22 @@ export function OlxPreparationPanel({
           !savedPublication.advertId &&
           !savedPublication.excluded
         if (editNewDraft && freshDraft) {
-          const signal = AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(5000),
-          ])
-          const [details, compatibility] = await Promise.all([
-            autofillSource.part ??
-              partsApi.get(id, { signal }).catch(() => null),
-            partsApi.compatibilities(id, { signal }).then(
-              ({ items }) => items,
-              () => [],
-            ),
-          ])
-          if (controller.signal.aborted) return
-          const source: OlxAutofillPart = details ?? {
-            name: preparation.part.title,
-            condition: '',
-            oemCode: null,
-            partType: null,
-            carBrand: null,
-            compatCarBrand: null,
-          }
-          const partCategories =
-            source.categoryId == null
-              ? []
-              : await partsApi.categories({ signal }).catch(() => [])
-          if (controller.signal.aborted) return
-          const mappedId = partCategories.find(
-            (category) => category.id === source.categoryId && category.isLeaf,
-          )?.olxCategoryId
-          const categoryId = initialOlxCategory(
-            mappedId,
+          const prepared = await prepareOlxDraft({
+            id,
+            draft,
+            preparation,
             categories,
-            preparation.suggestions,
-            source.name,
-          )
-          const suffixLength =
-            preparation.listingSettings?.descriptionSuffix?.trim().length ?? 0
+            locale: autofillSource.locale,
+            signal: controller.signal,
+            part: autofillSource.part,
+          })
+          if (controller.signal.aborted) return
           draft = {
-            ...draft,
-            categoryId,
-            categoryConfirmed: categoryId !== null,
+            ...prepared.content,
             advertiserType:
               preparation.suggestedAdvertiserType ?? draft.advertiserType,
-            publicDescription:
-              preparation.part.publicDescription ??
-              createOlxDescriptionDraft(
-                preparation.part.title,
-                source,
-                compatibility,
-                autofillSource.locale,
-                maxDescriptionLength - (suffixLength ? suffixLength + 2 : 0),
-              ),
           }
-          defaultsSource = {
-            part: source,
-            compatibility,
-            suggestedVehicle: preparation.suggestedVehicle ?? null,
-            mappedCategoryId: mappedId,
-          }
+          defaultsSource = prepared.source
         }
         setLoaded({ preparation, categories })
         setCatalogueStatus(
@@ -463,7 +430,8 @@ export function OlxPreparationPanel({
         onPublicationChange?.(savedPublication)
         setDraftConflict(restoredDraft !== null && !resumable)
         setAutofill(defaultsSource)
-        setSelectedVehicle(null)
+        setMakeFilter(null)
+        setKnownVehicles(suggestedVehicles(preparation))
         const settings =
           savedPublication.advertId || draft.useDraftSellerDetails
             ? null
@@ -547,10 +515,29 @@ export function OlxPreparationPanel({
                     autofill.compatibility,
                     items,
                     current.attributes,
-                    autofill.suggestedVehicle,
+                    autofill.suggestedVehicles,
                   ),
                 }
               : current,
+          )
+        } else if (
+          editNewDraft &&
+          loaded &&
+          !publication?.advertId &&
+          !restoredDraft
+        ) {
+          const vehicles = suggestedVehicles(loaded.preparation)
+          setContent((current) =>
+            current.categoryId !== category
+              ? current
+              : {
+                  ...current,
+                  attributes: fillMissingVehicles(
+                    current.attributes,
+                    items,
+                    vehicles,
+                  ),
+                },
           )
         }
       },
@@ -571,6 +558,10 @@ export function OlxPreparationPanel({
     catalogueStatus,
     attributeAttempt,
     autofill,
+    editNewDraft,
+    loaded,
+    restoredDraft,
+    publication?.advertId,
     hasPublicationResult,
     fullPage,
   ])
@@ -603,22 +594,19 @@ export function OlxPreparationPanel({
   }
 
   function changeVehicle(
-    nextVehicle: OlxVehicleOption | null,
+    codes: string[],
+    added: OlxVehicleOption[],
     brand: OlxAttribute | undefined,
   ) {
-    setSelectedVehicle(nextVehicle)
-    const nextAttributes = selectOlxVehicleAttributes(
-      content.attributes,
-      nextVehicle,
-      brand,
-      autofill ? vehicle : null,
-    )
+    const known = [...knownVehicles, ...added]
+    if (added.length) setKnownVehicles(known)
+    if (codes.length === 0) setMakeFilter(null)
+    else if (brand && added[0])
+      setMakeFilter(olxVehicleMakeCode(brand, added[0].make) ?? null)
     change(
-      { attributes: nextAttributes },
+      { attributes: withOlxVehicles(content.attributes, brand, codes, known) },
       'attributes.compatibility_list',
-      ...(nextAttributes.car_brand !== content.attributes['car_brand']
-        ? ['attributes.car_brand']
-        : []),
+      'attributes.car_brand',
       'attributes',
     )
   }
@@ -646,6 +634,7 @@ export function OlxPreparationPanel({
       if (!content.categoryConfirmed) change({ categoryConfirmed: true })
       return
     }
+    setMakeFilter(null)
     change(
       { categoryId: value, categoryConfirmed: true, attributes: {} },
       'category_id',
@@ -723,19 +712,23 @@ export function OlxPreparationPanel({
     onPartSaved?.(saved)
   }
   async function check() {
-    const signal = life.current?.signal
-    if (submitting.current || !signal || signal.aborted) return
+    const lifetime = life.current?.signal
+    if (submitting.current || !lifetime || lifetime.aborted) return false
+    const signal = AbortSignal.any([lifetime, tenantRequestScope.signal])
     submitting.current = true
     setBusy(true)
     setPreviewFailed(false)
     try {
       const value = await olxLiveApi.preview(id, content, { signal })
-      if (!signal.aborted) setPreview(value)
+      if (signal.aborted) return false
+      setPreview(value)
+      return value.issues.length === 0
     } catch {
       if (!signal.aborted) {
         setPreview(null)
         setPreviewFailed(true)
       }
+      return false
     } finally {
       submitting.current = false
       if (!signal.aborted) {
@@ -852,6 +845,9 @@ export function OlxPreparationPanel({
   const descriptionValue = part.publicDescription ?? content.publicDescription
   const descriptionSuffix = listingSettings?.descriptionSuffix?.trim()
   const attrs = attributes?.id === content.categoryId ? attributes : null
+  const brandAttribute = attrs?.items?.find(({ code }) => code === 'car_brand')
+  const modelAttribute = attrs?.items?.find(isCompatibilityWithoutOptions)
+  const hasVehiclePicker = Boolean(modelAttribute)
   const orderedAttributes =
     fullPage && attrs?.items
       ? [...attrs.items].sort(
@@ -860,24 +856,28 @@ export function OlxPreparationPanel({
             Number(glassColorAttributes.has(right.code)),
         )
       : attrs?.items
-  const brandAttribute = attrs?.items?.find(({ code }) => code === 'car_brand')
-  const vehicleCode = content.attributes['compatibility_list']?.[0]
-  const suggestedVehicle = loaded.preparation.suggestedVehicle
-  const vehicle =
-    selectedVehicle?.code === vehicleCode
-      ? selectedVehicle
-      : suggestedVehicle?.code === vehicleCode
-        ? suggestedVehicle
-        : null
+  const brandCodes = content.attributes['car_brand'] ?? []
+  const brandCode =
+    makeFilter ?? (brandCodes.length === 1 ? brandCodes[0] : undefined)
+  const vehicleCodes = content.attributes['compatibility_list'] ?? []
   const namedFallback =
-    vehicle &&
-    brandAttribute &&
-    content.attributes['car_brand']?.includes('other') &&
-    olxVehicleMakeCode(brandAttribute, vehicle.make) === 'other'
-      ? vehicle.make
+    brandAttribute && brandCode === 'other'
+      ? [
+          ...new Set(
+            knownVehicles
+              .filter(
+                (vehicle) =>
+                  vehicleCodes.some(
+                    (code) => vehicleKey(code) === vehicleKey(vehicle.code),
+                  ) &&
+                  olxVehicleMakeCode(brandAttribute, vehicle.make) === 'other',
+              )
+              .map((vehicle) => vehicle.make),
+          ),
+        ].join(', ')
       : null
   const invalidCompatibility =
-    (attrs?.items?.some(isCompatibilityWithoutOptions) ?? false) &&
+    hasVehiclePicker &&
     hasInvalidOlxCompatibility(content.attributes['compatibility_list'])
   const cityDistricts = districts?.id === city?.id ? districts : null
   const rawProviderFields = !canSeeDiagnostics
@@ -925,6 +925,7 @@ export function OlxPreparationPanel({
     )
   })
   const providerIssues = visibleProviderFields.map(readOlxProviderIssue)
+  const hasFieldIssues = providerIssues.some(({ field }) => field !== 'advert')
   function providerFieldError(...fields: string[]) {
     const messages = new Set(
       providerIssues
@@ -1311,6 +1312,90 @@ export function OlxPreparationPanel({
   const confirmedCategory = content.categoryConfirmed
     ? loaded.categories.find(({ id }) => id === content.categoryId)
     : undefined
+
+  const attributeGap = useColumns ? 'gap-3' : 'gap-4'
+  const renderAttribute = (attribute: OlxAttribute) => {
+    const displayAttribute =
+      attribute === brandAttribute && namedFallback
+        ? {
+            ...attribute,
+            values: attribute.values.map((option) =>
+              option.code === 'other'
+                ? {
+                    ...option,
+                    label: `${namedFallback} (${option.label})`,
+                  }
+                : option,
+            ),
+          }
+        : attribute
+    const field = {
+      disabled: detailsDisabled,
+      error: providerFieldError(`attributes.${attribute.code}`),
+      value:
+        attribute === brandAttribute && hasVehiclePicker
+          ? brandCode
+            ? [brandCode]
+            : []
+          : (content.attributes[attribute.code] ?? []),
+      onChange: (value: string[]) => {
+        if (attribute === brandAttribute && hasVehiclePicker) {
+          setMakeFilter(value[0] ?? '')
+          if (vehicleCodes.length) return
+        }
+        change(
+          {
+            attributes: {
+              ...content.attributes,
+              [attribute.code]: value,
+            },
+          },
+          `attributes.${attribute.code}`,
+          'attributes',
+        )
+      },
+    }
+    return (
+      <div
+        key={`${content.categoryId}:${attribute.code}`}
+        data-olx-field={`attribute:${attribute.code}`}
+        className={cn(
+          'min-w-0',
+          attribute === modelAttribute && !brandAttribute && 'md:col-span-2',
+        )}
+        tabIndex={-1}
+      >
+        {attribute === modelAttribute ? (
+          <OlxCompatibilityPicker
+            key={brandCode ?? ''}
+            brand={brandAttribute}
+            brandCode={brandCode}
+            make={
+              brandCode === 'other'
+                ? (namedFallback ?? undefined)
+                : brandAttribute?.values.find(
+                    (option) => option.code === brandCode,
+                  )?.label
+            }
+            disabled={field.disabled}
+            error={
+              invalidCompatibility
+                ? t('compatibility_list_requires_catalog')
+                : field.error
+            }
+            value={field.value}
+            required={attribute.required}
+            onChange={(codes, added) =>
+              changeVehicle(codes, added, brandAttribute)
+            }
+          />
+        ) : (
+          <OlxAttributeField {...field} attribute={displayAttribute} />
+        )}
+      </div>
+    )
+  }
+
   const classification = (
     <SectionPanel
       title={t('classification')}
@@ -1453,73 +1538,38 @@ export function OlxPreparationPanel({
             disabled={detailsDisabled}
             className={cn(
               'm-0 grid min-w-0 border-0 p-0 md:grid-cols-2',
-              useColumns ? 'gap-3' : 'gap-4',
+              attributeGap,
             )}
           >
             {orderedAttributes?.map((attribute) => {
-              const displayAttribute =
-                attribute === brandAttribute && namedFallback
-                  ? {
-                      ...attribute,
-                      values: attribute.values.map((option) =>
-                        option.code === 'other'
-                          ? {
-                              ...option,
-                              label: `${namedFallback} (${option.label})`,
-                            }
-                          : option,
-                      ),
-                    }
-                  : attribute
-              const field = {
-                disabled: detailsDisabled,
-                error: providerFieldError(`attributes.${attribute.code}`),
-                value: content.attributes[attribute.code] ?? [],
-                onChange: (value: string[]) =>
-                  change(
-                    {
-                      attributes: {
-                        ...content.attributes,
-                        [attribute.code]: value,
-                      },
-                    },
-                    `attributes.${attribute.code}`,
-                    'attributes',
-                  ),
+              if (brandAttribute && modelAttribute) {
+                if (attribute === modelAttribute) return null
+                if (attribute === brandAttribute) {
+                  return (
+                    <div
+                      key={attribute.code}
+                      className={cn(
+                        'grid min-w-0 content-start md:row-span-2 md:grid-rows-subgrid',
+                        attributeGap,
+                      )}
+                    >
+                      {renderAttribute(brandAttribute)}
+                      {renderAttribute(modelAttribute)}
+                    </div>
+                  )
+                }
               }
-              return (
-                <div
-                  key={`${content.categoryId}:${attribute.code}`}
-                  data-olx-field={`attribute:${attribute.code}`}
-                  className="min-w-0"
-                  tabIndex={-1}
-                >
-                  {isCompatibilityWithoutOptions(attribute) ? (
-                    <OlxCompatibilityPicker
-                      disabled={field.disabled}
-                      error={
-                        invalidCompatibility
-                          ? t('compatibility_list_requires_catalog')
-                          : field.error
-                      }
-                      value={field.value}
-                      required={attribute.required}
-                      suggested={suggestedVehicle}
-                      selected={selectedVehicle}
-                      onResolve={setSelectedVehicle}
-                      onChange={(nextVehicle) =>
-                        changeVehicle(nextVehicle, brandAttribute)
-                      }
-                    />
-                  ) : (
-                    <OlxAttributeField
-                      {...field}
-                      attribute={displayAttribute}
-                    />
-                  )}
-                </div>
-              )
+              return renderAttribute(attribute)
             })}
+            {hasVehiclePicker && (
+              <OlxCompatibilityList
+                value={vehicleCodes}
+                known={knownVehicles}
+                disabled={detailsDisabled}
+                onResolve={setKnownVehicles}
+                onChange={(codes) => changeVehicle(codes, [], brandAttribute)}
+              />
+            )}
           </fieldset>
         ))}
       <ProviderFieldNotice
@@ -1805,6 +1855,45 @@ export function OlxPreparationPanel({
       )}
     </SectionPanel>
   )
+  const previewDisabled =
+    checkDisabled ||
+    catalogueStatus !== 'ready' ||
+    (page?.partAvailable === false && !canEditDraft) ||
+    partEditor !== null ||
+    descriptionPending
+  const showIssuesByPublish =
+    fullPage &&
+    canEditDraft &&
+    (previewFailed || Boolean(preview?.issues.length))
+  const previewNotice = (fullPage || !hasPublicationResult) &&
+    (preview !== null || previewFailed) && (
+      <div ref={previewResult}>
+        {previewFailed && <Notice tone="danger">{t('previewError')}</Notice>}
+        {preview && (
+          <Notice block tone={preview.issues.length ? 'warn' : 'ok'}>
+            <strong>
+              {preview.issues.length ? t('issues') : t('structureOk')}
+            </strong>
+            {preview.issues.length > 0 && (
+              <ul className="my-2 list-disc pl-5">
+                {preview.issues.map((issue, index) => (
+                  <li key={`${issue.field}:${issue.code}:${index}`}>
+                    {attrs?.items?.find((x) => x.code === issue.field)?.label
+                      ? `${attrs.items.find((x) => x.code === issue.field)?.label}: `
+                      : ''}
+                    {t(
+                      olxIssueKeys.find((x) => x === issue.code) ??
+                        'checkIssue',
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="m-0 mt-2">{t('structureHint')}</p>
+          </Notice>
+        )}
+      </div>
+    )
   const description = (
     <SectionPanel
       title={page ? tp('partTabDraft') : t('advertContent')}
@@ -1864,38 +1953,7 @@ export function OlxPreparationPanel({
       {!fullPage && canEdit && publication?.state === 'draft' && (
         <p className="rz-caption m-0">{t('ephemeral')}</p>
       )}
-      {(fullPage || !hasPublicationResult) &&
-        (preview !== null || previewFailed) && (
-          <div ref={previewResult}>
-            {previewFailed && (
-              <Notice tone="danger">{t('previewError')}</Notice>
-            )}
-            {preview && (
-              <Notice block tone={preview.issues.length ? 'warn' : 'ok'}>
-                <strong>
-                  {preview.issues.length ? t('issues') : t('structureOk')}
-                </strong>
-                {preview.issues.length > 0 && (
-                  <ul className="my-2 list-disc pl-5">
-                    {preview.issues.map((issue, index) => (
-                      <li key={`${issue.field}:${issue.code}:${index}`}>
-                        {attrs?.items?.find((x) => x.code === issue.field)
-                          ?.label
-                          ? `${attrs.items.find((x) => x.code === issue.field)?.label}: `
-                          : ''}
-                        {t(
-                          olxIssueKeys.find((x) => x === issue.code) ??
-                            'checkIssue',
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="m-0 mt-2">{t('structureHint')}</p>
-              </Notice>
-            )}
-          </div>
-        )}
+      {!showIssuesByPublish && previewNotice}
     </SectionPanel>
   )
   const publicationActions =
@@ -1921,7 +1979,14 @@ export function OlxPreparationPanel({
                 category: loaded.categories.find(
                   ({ id }) => id === content.categoryId,
                 )?.name,
-                readiness: checklist,
+                readiness: (
+                  <>
+                    {checklist}
+                    {showIssuesByPublish && previewNotice}
+                  </>
+                ),
+                checkBeforePublish:
+                  previewDisabled || remaining.length > 0 ? null : check,
               },
             }
           : {})}
@@ -1961,15 +2026,7 @@ export function OlxPreparationPanel({
                 fullPage || preview?.issues.length === 0 ? 'ghost' : 'primary'
               }
               onClick={() => void check()}
-              disabled={
-                busy ||
-                catalogueStatus !== 'ready' ||
-                (page?.partAvailable === false && !canEditDraft) ||
-                partEditor !== null ||
-                invalidCompatibility ||
-                Boolean(content.categoryId && !attrs?.items) ||
-                Boolean(city && !cityDistricts?.items)
-              }
+              disabled={previewDisabled}
             >
               {busy ? t('loading') : t('preview')}
             </Button>
@@ -2037,10 +2094,9 @@ export function OlxPreparationPanel({
             {tp('returnDraftChanged')}
           </Notice>
         )}
-        {publication?.state === 'rejected' &&
-          visibleProviderFields.length > 0 && (
-            <Notice tone="danger">{tp('providerRejectedWithFields')}</Notice>
-          )}
+        {publication?.state === 'rejected' && hasFieldIssues && (
+          <Notice tone="danger">{tp('providerRejectedWithFields')}</Notice>
+        )}
         <OlxPartPublicationLayout
           status={publicationActions}
           source={
@@ -2114,7 +2170,14 @@ export function OlxPreparationPanel({
       )}
       {repair && (
         <>
-          {visibleProviderFields.length > 0 && (
+          {providerIssues.map(({ field, reason }) =>
+            field === 'advert' && reason ? (
+              <Notice key={reason} tone="danger" block>
+                {tp(reason)}
+              </Notice>
+            ) : null,
+          )}
+          {hasFieldIssues && (
             <Notice tone="danger" block>
               <strong>{tb('queueRepairRejected')}</strong>
               <p className="m-0 mt-1">{tb('queueRepairHint')}</p>

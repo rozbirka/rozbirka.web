@@ -7336,6 +7336,24 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const pages: number[] = []
   const previews: string[] = []
   const submissions: unknown[] = []
+  const drafts: unknown[] = []
+  const category = { id: 2544, name: 'Фари', path: 'Запчастини / Фари' }
+  const fresh = parts[0]
+  await page.route(`**/api/v1/parts/${fresh.id}`, (route) =>
+    fulfillData(route, { ...fresh, condition: 'good', oemCode: '142011300B' }),
+  )
+  await page.route(`**/api/v1/parts/${fresh.id}/compatibilities`, (route) =>
+    fulfillData(route, {
+      items: [
+        {
+          verificationStatus: 'verified',
+          makeName: 'Tesla',
+          modelName: 'Model S',
+          yearFrom: 2021,
+        },
+      ],
+    }),
+  )
   const jobId = 'd38ad12c-780f-4dc3-9a8f-f05b9b3945f0'
   const revision = '4be61f56-af99-48a2-8912-e4f65bc6c3a8'
   const job = {
@@ -7385,24 +7403,76 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
     }
     if (path.endsWith('/publication-jobs') || path.endsWith(jobId))
       return fulfillData(route, path.endsWith(jobId) ? job : [job])
+    if (path.endsWith('/categories')) return fulfillData(route, [category])
+    if (path.endsWith('/categories/2544/attributes'))
+      return fulfillData(route, [
+        { code: 'state', values: [{ code: 'used', label: 'Вживане' }] },
+      ])
     const part = parts.find(({ id }) => path.includes(id))
     if (!part) throw new Error(`Unexpected OLX request: ${path}`)
-    if (path.endsWith('/publication'))
+    if (part === fresh && path.endsWith('/preparation'))
+      return fulfillData(route, {
+        part: { title: part.name },
+        suggestions: [category],
+      })
+    if (part === fresh && path.endsWith('/draft')) {
+      const draft = route.request().postDataJSON() as { content: unknown }
+      expect(draft).toMatchObject({
+        expectedAccountId: 'catalog-account',
+        expectedRevision: null,
+      })
+      drafts.push(draft.content)
       return fulfillData(route, {
         partId: part.id,
         revision,
+        state: 'draft',
+        canWrite: true,
+      })
+    }
+    if (path.endsWith('/publication'))
+      return fulfillData(route, {
+        partId: part.id,
+        revision: part === fresh ? null : revision,
         canWrite: true,
         state: part === parts[2] ? 'linked' : 'draft',
         advertId: part === parts[2] ? '456' : null,
         excluded: part === parts[3],
-        content: { advertiserType: 'private', attributes: {} },
+        content:
+          part === fresh
+            ? undefined
+            : {
+                advertiserType: 'private',
+                attributes: {},
+                categoryId: 2544,
+                categoryConfirmed: true,
+                publicDescription: 'Опис з чернетки',
+              },
       })
     if (path.endsWith('/preview')) {
+      const content = route.request().postDataJSON() as {
+        advertiserType: string
+        publicDescription: string
+      }
+      if (part === fresh) {
+        expect(content).toMatchObject({
+          categoryId: 2544,
+          categoryConfirmed: true,
+          attributes: { state: ['used'] },
+        })
+        expect(content.publicDescription).toContain(part.name)
+        expect(content.publicDescription).toContain('OEM 142011300B')
+        expect(content.publicDescription).toContain('Tesla Model S')
+        expect(content.publicDescription.length).toBeGreaterThanOrEqual(80)
+      }
       previews.push(part.id)
       return fulfillData(route, {
         part: { ...part, title: part.name },
         issues:
-          part === parts[1] ? [{ field: 'price', code: 'price_required' }] : [],
+          part === parts[1]
+            ? [{ field: 'price', code: 'price_required' }]
+            : !content.advertiserType
+              ? [{ field: 'advertiser', code: 'advertiser_required' }]
+              : [],
       })
     }
     throw new Error(`Unexpected OLX request: ${path}`)
@@ -7431,15 +7501,22 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const review = page.getByRole('button', { name: 'Перевірити сторінку' })
   await review.click()
   const sheet = page.getByRole('dialog', { name: 'Опублікувати на майданчику' })
-  await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
+  const chooseSeller = async () => {
+    await expect(sheet.getByText('Готові 0 · Очікують даних 2')).toBeVisible()
+    await sheet.getByRole('button', { name: 'Тип продавця' }).click()
+    await page.getByRole('option', { name: 'Бізнес' }).click()
+    await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
+  }
+  await chooseSeller()
   await expect(
     sheet.getByRole('region', { name: 'Уже пов’язані · 1' }),
   ).toBeVisible()
   await expect(
     sheet.getByRole('region', { name: 'Виключено з публікації · 1' }),
   ).toBeVisible()
-  expect(previews).toEqual([parts[0].id, parts[1].id])
+  expect(previews).toEqual([parts[0].id, parts[1].id, parts[0].id, parts[1].id])
   expect(submissions).toEqual([])
+  expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
   await expect(review).toBeFocused()
 
@@ -7450,15 +7527,17 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
       'Підключення OLX або стан звірки змінилися. Оновіть сторінку.',
     ),
   ).toBeVisible()
-  expect(previews).toHaveLength(2)
+  expect(previews).toHaveLength(4)
   await page.keyboard.press('Escape')
   accountId = 'catalog-account'
   await review.click()
+  await chooseSeller()
   await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
   const confirm = page.getByRole('dialog', {
     name: 'Опублікувати готові запчастини на OLX?',
   })
   expect(submissions).toEqual([])
+  expect(drafts).toEqual([])
   reconciled = false
   await confirm
     .getByRole('button', { name: 'Опублікувати', exact: true })
@@ -7467,10 +7546,12 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
     'Підключення OLX або стан звірки змінилися. Оновіть сторінку.',
   )
   expect(submissions).toEqual([])
+  expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
 
   reconciled = true
   await review.click()
+  await chooseSeller()
   await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
   await confirm
     .getByRole('button', { name: 'Опублікувати', exact: true })
@@ -7479,6 +7560,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   await expect(
     page.getByRole('table', { name: 'Результат публікації на OLX' }),
   ).toBeVisible()
+  expect(drafts).toEqual([
+    expect.objectContaining({
+      categoryId: 2544,
+      categoryConfirmed: true,
+      publicDescription: expect.stringContaining('OEM 142011300B'),
+    }),
+  ])
   expect(submissions).toEqual([
     expect.objectContaining({
       accountId: 'catalog-account',
@@ -8463,7 +8551,7 @@ for (const { writeAccess, partCard, linkExisting } of [
           categoryId: 2544,
           categoryConfirmed: true,
           attributes: editsPrice
-            ? { state: ['used'], car_brand: ['vw', 'audi'] }
+            ? { state: ['used'], car_brand: ['audi'] }
             : {
                 state: ['used'],
                 car_brand: ['vw'],
@@ -8998,18 +9086,18 @@ for (const { writeAccess, partCard, linkExisting } of [
       const vw = page.getByRole('option', { name: 'Volkswagen', exact: true })
       const audi = page.getByRole('option', { name: 'Audi', exact: true })
       await vw.click()
-      await audi.click()
-      await expect(vw).toHaveAttribute('aria-selected', 'true')
-      await expect(audi).toHaveAttribute('aria-selected', 'true')
+      await expect(brands).toContainText('Volkswagen')
       await brands.click()
-      await expect(brands).toContainText('Volkswagen, Audi')
+      await audi.click()
+      await expect(brands).toContainText('Audi')
+      await expect(brands).not.toContainText('Volkswagen')
     } else {
       await compatibility.click()
       await page
         .getByRole('searchbox', { name: 'Введіть марку, модель або покоління' })
         .fill('Golf VII')
       await page.getByRole('option', { name: catalogueVehicle.label }).click()
-      await expect(compatibility).toContainText(catalogueVehicle.label)
+      await expect(sheet.getByText(catalogueVehicle.label)).toBeVisible()
     }
     const publicDescription = sheet.getByRole('textbox', {
       name: 'Публічний опис',
@@ -9057,6 +9145,10 @@ for (const { writeAccess, partCard, linkExisting } of [
     await expect(
       sheet.getByRole('region', { name: 'Залишилося заповнити' }),
     ).toHaveCount(0)
+    if (partCard)
+      await expect(
+        sheet.getByRole('button', { name: 'Опублікувати на OLX', exact: true }),
+      ).toBeEnabled()
     await page
       .getByRole('button', { name: 'Перевірити дані', exact: true })
       .click()
@@ -9140,10 +9232,8 @@ for (const { writeAccess, partCard, linkExisting } of [
           'Вживана оригінальна передня фара Volkswagen Golf. Стан і комплектність перевіряйте за фотографіями.',
         )
         await expect(description).not.toHaveAttribute('aria-invalid', 'true')
-        await sheet.getByRole('button', { name: 'Перевірити дані' }).click()
-        await expect(
-          sheet.getByText('Структурна перевірка пройшла'),
-        ).toBeVisible()
+        // Editing clears the previous preview. Publishing checks the new text first.
+        expect(previews).toBe(1)
         await sheet
           .getByRole('button', { name: 'Опублікувати повторно', exact: true })
           .click()

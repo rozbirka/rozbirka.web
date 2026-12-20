@@ -108,7 +108,9 @@ export function OlxAttributeField({
   onChange,
 }: AttributeFieldProps) {
   const t = useT(olxLiveMessages)
-  if (attribute.values.length > 0 && attribute.multiple)
+  // OLX accepts an array for car_brand, but the model picker is scoped to one make.
+  const multiSelect = attribute.multiple && attribute.code !== 'car_brand'
+  if (attribute.values.length > 0 && multiSelect)
     return (
       <MultipleAttributePicker
         attribute={attribute}
@@ -118,7 +120,7 @@ export function OlxAttributeField({
         onChange={onChange}
       />
     )
-  if (attribute.values.length > 0 && !attribute.multiple)
+  if (attribute.values.length > 0)
     return (
       <SelectPicker
         label={attribute.label}
@@ -128,7 +130,11 @@ export function OlxAttributeField({
         error={error}
         searchable={attribute.values.length > 7}
         placeholder={t('choose')}
-        value={value[0] ?? ''}
+        value={
+          attribute.code === 'car_brand' && value.length > 1
+            ? ''
+            : (value[0] ?? '')
+        }
         onValueChange={(code) => onChange(code ? [code] : [])}
         options={[
           ...(attribute.required ? [] : [{ value: '', label: '—' }]),

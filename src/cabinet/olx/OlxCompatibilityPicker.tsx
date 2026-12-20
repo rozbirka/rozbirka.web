@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react'
-import { olxLiveApi, type OlxVehicleOption } from '@/api/olx-live'
+import { Check, Trash2 } from 'lucide-react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  olxLiveApi,
+  type OlxAttribute,
+  type OlxVehicleOption,
+} from '@/api/olx-live'
 import {
   Button,
   Notice,
@@ -10,30 +15,35 @@ import {
 import { useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { olxLiveMessages } from './olx-live-messages'
-import { isOlxVehicleCode } from './olx-prepare-content'
+import { olxVehicleMakeCode } from './olx-part-autofill'
+import { isOlxVehicleCode, vehicleKey } from './olx-prepare-content'
 
 export function OlxCompatibilityPicker({
   value,
-  suggested,
-  selected,
+  brand,
+  brandCode,
+  make,
   disabled,
   required,
   error,
   onChange,
-  onResolve,
 }: {
   value: string[]
-  suggested: OlxVehicleOption | null | undefined
-  selected: OlxVehicleOption | null
+  brand: OlxAttribute | undefined
+  brandCode: string | undefined
+  make: string | undefined
   disabled: boolean
   required: boolean
   error: string | undefined
-  onChange: (vehicle: OlxVehicleOption | null) => void
-  onResolve: (vehicle: OlxVehicleOption) => void
+  onChange: (codes: string[], added: OlxVehicleOption[]) => void
 }) {
   const t = useT(olxLiveMessages)
   const label = t('compatibilityVehicle')
-  const code = value.length === 1 ? value[0] : undefined
+  const placeholder = make
+    ? t('searchBrandModel', { make })
+    : t('compatibilityVehicleSearch')
+  const minimum = make ? 0 : 2
+  const selected = new Set(value.filter(isOlxVehicleCode).map(vehicleKey))
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -42,37 +52,21 @@ export function OlxCompatibilityPicker({
     attempt: number
     items: OlxVehicleOption[] | null
   } | null>(null)
-  const term = query.trim()
-  const currentLabel =
-    selected?.code === code
-      ? selected?.label
-      : suggested?.code === code
-        ? suggested?.label
-        : undefined
+  // Constrain the catalogue before its result limit, then verify the exact make.
+  const term = !make ? query.trim() : [make, query.trim()].join(' ').trim()
   const results =
     search?.term === term && search.attempt === attempt
-      ? search.items
+      ? search.items === null
+        ? null
+        : search.items.filter((option) => {
+            if (!brandCode || !brand) return true
+            if (brandCode === 'other' && make) return option.make === make
+            return olxVehicleMakeCode(brand, option.make) === brandCode
+          })
       : undefined
 
   useEffect(() => {
-    if (!code || currentLabel || !isOlxVehicleCode(code)) return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([
-      controller.signal,
-      tenantRequestScope.signal,
-    ])
-    void olxLiveApi.compatibilityModels({ code }, { signal }).then(
-      (items) => {
-        const match = items[0]
-        if (!signal.aborted && match) onResolve({ ...match, code })
-      },
-      () => undefined,
-    )
-    return () => controller.abort()
-  }, [code, currentLabel, onResolve])
-
-  useEffect(() => {
-    if (!open || disabled || term.length < 2) return
+    if (!open || disabled || term.length < minimum) return
     const controller = new AbortController()
     const signal = AbortSignal.any([
       controller.signal,
@@ -93,10 +87,11 @@ export function OlxCompatibilityPicker({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [attempt, disabled, open, term])
+  }, [attempt, disabled, minimum, open, term])
 
-  function select(option: OlxVehicleOption | null) {
-    onChange(option)
+  function select(option: OlxVehicleOption) {
+    if (selected.has(vehicleKey(option.code))) return
+    onChange([...value.filter(isOlxVehicleCode), option.code], [option])
     setOpen(false)
     setQuery('')
   }
@@ -108,14 +103,11 @@ export function OlxCompatibilityPicker({
       required={required}
       disabled={disabled}
       error={error}
-      placeholder={t('compatibilityVehicleSearch')}
+      placeholder={placeholder}
       resultsLabel={label}
       heading={label}
       count={results?.length ?? '—'}
-      triggerLabel={
-        currentLabel ??
-        t(value.length ? 'compatibilityVehicleUnknown' : 'choose')
-      }
+      triggerLabel={t(value.length ? 'addVehicle' : 'choose')}
       query={query}
       onQueryChange={setQuery}
       open={open}
@@ -125,16 +117,9 @@ export function OlxCompatibilityPicker({
       }}
       floating
       allowEmptyQuery
-      footer={
-        value.length > 0 && (
-          <Button variant="quiet" onClick={() => select(null)}>
-            {t('clearCompatibilityList')}
-          </Button>
-        )
-      }
     >
-      {term.length < 2 ? (
-        <p className="rz-caption m-0 p-3">{t('compatibilityVehicleSearch')}</p>
+      {term.length < minimum ? (
+        <p className="rz-caption m-0 p-3">{placeholder}</p>
       ) : results === undefined ? (
         <p className="rz-caption m-0 p-3" role="status">
           {t('loading')}
@@ -155,14 +140,19 @@ export function OlxCompatibilityPicker({
           {t('noResults')}
         </p>
       ) : (
-        <SearchPickerOptions label={label}>
+        <SearchPickerOptions label={label} multiple>
           {results.map((option) => (
             <SearchPickerOption
               key={option.code}
               label={option.label}
-              selected={option.code === code}
+              selected={selected.has(vehicleKey(option.code))}
+              disabled={selected.has(vehicleKey(option.code))}
               onSelect={() => select(option)}
-              aside={null}
+              aside={
+                selected.has(vehicleKey(option.code)) ? (
+                  <Check aria-hidden className="size-4" />
+                ) : null
+              }
             >
               {option.label}
             </SearchPickerOption>
@@ -171,4 +161,95 @@ export function OlxCompatibilityPicker({
       )}
     </SearchPicker>
   )
+}
+
+export function OlxCompatibilityList({
+  value,
+  known,
+  disabled,
+  onChange,
+  onResolve,
+}: {
+  value: string[]
+  known: OlxVehicleOption[]
+  disabled: boolean
+  onChange: (codes: string[]) => void
+  onResolve: Dispatch<SetStateAction<OlxVehicleOption[]>>
+}) {
+  const t = useT(olxLiveMessages)
+  if (!value.length) return null
+
+  return (
+    <div className="col-span-full grid min-w-0 gap-2">
+      {value.length > 1 && (
+        <Button
+          className="justify-self-end"
+          variant="quiet"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onChange([])}
+        >
+          {t('clearCompatibilityList')} ({value.length})
+        </Button>
+      )}
+      <ul
+        aria-label={t('compatibilityVehicle')}
+        className="divide-app-line m-0 list-none divide-y rounded-control border border-app-line bg-app-sheet-field p-0"
+      >
+        {value.map((code, index) => {
+          const vehicle = known.find(
+            (item) => vehicleKey(item.code) === vehicleKey(code),
+          )
+          const name = vehicle?.label ?? t('compatibilityVehicleUnknown')
+          return (
+            <li
+              key={code}
+              className="flex items-center justify-between gap-2 py-1 pr-1 pl-3"
+            >
+              {!vehicle && isOlxVehicleCode(code) && (
+                <ResolveVehicle code={code} onResolve={onResolve} />
+              )}
+              <span className="min-w-0 wrap-anywhere">{name}</span>
+              <Button
+                variant="quiet"
+                size="sm"
+                disabled={disabled}
+                aria-label={t('removeVehicle', { name })}
+                onClick={() => onChange(value.filter((_, i) => i !== index))}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function ResolveVehicle({
+  code,
+  onResolve,
+}: {
+  code: string
+  onResolve: Dispatch<SetStateAction<OlxVehicleOption[]>>
+}) {
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([
+      controller.signal,
+      tenantRequestScope.signal,
+    ])
+    void olxLiveApi.compatibilityModels({ code }, { signal }).then(
+      (items) => {
+        const match = items[0]
+        if (!signal.aborted && match)
+          onResolve((previous) => [...previous, { ...match, code }])
+      },
+      () => undefined,
+    )
+    return () => controller.abort()
+  }, [code, onResolve])
+
+  return null
 }

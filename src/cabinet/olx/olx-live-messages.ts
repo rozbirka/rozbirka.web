@@ -593,10 +593,17 @@ export const olxLiveMessages = defineMessageRows({
     'Clear the list',
     'Wyczyść listę',
   ],
+  addVehicle: ['Додати ще авто', 'Add another vehicle', 'Dodaj kolejny pojazd'],
+  removeVehicle: ['Видалити {name}', 'Remove {name}', 'Usuń {name}'],
   compatibilityVehicle: [
     'Модель або покоління',
     'Model or generation',
     'Model lub generacja',
+  ],
+  searchBrandModel: [
+    'Модель або покоління {make}',
+    '{make} model or generation',
+    'Model lub generacja {make}',
   ],
   compatibilityVehicleSearch: [
     'Введіть марку, модель або покоління',

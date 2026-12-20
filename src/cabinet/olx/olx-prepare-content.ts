@@ -30,9 +30,17 @@ export function isOlxVehicleCode(value: string) {
   )
 }
 
+export function vehicleKey(code: string) {
+  return code.trim().toLowerCase().replace(/^urn:/, 'orn:')
+}
+
 export function hasInvalidOlxCompatibility(values: string[] = []) {
   const selected = values.filter((value) => value.trim())
-  return selected.length > 1 || !selected.every(isOlxVehicleCode)
+  return (
+    selected.length > 100 ||
+    new Set(selected.map(vehicleKey)).size !== selected.length ||
+    !selected.every(isOlxVehicleCode)
+  )
 }
 
 export function canPrepareOlxDraft(publication: OlxLivePublication) {
