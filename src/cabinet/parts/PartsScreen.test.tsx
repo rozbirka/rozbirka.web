@@ -5147,6 +5147,17 @@ it('selects every matching page and preserves the previous selection when the fi
 
 it('blocks confirmation for 101 ready parts and allows exactly 100', async () => {
   let readyCount = 101
+  // The first part that needs data opens in the detail pane with its editor.
+  partMocks.get.mockImplementation((id: string) =>
+    Promise.resolve({
+      id,
+      name: id,
+      status: 'available',
+      desiredSalePrice: null,
+      effectiveSalePrice: null,
+      publicDescription: null,
+    }),
+  )
   olxMocks.publication.mockImplementation((id: string) =>
     Promise.resolve({
       state: 'draft',
@@ -5171,7 +5182,9 @@ it('blocks confirmation for 101 ready parts and allows exactly 100', async () =>
       'До публікації готово 101. Ліміт на завдання — 100. Зменште вибір і перевірте його ще раз.',
     ),
   ).toBeVisible()
-  const publish = screen.getByRole('button', { name: 'Опублікувати' })
+  const publish = screen.getByRole('button', {
+    name: 'Опублікувати · 101',
+  })
   expect(publish).toBeDisabled()
   await user.click(publish)
   expect(
@@ -5452,7 +5465,7 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
     screen.getByRole('button', { name: 'Перейти до публікації' }),
   )
   const fix = (id: string) =>
-    screen.findByRole('button', { name: `Виправити · ${id}` })
+    screen.findByRole('button', { name: new RegExp(`^${id}\\b`) })
   await screen.findByText('Готові 22 · Очікують даних 2')
   expect(olxMocks.preview).toHaveBeenCalledTimes(24)
   const saves = () => screen.getByRole('button', { name: 'Зберегти' })
@@ -5477,6 +5490,13 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
   await user.paste(description)
   await user.click(saves())
   await screen.findByText('Готові 23 · Очікують даних 1')
+  // Once part-2 is ready the detail pane moves on to the next part to fix.
+  expect(await fix('part-3')).toHaveAttribute('aria-current', 'true')
+  expect(
+    within(
+      screen.getByRole('region', { name: 'Готові до публікації · 23' }),
+    ).getByRole('button', { name: /^part-2\b/ }),
+  ).not.toHaveAttribute('aria-current')
   expect(olxMocks.saveDraft).toHaveBeenCalledExactlyOnceWith(
     'part-2',
     { ...batchContent, publicDescription: description },
@@ -5606,9 +5626,7 @@ it('prepares each OLX batch draft from its own part, retaining manual choices an
     categoryConfirmed: false,
   })
   expect(olxMocks.categories).toHaveBeenCalledTimes(1)
-  await user.click(
-    screen.getByRole('button', { name: /Виправити · Проводка Tesla/ }),
-  )
+  await user.click(screen.getByRole('button', { name: /^Проводка Tesla/ }))
   expect(
     await screen.findByRole('textbox', { name: 'Публічний опис' }),
   ).toHaveValue(contents[3]?.publicDescription)
@@ -5704,7 +5722,7 @@ it('queues only checked parts and shows per-part outcomes on manual refresh', as
   await user.click(await screen.findByRole('option', { name: 'Бізнес' }))
   await within(sheet).findByText('Готові 2 · Очікують даних 1')
   await user.click(
-    within(sheet).getByRole('button', { name: /^Опублікувати$/ }),
+    within(sheet).getByRole('button', { name: 'Опублікувати · 2' }),
   )
   expect(olxMocks.publish).not.toHaveBeenCalled()
   const confirmation = screen.getByRole('dialog', {

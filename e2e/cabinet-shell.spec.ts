@@ -5888,19 +5888,30 @@ test('OLX bulk category and publication from the parts list separate ready and b
     name: 'Опублікувати на майданчику',
     exact: true,
   })
-  await page.setViewportSize({ width: 390, height: 844 })
   await expect(
     publicationSheet.getByText('Готові 3 · Очікують даних 1'),
   ).toBeVisible()
+  expect((await publicationSheet.boundingBox())?.width).toBe(
+    Math.min(900, page.viewportSize()?.width ?? 900),
+  )
+  await expect(
+    publicationSheet.getByRole('button', {
+      name: new RegExp(`^${parts[2].name}`),
+    }),
+  ).toHaveAttribute('aria-current', 'true')
+  await page.screenshot({
+    path: testInfo.outputPath('olx-bulk-publish-desktop.png'),
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
   await expect(
     publicationSheet.getByRole('button', { name: 'Тип продавця' }),
   ).toHaveCount(0)
-  const missingDescription = publicationSheet.getByText(
-    'Опис має містити 80–9000 символів.',
-  )
+  const missingDescription = publicationSheet
+    .getByRole('region', { name: parts[2].name })
+    .getByText('Опис має містити 80–9000 символів.')
   await expect(missingDescription).toBeVisible()
   await publicationSheet
-    .getByRole('button', { name: `Виправити · ${parts[2].name}` })
+    .getByRole('button', { name: new RegExp(`^${parts[2].name}`) })
     .click()
   const descriptionField = publicationSheet.getByRole('textbox', {
     name: 'Публічний опис',
@@ -5912,14 +5923,16 @@ test('OLX bulk category and publication from the parts list separate ready and b
     .click()
   await expect(missingDescription).toHaveCount(0)
   await expect(
-    publicationSheet.getByText(/Заповніть обов’язкову характеристику/),
+    publicationSheet
+      .getByRole('region', { name: parts[2].name })
+      .getByText(/Заповніть обов’язкову характеристику/),
   ).toBeVisible()
   expect(drafts.get(parts[2].id)?.content).toMatchObject({ publicDescription })
   expect(reviewedParts.slice(4)).toEqual([parts[2].id])
   expect(submitted).toEqual([])
   await page.screenshot({ path: testInfo.outputPath('olx-bulk-preflight.png') })
   await publicationSheet
-    .getByRole('button', { name: 'Опублікувати', exact: true })
+    .getByRole('button', { name: 'Опублікувати · 3', exact: true })
     .click()
   expect(submitted).toEqual([])
   await page
@@ -7503,7 +7516,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const sheet = page.getByRole('dialog', { name: 'Опублікувати на майданчику' })
   const chooseSeller = async () => {
     await expect(sheet.getByText('Готові 0 · Очікують даних 2')).toBeVisible()
-    await sheet.getByRole('button', { name: 'Тип продавця' }).click()
+    await sheet
+      .getByRole('button', { name: 'Тип продавця', exact: true })
+      .click()
     await page.getByRole('option', { name: 'Бізнес' }).click()
     await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
   }
@@ -7532,7 +7547,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   accountId = 'catalog-account'
   await review.click()
   await chooseSeller()
-  await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
+  await sheet
+    .getByRole('button', { name: 'Опублікувати · 1', exact: true })
+    .click()
   const confirm = page.getByRole('dialog', {
     name: 'Опублікувати готові запчастини на OLX?',
   })
@@ -7552,7 +7569,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   reconciled = true
   await review.click()
   await chooseSeller()
-  await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
+  await sheet
+    .getByRole('button', { name: 'Опублікувати · 1', exact: true })
+    .click()
   await confirm
     .getByRole('button', { name: 'Опублікувати', exact: true })
     .click()
