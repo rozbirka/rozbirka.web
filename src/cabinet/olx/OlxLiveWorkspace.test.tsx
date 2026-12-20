@@ -10,6 +10,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { LocaleProvider } from '@/i18n'
 import { OlxLiveWorkspace } from './OlxLiveWorkspace'
+import { createBatchAutofill } from './olx-draft-autofill'
 import { emptyOlxContent } from './olx-prepare-content'
 
 const api = vi.hoisted(() => ({
@@ -667,7 +668,7 @@ it('replaces saved free-text compatibility with a model from the catalogue', asy
   fireEvent.click(
     await screen.findByRole('option', { name: catalogueVehicle.label }),
   )
-  expect(field).toHaveTextContent(catalogueVehicle.label)
+  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
   expect(preview).toBeEnabled()
   fireEvent.click(preview)
   await waitFor(() =>
@@ -679,6 +680,227 @@ it('replaces saved free-text compatibility with a model from the catalogue', asy
   await waitFor(() =>
     expect(api.saveDraft.mock.calls[0]?.[1]).toMatchObject({
       attributes: { compatibility_list: [catalogueVehicle.code] },
+    }),
+  )
+})
+
+const anotherVehicle = {
+  ...catalogueVehicle,
+  label: 'Volkswagen Golf VII',
+  code: 'orn:olxua:vehicleparts:model:19e77057-4cd7-4a85-b77f-977486294cc0',
+}
+
+const brandAttribute = {
+  ...compatibilityAttribute,
+  code: 'car_brand',
+  label: 'Підходить для авто',
+  multiple: true,
+  values: [
+    { code: 'tesla', label: 'Tesla' },
+    { code: 'audi', label: 'Audi' },
+  ],
+}
+const tesla = { ...catalogueVehicle, label: 'Tesla Model Y', make: 'Tesla' }
+const audi = { ...anotherVehicle, label: 'Audi A3 Limousine', make: 'Audi' }
+
+it('filters by one brand without losing selected vehicles when switching or closing', async () => {
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: null,
+    canWrite: true,
+  })
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [{ id: 2544, name: 'Фари' }],
+    suggestedVehicles: [tesla],
+  })
+  api.attributes.mockResolvedValue([
+    brandAttribute,
+    { code: 'part_number', label: 'Номер запчастини', values: [] },
+    compatibilityAttribute,
+  ])
+  api.compatibilityModels.mockResolvedValue([audi, tesla])
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const brand = await screen.findByRole('button', {
+    name: brandAttribute.label,
+  })
+  expect(brand).toHaveTextContent('Tesla')
+  const model = screen.getByRole('button', { name: 'Модель або покоління' })
+  const vehicleFields = brand.closest('[data-olx-field]')?.parentElement
+  expect(vehicleFields).toContainElement(model)
+  const selectedVehicles = screen.getByRole('list', {
+    name: 'Модель або покоління',
+  })
+  expect(vehicleFields).not.toContainElement(selectedVehicles)
+  expect(selectedVehicles).toHaveTextContent(tesla.label)
+  expect(vehicleFields).not.toContainElement(
+    screen.getByRole('textbox', { name: 'OEM-код' }),
+  )
+  fireEvent.click(model)
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'mo' },
+  })
+  expect(await screen.findByRole('option', { name: tesla.label })).toBeVisible()
+  expect(api.compatibilityModels).toHaveBeenCalledWith(
+    { q: 'Tesla mo' },
+    expect.anything(),
+  )
+  expect(screen.queryByRole('option', { name: audi.label })).toBeNull()
+  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+  fireEvent.click(brand)
+  fireEvent.click(await screen.findByRole('option', { name: 'Audi' }))
+  expect(brand).toHaveTextContent('Audi')
+  expect(brand).not.toHaveTextContent('Tesla')
+  expect(screen.getByText(tesla.label)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'За OEM-кодом' })).toBeNull()
+  const add = () =>
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Модель або покоління' }),
+    )
+  add()
+  fireEvent.keyDown(await screen.findByRole('searchbox'), { key: 'Escape' })
+  expect(screen.getByText(tesla.label)).toBeVisible()
+  add()
+  const match = await screen.findByRole('option', { name: audi.label })
+  expect(screen.queryByRole('option', { name: tesla.label })).toBeNull()
+  fireEvent.click(match)
+  fireEvent.click(brand)
+  fireEvent.click(await screen.findByRole('option', { name: '—' }))
+  expect(within(selectedVehicles).getByText(tesla.label)).toBeVisible()
+  expect(within(selectedVehicles).getByText(audi.label)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
+  await waitFor(() =>
+    expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      attributes: {
+        car_brand: ['tesla', 'audi'],
+        compatibility_list: [tesla.code, audi.code],
+      },
+    }),
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Видалити Tesla Model Y' }),
+  )
+  expect(screen.getByText(audi.label)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
+  await waitFor(() =>
+    expect(api.preview.mock.calls[1]?.[1]).toMatchObject({
+      attributes: { car_brand: ['audi'], compatibility_list: [audi.code] },
+    }),
+  )
+})
+
+it('retains multiple makes on batch autofill and when reopening a draft', async () => {
+  const attributes = {
+    car_brand: ['audi', 'tesla'],
+    compatibility_list: [audi.code, tesla.code],
+  }
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [],
+    suggestedVehicles: [audi, tesla],
+  })
+  api.attributes.mockResolvedValue([brandAttribute, compatibilityAttribute])
+  const fill = createBatchAutofill(new AbortController().signal, 'uk')
+  const draft = {
+    ...emptyOlxContent,
+    categoryId: 2544,
+    publicDescription: 'Опис',
+  }
+  expect((await fill('a', draft)).attributes).toEqual(attributes)
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: { ...draft, attributes },
+    canWrite: true,
+  })
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  expect(await screen.findByText(tesla.label)).toBeVisible()
+  expect(screen.getByText(audi.label)).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Модель або покоління' }),
+  ).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Перевірити дані' })).toBeEnabled()
+})
+
+it('limits batch autofill to one brand already chosen for the draft', async () => {
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [],
+    suggestedVehicles: [audi, tesla],
+  })
+  api.attributes.mockResolvedValue([brandAttribute, compatibilityAttribute])
+  const fill = createBatchAutofill(new AbortController().signal, 'uk')
+  const draft = {
+    ...emptyOlxContent,
+    categoryId: 2544,
+    publicDescription: 'Опис',
+    attributes: { car_brand: ['tesla'] },
+  }
+  expect((await fill('a', draft)).attributes).toEqual({
+    car_brand: ['tesla'],
+    compatibility_list: [tesla.code],
+  })
+})
+
+it('fills all supported vehicles in batch drafts and respects an explicit clear', async () => {
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [],
+    suggestedVehicles: [catalogueVehicle, anotherVehicle],
+  })
+  api.attributes.mockResolvedValue([compatibilityAttribute])
+  const fill = createBatchAutofill(new AbortController().signal, 'uk')
+  const draft = {
+    ...emptyOlxContent,
+    categoryId: 2544,
+    publicDescription: 'Опис',
+  }
+  expect((await fill('a', draft)).attributes).toEqual({
+    compatibility_list: [catalogueVehicle.code, anotherVehicle.code],
+  })
+  const cleared = { ...draft, attributes: { compatibility_list: [] } }
+  expect(await fill('b', cleared)).toEqual(cleared)
+  expect(api.preparation).toHaveBeenCalledTimes(1)
+})
+
+it('lists all suggested models, removes one and adds it back by model name', async () => {
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: null,
+    canWrite: true,
+  })
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [{ id: 2544, name: 'Фари' }],
+    suggestedVehicles: [catalogueVehicle, anotherVehicle],
+  })
+  api.attributes.mockResolvedValue([compatibilityAttribute])
+  api.compatibilityModels.mockResolvedValue([anotherVehicle])
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Видалити Volkswagen Golf VII' }),
+  )
+  expect(screen.queryByText(anotherVehicle.label)).toBeNull()
+  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Модель або покоління' }))
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'Golf VII' },
+  })
+  fireEvent.click(
+    await screen.findByRole('option', { name: anotherVehicle.label }),
+  )
+  expect(api.compatibilityModels).toHaveBeenCalledWith(
+    { q: 'Golf VII' },
+    expect.anything(),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
+  await waitFor(() =>
+    expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      attributes: {
+        compatibility_list: [catalogueVehicle.code, anotherVehicle.code],
+      },
     }),
   )
 })
@@ -735,7 +957,7 @@ it('fills a fresh drawer like the part OLX page and keeps its defaults editable'
   const field = await screen.findByRole('button', {
     name: 'Модель або покоління',
   })
-  expect(field).toHaveTextContent(catalogueVehicle.label)
+  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Підходить для авто' }),
   ).toHaveTextContent('Volkswagen')
@@ -766,8 +988,10 @@ it('fills a fresh drawer like the part OLX page and keeps its defaults editable'
   expect(description).toHaveValue(`${part.title}\nСтан — Хороший.`)
   fireEvent.change(description, { target: { value: 'Уточнений опис' } })
 
-  fireEvent.click(field)
-  fireEvent.click(screen.getByRole('button', { name: 'Очистити список' }))
+  expect(field).toBeEnabled()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Видалити Volkswagen ID.4' }),
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await waitFor(() =>
     expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
@@ -965,6 +1189,7 @@ it('shows the provider reason against the affected fields and clears only the fi
       'attributes.state:invalid',
       'description:contact_links',
       'images:image_unavailable',
+      'advert:free_limit',
     ],
   })
 
@@ -991,6 +1216,9 @@ it('shows the provider reason against the affected fields and clears only the fi
   expect(description).toHaveAccessibleDescription(/посилання й адреси/)
   expect(state).toHaveAccessibleDescription(/OLX не прийняв це значення/)
   expect(screen.getByText(/OLX не зміг завантажити фото/)).toBeVisible()
+  expect(
+    screen.getByText(/Вичерпано ліміт безкоштовних оголошень OLX/),
+  ).toBeVisible()
 
   fireEvent.change(description, { target: { value: 'Виправлений опис.' } })
   expect(description).not.toHaveAttribute('aria-invalid')

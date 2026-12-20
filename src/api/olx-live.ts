@@ -252,6 +252,7 @@ export interface OlxPreparation {
   staleCatalogueCheckedAt?: string | null
   suggestedAdvertiserType?: string | null
   suggestedVehicle?: OlxVehicleOption
+  suggestedVehicles?: OlxVehicleOption[] | null
   suggestions: OlxCategory[]
 }
 
@@ -640,7 +641,7 @@ export const olxLiveApi = {
     ).data
   },
   async compatibilityModels(
-    params: { q?: string; code?: string },
+    params: { q?: string; code?: string; oem?: string },
     options: RequestOptions = {},
   ): Promise<OlxVehicleOption[]> {
     return (

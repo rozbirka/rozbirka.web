@@ -5,6 +5,10 @@ import type {
   OlxVehicleOption,
 } from '@/api/olx-live'
 import type { PartCompatibilityItem, PartDetail } from '@/api/parts'
+import {
+  isCompatibilityWithoutOptions,
+  vehicleKey,
+} from './olx-prepare-content'
 
 export type OlxAutofillPart = Pick<
   PartDetail,
@@ -71,7 +75,7 @@ export function fillOlxAttributes(
   compatibility: readonly PartCompatibilityItem[],
   attributes: readonly OlxAttribute[],
   current: OlxPrepareContent['attributes'],
-  suggestedVehicle: OlxVehicleOption | null,
+  suggestedVehicles: readonly OlxVehicleOption[],
 ) {
   const result = { ...current }
   const condition = part.condition?.trim().toLowerCase()
@@ -121,21 +125,17 @@ export function fillOlxAttributes(
         ])
         break
       case 'car_brand': {
-        const make =
-          suggestedVehicle &&
-          olxVehicleMakeCode(attribute, suggestedVehicle.make)
-        const otherMakes = matchingOptions(attribute, makes)
-        values = make
-          ? [...new Set([make, ...(attribute.multiple ? otherMakes : [])])]
-          : otherMakes
+        // Model suggestions carry all their makes. Only infer a standalone brand when there are no models.
+        const candidates = matchingOptions(attribute, makes)
+        values =
+          suggestedVehicles.length &&
+          attributes.some(isCompatibilityWithoutOptions)
+            ? []
+            : attribute.multiple || candidates.length === 1
+              ? candidates
+              : []
         break
       }
-      case 'compatibility_list':
-        values =
-          suggestedVehicle && !attribute.values.length
-            ? [suggestedVehicle.code]
-            : []
-        break
       case 'part_num':
       case 'part_number': {
         const value = attribute.code === 'part_num' ? partCode : oem
@@ -154,7 +154,7 @@ export function fillOlxAttributes(
     if (values.length === 1 || (attribute.multiple && values.length > 1))
       result[attribute.code] = values
   }
-  return result
+  return fillMissingVehicles(result, attributes, suggestedVehicles)
 }
 
 export function olxVehicleMakeCode(attribute: OlxAttribute, make: string) {
@@ -164,25 +164,60 @@ export function olxVehicleMakeCode(attribute: OlxAttribute, make: string) {
   )
 }
 
-export function selectOlxVehicleAttributes(
-  attributes: OlxPrepareContent['attributes'],
-  vehicle: OlxVehicleOption | null,
+export function withOlxVehicles(
+  current: OlxPrepareContent['attributes'],
   brand: OlxAttribute | undefined,
-  previousVehicle?: OlxVehicleOption | null,
-) {
-  const make = brand && vehicle && olxVehicleMakeCode(brand, vehicle.make)
-  const previousMake =
-    brand && previousVehicle && olxVehicleMakeCode(brand, previousVehicle.make)
-  const currentMakes = attributes['car_brand'] ?? []
-  const updateMake =
-    make &&
-    (currentMakes.every((code) => code === 'other') ||
-      (currentMakes.length === 1 && currentMakes[0] === previousMake))
-  return {
-    ...attributes,
-    compatibility_list: vehicle ? [vehicle.code] : [],
-    ...(updateMake ? { car_brand: [make] } : {}),
+  codes: string[],
+  known: readonly OlxVehicleOption[],
+): OlxPrepareContent['attributes'] {
+  const next = { ...current, compatibility_list: codes }
+  if (!brand) return next
+  const byCode = new Map(
+    known.map((vehicle) => [vehicleKey(vehicle.code), vehicle]),
+  )
+  const vehicles = codes.map((code) => byCode.get(vehicleKey(code)))
+  // While saved model labels are loading, retain makes that we cannot reconstruct yet.
+  const makes = new Set<string>(
+    vehicles.some((v) => !v) ? current['car_brand'] : [],
+  )
+  for (const vehicle of vehicles) {
+    const code = vehicle && olxVehicleMakeCode(brand, vehicle.make)
+    if (code) makes.add(code)
   }
+  return {
+    ...next,
+    car_brand: brand.multiple ? [...makes] : [...makes].slice(0, 1),
+  }
+}
+
+export function fillMissingVehicles(
+  current: OlxPrepareContent['attributes'],
+  attributes: readonly OlxAttribute[],
+  vehicles: readonly OlxVehicleOption[],
+): OlxPrepareContent['attributes'] {
+  if (
+    !vehicles.length ||
+    Object.hasOwn(current, 'compatibility_list') ||
+    !attributes.some(isCompatibilityWithoutOptions)
+  )
+    return current
+
+  const brand = attributes.find((attr) => attr.code === 'car_brand')
+  const selected = current['car_brand']
+  const matches =
+    brand && selected
+      ? vehicles.filter((vehicle) => {
+          const make = olxVehicleMakeCode(brand, vehicle.make)
+          return make && selected.includes(make)
+        })
+      : vehicles
+  if (!matches.length) return current
+  return withOlxVehicles(
+    current,
+    brand,
+    matches.map((v) => v.code),
+    matches,
+  )
 }
 
 function optionKey(value: string) {

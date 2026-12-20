@@ -29,11 +29,12 @@ import {
   SkeletonFields,
   TextInput,
 } from '@/components/app'
-import { commonMessages, useT } from '@/i18n'
+import { commonMessages, useLocale, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { OlxAttributeField } from './OlxAttributeField'
 import { OlxBatchPartEditor, type OlxBatchFixField } from './OlxBatchPartEditor'
 import { olxBatchMessages, olxBatchStopMessage } from './olx-batch-messages'
+import { createBatchAutofill } from './olx-draft-autofill'
 import { olxIssueKeys, olxLiveMessages } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
 import {
@@ -69,7 +70,8 @@ export interface OlxBatchResult extends OlxBatchPart {
   advertId?: string | null
   issues?: string[]
   fixField?: OlxBatchFixField
-  ready?: { content: OlxPrepareContent; revision: string; save: boolean }
+  suggestedDescription?: string
+  ready?: { content: OlxPrepareContent; revision: string | null; save: boolean }
 }
 
 interface State {
@@ -147,6 +149,7 @@ export function OlxBatchSheet({
   onClose: () => void
   returnFocus: () => void
 }) {
+  const { locale } = useLocale()
   const t = useT(olxBatchMessages)
   const tl = useT(olxLiveMessages)
   const tp = useT(olxPublicationMessages)
@@ -232,6 +235,7 @@ export function OlxBatchSheet({
     publication: OlxLivePublication,
     defaultSellerType: string,
     signal: AbortSignal,
+    autofill = createBatchAutofill(signal, locale),
   ): Promise<OlxBatchResult> {
     if (publication.excluded)
       return {
@@ -247,8 +251,12 @@ export function OlxBatchSheet({
       }
 
     const current = publication.content ?? emptyOlxContent
+    const prepared = publication.canWrite
+      ? await autofill(part.id, current)
+      : current
+    signal.throwIfAborted()
     const content = {
-      ...current,
+      ...prepared,
       advertiserType: current.advertiserType || defaultSellerType,
     }
     const preview = await olxLiveApi.preview(part.id, content, { signal })
@@ -256,7 +264,7 @@ export function OlxBatchSheet({
     const issues = preview.issues
     if (issues.some(({ code }) => code === 'advertiser_required'))
       setShowSellerType(true)
-    const row = { ...part, name: preview.part.title }
+    const row = { id: part.id, name: preview.part.title }
     if (issues.length > 0) {
       let fixField: OlxBatchFixField | undefined
       if (publication.canWrite && preview.part.status === 'available') {
@@ -270,17 +278,23 @@ export function OlxBatchSheet({
         status: 'blocked',
         issues: issues.map(previewIssue),
         ...(fixField ? { fixField } : {}),
+        ...(fixField === 'description' && !current.publicDescription?.trim()
+          ? { suggestedDescription: content.publicDescription }
+          : {}),
       }
     }
-    if (!publication.revision || !publication.canWrite)
+    if (!publication.canWrite)
       return { ...row, status: 'failed', issues: [t('permissionChanged')] }
     return {
       ...row,
       status: 'ready',
       ready: {
         content,
-        revision: publication.revision,
-        save: content.advertiserType !== current.advertiserType,
+        revision: publication.revision ?? null,
+        save:
+          !publication.revision ||
+          prepared !== current ||
+          content.advertiserType !== current.advertiserType,
       },
     }
   }
@@ -370,6 +384,7 @@ export function OlxBatchSheet({
       hasAttributeValue(values),
     )
 
+    const autofill = createBatchAutofill(signal, locale)
     for (const candidate of parts) {
       if (signal.aborted) break
       let part = { id: candidate.id, name: candidate.name }
@@ -393,6 +408,7 @@ export function OlxBatchSheet({
               publication,
               defaultSellerType,
               signal,
+              autofill,
             )
           } else if (!canPrepareOlxDraft(publication)) {
             result = {
@@ -504,21 +520,19 @@ export function OlxBatchSheet({
         const checked = []
         for (const row of ready) {
           if (!row.ready || signal.aborted) return
-          let revision = preparedRevisions.current.get(row.id)
-          if (revision === undefined) {
-            revision = row.ready.revision
-            if (row.ready.save) {
-              const saved = await olxLiveApi.saveDraft(
-                row.id,
-                row.ready.content,
-                revision,
-                { signal, expectedAccountId: accountId },
-              )
-              if (!saved.revision) throw new Error('Missing draft revision.')
-              revision = saved.revision
-              preparedRevisions.current.set(row.id, revision)
-            }
+          let revision =
+            preparedRevisions.current.get(row.id) ?? row.ready.revision
+          if (row.ready.save && !preparedRevisions.current.has(row.id)) {
+            const saved = await olxLiveApi.saveDraft(
+              row.id,
+              row.ready.content,
+              revision,
+              { signal, expectedAccountId: accountId },
+            )
+            revision = saved.revision ?? null
+            if (revision) preparedRevisions.current.set(row.id, revision)
           }
+          if (!revision) throw new Error('Missing draft revision.')
           checked.push({ partId: row.id, revision })
         }
         startRequest.current = {
@@ -885,6 +899,7 @@ export function OlxBatchSheet({
                         key={fixingRow.id}
                         partId={fixingRow.id}
                         field={fixingRow.fixField}
+                        suggestedDescription={fixingRow.suggestedDescription}
                         accountId={setup.account.accountId}
                         onClose={closeFix}
                         onPendingChange={setFixSaving}

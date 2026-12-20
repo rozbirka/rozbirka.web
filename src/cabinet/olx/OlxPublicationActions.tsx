@@ -119,6 +119,7 @@ export function OlxPublicationActions({
     canManage: boolean
     category?: string | undefined
     readiness?: ReactNode
+    checkBeforePublish: (() => Promise<boolean>) | null
   }
   onOpenEditor?: () => void
   onOpenLink?: () => void
@@ -131,9 +132,9 @@ export function OlxPublicationActions({
   const { content, preview, canEdit, blocked } = editor ?? {}
   const showingResult = Boolean(result)
   const editingDescription = !showingResult && Boolean(editor?.onShowStatus)
-  const [pendingAction, setPendingAction] = useState<PublicationAction | null>(
-    null,
-  )
+  const [pendingAction, setPendingAction] = useState<
+    PublicationAction | 'check' | null
+  >(null)
   const busy = pendingAction !== null
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<keyof typeof confirmations | null>(
@@ -158,6 +159,19 @@ export function OlxPublicationActions({
     ['linked', 'update_pending'].includes(publication.state) &&
     !publication.removeRequested
   const canSave = editable || contentEditable
+  async function requestPublication() {
+    if (busy || !partPage?.checkBeforePublish) return
+    if (preview?.issues.length !== 0) {
+      setPendingAction('check')
+      try {
+        if (!(await partPage.checkBeforePublish())) return
+      } finally {
+        setPendingAction(null)
+      }
+    }
+    setConfirm('publish')
+  }
+
   async function run(action: PublicationAction) {
     const lifetime = life.current?.signal
     const signal =
@@ -166,7 +180,11 @@ export function OlxPublicationActions({
       inFlight.current ||
       !signal ||
       signal.aborted ||
-      (action === 'publish' && (!partAvailable || publication.excluded))
+      (action === 'publish' &&
+        (!partAvailable ||
+          publication.excluded ||
+          !publication.canWrite ||
+          preview?.issues.length !== 0))
     )
       return
     inFlight.current = true
@@ -279,6 +297,13 @@ export function OlxPublicationActions({
   const showInlineIssues =
     editor != null &&
     (partPage != null || (!showingResult && !editingDescription))
+  const generalReasons =
+    canSeeDiagnostics && publication.error === 'OLX_WRITE_REJECTED'
+      ? (publication.errorFields ?? []).flatMap((issue) => {
+          const { field, reason } = readOlxProviderIssue(issue)
+          return field === 'advert' && reason ? [t(reason)] : []
+        })
+      : []
   const issues = [
     ...new Set(
       (canSeeDiagnostics ? (publication.errorFields ?? []) : []).flatMap(
@@ -297,15 +322,17 @@ export function OlxPublicationActions({
       ),
     ),
   ]
-  const failure = publication.error
-    ? t(
-        !canSeeDiagnostics && publication.error !== 'OLX_PAYMENT_REQUIRED'
-          ? 'diagnosticsRestricted'
-          : publication.error === 'OLX_WRITE_REJECTED' && issues.length > 0
-            ? 'providerRejectedWithFields'
-            : (olxPublicationFailures[publication.error] ?? 'syncError'),
-      )
-    : null
+  const failure = generalReasons.length
+    ? generalReasons.join(' ')
+    : publication.error
+      ? t(
+          !canSeeDiagnostics && publication.error !== 'OLX_PAYMENT_REQUIRED'
+            ? 'diagnosticsRestricted'
+            : publication.error === 'OLX_WRITE_REJECTED' && issues.length > 0
+              ? 'providerRejectedWithFields'
+              : (olxPublicationFailures[publication.error] ?? 'syncError'),
+        )
+      : null
   const hasModerationIssue = [
     'moderated',
     'blocked',
@@ -646,7 +673,11 @@ export function OlxPublicationActions({
             )}
             {failure &&
               (!hasModerationIssue || canSeeDiagnostics) &&
-              !(state === 'rejected' && issues.length > 0) &&
+              !(
+                state === 'rejected' &&
+                issues.length > 0 &&
+                !generalReasons.length
+              ) &&
               (!payment || publication.error !== 'OLX_PAYMENT_REQUIRED') && (
                 <Notice tone="danger" role="alert" block>
                   {failure}
@@ -677,13 +708,20 @@ export function OlxPublicationActions({
                       !canEdit ||
                       !partAvailable ||
                       !publication.canWrite ||
-                      preview?.issues.length !== 0 ||
+                      !partPage.checkBeforePublish ||
                       (state === 'rejected' && issues.length > 0)
                     }
-                    onClick={() => setConfirm('publish')}
+                    aria-busy={pendingAction === 'check'}
+                    onClick={() => void requestPublication()}
                   >
                     <Send aria-hidden />
-                    {t(state === 'rejected' ? 'partTabRepublish' : 'publish')}
+                    {t(
+                      pendingAction === 'check'
+                        ? 'checkingPublication'
+                        : state === 'rejected'
+                          ? 'partTabRepublish'
+                          : 'publish',
+                    )}
                   </Button>
                 )}
                 {payment && (
@@ -733,7 +771,7 @@ export function OlxPublicationActions({
                       key: 'exclude',
                       label: t('partTabExclude'),
                       icon: <EyeOff aria-hidden />,
-                      disabled: busy,
+                      disabled: busy || blocked === true,
                       onSelect: () => setConfirm('exclude'),
                     },
                   ]}

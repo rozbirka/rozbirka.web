@@ -85,16 +85,49 @@ type QueueRow = Omit<OlxBatchResult, 'status'> & {
   oem: string | null
 }
 
+function resultStatus(
+  result: OlxPublicationJob['results'][number],
+): QueueStatus {
+  const { status, error, observedStatus } = result
+  // OLX can assign an advert ID even when it won't activate the listing.
+  if (status === 'submitted' || status === 'linked') {
+    if (
+      error === 'OLX_PAYMENT_REQUIRED' ||
+      observedStatus === 'limited' ||
+      observedStatus === 'unpaid'
+    )
+      return 'payment'
+    if (
+      observedStatus === 'blocked' ||
+      observedStatus === 'moderated' ||
+      observedStatus === 'removed_by_moderator'
+    )
+      return 'failed'
+    return status
+  }
+  if (status === 'failed' || status === 'pending' || status === 'skipped')
+    return status
+  return 'queued'
+}
+
 function rowFilter(status: QueueStatus): QueueFilter {
   if (status === 'sending') return 'queued'
-  if (
-    status === 'queued' ||
-    status === 'failed' ||
-    status === 'pending' ||
-    status === 'skipped'
-  )
-    return status
-  return 'accepted'
+  if (status === 'payment') return 'failed'
+  if (status === 'submitted' || status === 'linked') return 'accepted'
+  return status
+}
+
+function publicationCounts(job: OlxPublicationJob) {
+  const counts = {
+    all: job.parts.length,
+    queued: job.parts.length - job.results.length,
+    accepted: 0,
+    failed: 0,
+    pending: 0,
+    skipped: 0,
+  }
+  for (const result of job.results) counts[rowFilter(resultStatus(result))]++
+  return counts
 }
 
 export function OlxPublicationQueue({
@@ -296,13 +329,14 @@ function QueueView({
     }
   }
 
-  function statusPill({ status, results }: OlxPublicationJob) {
+  function statusPill(
+    status: string,
+    counts: ReturnType<typeof publicationCounts>,
+  ) {
     return (
       <OlxQueueStatus
         status={status}
-        needsAttention={results.some(
-          ({ status }) => status === 'failed' || status === 'pending',
-        )}
+        needsAttention={counts.failed > 0 || counts.pending > 0}
       />
     )
   }
@@ -360,10 +394,11 @@ function QueueView({
   const rows = (job?.parts ?? []).map(
     ({ partId, revision }, index): QueueRow => {
       const result = results.get(partId)
-      const status =
-        result?.error === 'OLX_PAYMENT_REQUIRED' && result.advertId
-          ? 'payment'
-          : result?.status
+      const status = result
+        ? resultStatus(result)
+        : job?.inFlightPartId === partId
+          ? 'sending'
+          : 'queued'
       return {
         id: partId,
         position: index + 1,
@@ -374,18 +409,11 @@ function QueueView({
         observedStatus: result?.observedStatus ?? null,
         name: job?.partNames[partId],
         advertId: result?.advertId ?? null,
-        status:
-          status === 'payment' ||
-          status === 'submitted' ||
-          status === 'failed' ||
-          status === 'linked' ||
-          status === 'pending' ||
-          status === 'skipped'
-            ? status
-            : job?.inFlightPartId === partId
-              ? 'sending'
-              : 'queued',
-        issues: issues(result?.error, result?.errorFields ?? []),
+        status,
+        issues: issues(
+          status === 'payment' ? 'OLX_PAYMENT_REQUIRED' : result?.error,
+          result?.errorFields ?? [],
+        ),
       }
     },
   )
@@ -398,15 +426,7 @@ function QueueView({
     pending: t('queueReconcile'),
     skipped: t('skipped'),
   }
-  const counts = {
-    all: rows.length,
-    queued: 0,
-    accepted: 0,
-    failed: 0,
-    pending: 0,
-    skipped: 0,
-  }
-  for (const row of rows) counts[rowFilter(row.status)]++
+  const counts = job ? publicationCounts(job) : null
   const term = query.trim().toLocaleLowerCase()
   const filtered = rows.filter(
     (row) =>
@@ -430,7 +450,7 @@ function QueueView({
     <div className="grid min-w-0 gap-4" aria-busy={pending}>
       {id && <OlxQueueBack to={`${queueHref}?history=1`} />}
       {failed && <ErrorState title={t('jobLoadFailed')} onRetry={refresh} />}
-      {job ? (
+      {job && counts ? (
         <>
           {job.error && (
             <Notice tone="warn">{issues(job.error).join(' ')}</Notice>
@@ -456,7 +476,7 @@ function QueueView({
             createdAt={job.createdAt}
             checkedAt={read.checkedAt}
             author={job.requestedByName}
-            status={statusPill(job)}
+            status={statusPill(job.status, counts)}
             refresh={refreshButton}
             processed={done}
             total={rows.length}
@@ -693,21 +713,21 @@ function QueueView({
           showAuthor
           acceptedLabel={labels.accepted}
           failedLabel={labels.failed}
-          rows={jobs.map((item) => ({
-            id: item.id,
-            href: jobHref(item.id),
-            createdAt: item.createdAt,
-            retryOfJobId: item.retryOfJobId,
-            author: item.requestedByName,
-            total: item.parts.length,
-            accepted: item.results.filter(
-              ({ status }) => status === 'submitted' || status === 'linked',
-            ).length,
-            failed: item.results.filter(({ status }) => status === 'failed')
-              .length,
-            processed: processedCount(item),
-            status: statusPill(item),
-          }))}
+          rows={jobs.map((item) => {
+            const counts = publicationCounts(item)
+            return {
+              id: item.id,
+              href: jobHref(item.id),
+              createdAt: item.createdAt,
+              retryOfJobId: item.retryOfJobId,
+              author: item.requestedByName,
+              total: counts.all,
+              accepted: counts.accepted,
+              failed: counts.failed,
+              processed: processedCount(item),
+              status: statusPill(item.status, counts),
+            }
+          })}
         />
       ) : pending ? (
         <SkeletonRows label={tl('loading')} rows={3} />

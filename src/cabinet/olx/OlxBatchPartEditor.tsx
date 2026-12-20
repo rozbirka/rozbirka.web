@@ -25,6 +25,7 @@ export type OlxBatchFixField = 'price' | 'description'
 export function OlxBatchPartEditor({
   partId,
   field,
+  suggestedDescription,
   accountId,
   onSaved,
   onClose,
@@ -32,6 +33,7 @@ export function OlxBatchPartEditor({
 }: {
   partId: string
   field: OlxBatchFixField
+  suggestedDescription: string | undefined
   accountId: string
   onSaved: () => void
   onClose: () => void
@@ -75,10 +77,12 @@ export function OlxBatchPartEditor({
       ([part, publication]) => {
         if (signal.aborted) return
         setLoad({ part, publication })
+        const savedDescription = publication.content?.publicDescription
         setDescription(
           part.publicDescription ??
-            publication.content?.publicDescription ??
-            '',
+            (savedDescription?.trim()
+              ? savedDescription
+              : (suggestedDescription ?? '')),
         )
       },
       () => {
@@ -86,7 +90,7 @@ export function OlxBatchPartEditor({
       },
     )
     return () => controller.abort()
-  }, [partId, attempt])
+  }, [partId, attempt, suggestedDescription])
 
   useEffect(() => {
     if (field === 'description' && editable) input.current?.focus()

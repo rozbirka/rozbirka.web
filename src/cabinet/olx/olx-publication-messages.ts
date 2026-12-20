@@ -9,10 +9,19 @@ const providerReasons = [
   'punctuation',
   'location_mismatch',
   'image_unavailable',
+  'free_limit',
+  'payment_required',
+  'duplicate',
+  'list_required',
+  'uuid_required',
+  'number_required',
+  'string_required',
 ] as const
 
 export function readOlxProviderIssue(issue: string) {
   const [field = '', code] = issue.split(':', 2)
+  if (field === 'attributes.compatibility_list' && code === 'list_required')
+    return { field, reason: 'provider_compatibility_list' as const }
   const reason = providerReasons.find((item) => item === code)
   return { field, reason: reason ? (`provider_${reason}` as const) : undefined }
 }
@@ -24,6 +33,13 @@ const validationFields: Record<string, keyof typeof olxPublicationMessages.uk> =
     category_id: 'fieldCategory',
     advertiser_type: 'fieldAdvertiser',
     attributes: 'fieldAttributes',
+    external_id: 'fieldExternalId',
+    'attributes.compatibility_list': 'fieldCompatibility',
+    'attributes.part_num': 'fieldStockCode',
+    'attributes.part_number': 'fieldOem',
+    'attributes.car_brand': 'fieldCarBrand',
+    'attributes.parts_type': 'fieldPartType',
+    'attributes.state': 'fieldPartState',
     contact: 'fieldContact',
     'contact.name': 'fieldContactName',
     'contact.phone': 'fieldPhone',
@@ -35,11 +51,8 @@ const validationFields: Record<string, keyof typeof olxPublicationMessages.uk> =
   }
 
 export function olxProviderFieldLabel(field: string) {
-  return field.startsWith('attributes.')
-    ? 'fieldAttributes'
-    : Object.hasOwn(validationFields, field)
-      ? validationFields[field]
-      : undefined
+  if (Object.hasOwn(validationFields, field)) return validationFields[field]
+  return field.startsWith('attributes.') ? 'fieldAttributes' : undefined
 }
 
 export const olxPublicationMessages = defineMessageRows({
@@ -102,6 +115,61 @@ export const olxPublicationMessages = defineMessageRows({
     'Координати не відповідають вибраному місту або району OLX.',
     'The coordinates do not match the selected OLX city or district.',
     'Współrzędne nie pasują do wybranego miasta lub dzielnicy OLX.',
+  ],
+  provider_compatibility_list: [
+    'OLX вимагає передавати сумісні авто списком, навіть якщо вибрано одне авто.',
+    'OLX requires a list of compatible vehicles, even when only one is selected.',
+    'OLX wymaga listy kompatybilnych pojazdów, nawet gdy wybrano tylko jeden.',
+  ],
+  provider_list_required: [
+    'OLX очікує список значень.',
+    'OLX expects a list of values.',
+    'OLX wymaga listy wartości.',
+  ],
+  provider_uuid_required: [
+    'OLX очікує ідентифікатор у форматі UUID.',
+    'OLX expects a UUID.',
+    'OLX wymaga identyfikatora UUID.',
+  ],
+  provider_number_required: [
+    'OLX очікує число.',
+    'OLX expects a number.',
+    'OLX wymaga liczby.',
+  ],
+  provider_string_required: [
+    'OLX очікує текстове значення.',
+    'OLX expects text.',
+    'OLX wymaga tekstu.',
+  ],
+  fieldExternalId: [
+    'Зовнішній ідентифікатор',
+    'External ID',
+    'Identyfikator zewnętrzny',
+  ],
+  fieldCompatibility: [
+    'Сумісність з авто',
+    'Vehicle compatibility',
+    'Kompatybilność z pojazdami',
+  ],
+  fieldStockCode: ['Код запчастини', 'Part code', 'Kod części'],
+  fieldOem: ['OEM-код', 'OEM code', 'Kod OEM'],
+  fieldCarBrand: ['Марка авто', 'Car make', 'Marka pojazdu'],
+  fieldPartType: ['Тип запчастини', 'Part type', 'Typ części'],
+  fieldPartState: ['Стан запчастини', 'Part condition', 'Stan części'],
+  provider_free_limit: [
+    'Вичерпано ліміт безкоштовних оголошень OLX.',
+    'The free OLX advert limit has been reached.',
+    'Wyczerpano limit bezpłatnych ogłoszeń OLX.',
+  ],
+  provider_payment_required: [
+    'OLX вимагає оплату за розміщення оголошення.',
+    'OLX requires payment to post this advert.',
+    'OLX wymaga opłaty za publikację ogłoszenia.',
+  ],
+  provider_duplicate: [
+    'За даними OLX, таке оголошення вже існує.',
+    'OLX reports that this advert already exists.',
+    'Według OLX takie ogłoszenie już istnieje.',
   ],
   provider_image_unavailable: [
     'OLX не зміг завантажити фото. Перевірте або замініть фото в картці запчастини.',
@@ -340,6 +408,11 @@ export const olxPublicationMessages = defineMessageRows({
     'Оголошенню присвоєно номер, але зараз OLX показує його як вимкнене.',
     'The advert has an ID and is currently marked disabled by OLX.',
     'Ogłoszenie ma numer, a OLX wyświetla je obecnie jako wyłączone.',
+  ],
+  checkingPublication: [
+    'Перевіряємо дані…',
+    'Checking details…',
+    'Sprawdzamy dane…',
   ],
   sendingPublication: [
     'Надсилаємо оголошення в OLX…',
