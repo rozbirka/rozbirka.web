@@ -7516,7 +7516,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const sheet = page.getByRole('dialog', { name: 'Опублікувати на майданчику' })
   const chooseSeller = async () => {
     await expect(sheet.getByText('Готові 0 · Очікують даних 2')).toBeVisible()
-    await sheet.getByRole('button', { name: 'Тип продавця' }).click()
+    await sheet
+      .getByRole('button', { name: 'Тип продавця', exact: true })
+      .click()
     await page.getByRole('option', { name: 'Бізнес' }).click()
     await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
   }
@@ -7545,7 +7547,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   accountId = 'catalog-account'
   await review.click()
   await chooseSeller()
-  await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
+  await sheet
+    .getByRole('button', { name: 'Опублікувати · 1', exact: true })
+    .click()
   const confirm = page.getByRole('dialog', {
     name: 'Опублікувати готові запчастини на OLX?',
   })
@@ -7565,7 +7569,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   reconciled = true
   await review.click()
   await chooseSeller()
-  await sheet.getByRole('button', { name: 'Опублікувати', exact: true }).click()
+  await sheet
+    .getByRole('button', { name: 'Опублікувати · 1', exact: true })
+    .click()
   await confirm
     .getByRole('button', { name: 'Опублікувати', exact: true })
     .click()
