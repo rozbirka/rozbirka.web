@@ -104,7 +104,13 @@ function Connection({
             label: t('permissions'),
             value: (
               <StatusPill tone={write ? 'warn' : 'neutral'}>
-                {t(write ? 'write' : 'read')}
+                {t(
+                  !write
+                    ? 'read'
+                    : connection.directWrites
+                      ? 'direct'
+                      : 'write',
+                )}
               </StatusPill>
             ),
           },

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { LockKeyhole } from 'lucide-react'
-import { chatGptConsent, type ChatGptDecision } from '@/api/chatgpt-consent'
+import {
+  chatGptConsent,
+  type ChatGptDecision,
+  type ConsentRequest,
+} from '@/api/chatgpt-consent'
 import { useAuth } from '@/auth/AuthContext'
 import {
   Button,
@@ -43,8 +47,9 @@ function ConsentForm({ request }: { request: string }) {
   const [tenantId, setTenantId] = useState(
     active.length === 1 ? active[0]!.id : '',
   )
-  const [allowWrites, setAllowWrites] = useState(false)
-  const [scopes, setScopes] = useState<string[] | null>(null)
+  type Access = 'read' | 'write' | 'direct'
+  const [access, setAccess] = useState<Access>('read')
+  const [offer, setOffer] = useState<ConsentRequest | null>(null)
   const [error, setError] = useState<'invalid' | 'failed' | null>(null)
   const [sending, setSending] = useState(false)
   const submission = useRef<AbortController | null>(null)
@@ -57,7 +62,7 @@ function ConsentForm({ request }: { request: string }) {
       .load(request, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return
-        setScopes(response.scopes)
+        setOffer(response)
         expiry = window.setTimeout(
           () => setError('invalid'),
           Date.parse(response.expiresAt) - Date.now(),
@@ -91,8 +96,12 @@ function ConsentForm({ request }: { request: string }) {
   }
 
   if (error) return <Notice tone="danger">{t(error)}</Notice>
-  if (!scopes) return <SkeletonRows label={common('loading')} rows={4} />
+  if (!offer) return <SkeletonRows label={common('loading')} rows={4} />
+  const { scopes } = offer
   const canWrite = scopes.includes('mcp:write')
+  const options: Access[] = ['read']
+  if (canWrite) options.push('write')
+  if (canWrite && offer.supportsDirectWrites === true) options.push('direct')
 
   return (
     <>
@@ -125,7 +134,7 @@ function ConsentForm({ request }: { request: string }) {
               value={selected?.id ?? ''}
               onChange={(event) => {
                 setTenantId(event.target.value)
-                setAllowWrites(false)
+                setAccess('read')
               }}
             >
               <option value="" disabled>
@@ -140,21 +149,19 @@ function ConsentForm({ request }: { request: string }) {
           </Field>
           <fieldset disabled={sending} className="grid min-w-0 gap-2">
             <legend className="rz-label mb-2">{t('access')}</legend>
-            {(canWrite ? [false, true] : [false]).map((write) => (
-              <label key={String(write)} className="rz-choice-card">
+            {options.map((option) => (
+              <label key={option} className="rz-choice-card">
                 <input
                   type="radio"
                   name="access"
                   className="rz-radio mt-0.5 shrink-0"
-                  checked={write === allowWrites}
-                  onChange={() => setAllowWrites(write)}
+                  checked={option === access}
+                  onChange={() => setAccess(option)}
                 />
                 <span className="grid gap-1">
-                  <span className="rz-strong font-semibold">
-                    {t(write ? 'write' : 'read')}
-                  </span>
+                  <span className="rz-strong font-semibold">{t(option)}</span>
                   <span className="text-app-muted">
-                    {t(write ? 'writeDetails' : 'readDetails')}
+                    {t(`${option}Details` as const)}
                   </span>
                 </span>
               </label>
@@ -188,7 +195,10 @@ function ConsentForm({ request }: { request: string }) {
                 void decide({
                   approve: true,
                   tenantId: selected.id,
-                  allowWrites: canWrite && allowWrites,
+                  allowWrites: canWrite && access !== 'read',
+                  ...(access === 'direct' && options.includes('direct')
+                    ? { directWrites: true }
+                    : {}),
                 })
             }}
           >

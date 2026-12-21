@@ -77,6 +77,26 @@ it('sends only the chosen business on approval and preserves the cabinet prefere
   expect(tenantPreference.get()).toBe('current')
 })
 
+it('submits direct writes only for a write-enabled decision', async () => {
+  const calls = respond({ redirectUri: callback + '?code=example' })
+  const direct = { ...choice, directWrites: true }
+  await chatGptConsent.decide(request, direct, signal)
+  await chatGptConsent.decide(
+    request,
+    { ...direct, allowWrites: false },
+    signal,
+  )
+  expect(JSON.parse(calls[0]!.data as string)).toEqual({
+    request,
+    approve: true,
+    allowWrites: true,
+    directWrites: true,
+  })
+  expect(JSON.parse(calls[1]!.data as string)).not.toHaveProperty(
+    'directWrites',
+  )
+})
+
 it('can refuse without any business and supports the ChatGPT callback-ID redirect', async () => {
   const redirectUri =
     'https://chatgpt.com/connector/oauth/abc-xyz_01?error=access_denied&state=opaque'
