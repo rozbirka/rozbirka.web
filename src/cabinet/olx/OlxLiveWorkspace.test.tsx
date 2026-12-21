@@ -240,6 +240,63 @@ it('searches the whole account automatically and excludes the selected part with
   )
   expect(api.remove).not.toHaveBeenCalled()
 })
+it('opens the publication review for selected drafts only, without assigning a category or submitting', async () => {
+  const items = [
+    { partId: 'one', partName: 'Піввісь RL ID4', publicationState: 'draft' },
+    {
+      partId: 'two',
+      partName: 'Піввісь RR ID4',
+      publicationState: 'draft',
+      requiresData: true,
+    },
+    {
+      partId: 'excluded',
+      partName: 'Стійка',
+      publicationState: 'draft',
+      excluded: true,
+    },
+    { partId: 'pending', partName: 'Бампер', publicationState: 'unknown' },
+  ]
+  api.localAdverts.mockResolvedValue({ items, page: 1, hasMore: false })
+  const onJobStarted = vi.fn()
+  render(
+    <MemoryRouter>
+      <OlxLiveWorkspace
+        canReadParts
+        canEditParts
+        accountId="seller-1"
+        canWrite
+        partsHref="/app/koval/parts"
+        onJobStarted={onJobStarted}
+      />
+    </MemoryRouter>,
+  )
+  for (const { partName } of items) {
+    const row = await screen.findByRole('row', { name: new RegExp(partName) })
+    fireEvent.click(within(row).getByRole('checkbox'))
+  }
+  expect(
+    screen.queryByRole('button', { name: /Призначити категорію/ }),
+  ).toBeNull()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Опублікувати на OLX… (2)' }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Опублікувати на майданчику',
+  })
+  expect(
+    await within(dialog).findByText('Готові 0 · Очікують даних 2'),
+  ).toBeVisible()
+  expect(api.publication.mock.calls).toEqual([
+    ['one', expect.anything()],
+    ['two', expect.anything()],
+  ])
+  expect(api.preview).toHaveBeenCalledTimes(2)
+  expect(api.saveDraft).not.toHaveBeenCalled()
+  expect(api.publish).not.toHaveBeenCalled()
+  expect(onJobStarted).not.toHaveBeenCalled()
+})
+
 it('reads real adverts on opening and refreshes only after an explicit action', async () => {
   render(<OlxLiveWorkspace canReadParts={false} />)
   expect(await screen.findByRole('link', { name: '№ 123' })).toHaveAttribute(

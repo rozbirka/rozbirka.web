@@ -5282,6 +5282,23 @@ test('OLX adverts load an account search and manage selected listings', async ({
   await expect(
     table.getByRole('link', { name: 'Кріплення бампера' }),
   ).toHaveAttribute('href', `/app/koval/parts/${localPart}/olx`)
+  const draft = table.getByRole('row', { name: /Кріплення бампера/ })
+  await draft.getByRole('button', { name: /Дії для/ }).click()
+  await expect(
+    page.getByRole('menuitem', { name: 'Опублікувати на OLX…' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('menuitem', { name: /Призначити категорію/ }),
+  ).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await draft.getByRole('checkbox').check()
+  await expect(
+    page.getByRole('button', { name: 'Опублікувати на OLX…' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Призначити категорію/ }),
+  ).toHaveCount(0)
+  await draft.getByRole('checkbox').uncheck()
   const search = page.getByRole('searchbox', { name: 'Пошук оголошень OLX' })
   await search.fill('5G6807421')
   const row = table.getByRole('row', { name: /Бампер задній Volkswagen/ })

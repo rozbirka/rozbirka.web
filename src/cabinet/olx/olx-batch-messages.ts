@@ -244,7 +244,6 @@ export const olxBatchMessages = defineMessageRows({
     'Nie udało się potwierdzić uruchomienia. Ponów próbę lub otwórz kartę Kolejka w sekcji OLX.',
   ],
   marketplaces: ['Майданчики', 'Marketplaces', 'Platformy sprzedaży'],
-  assign: ['Призначити категорію…', 'Assign category…', 'Przypisz kategorię…'],
   publish: [
     'Опублікувати на майданчику…',
     'Publish on a marketplace…',
