@@ -68,3 +68,18 @@ it('sends the expected account and revision when publishing an OLX advert', asyn
   )
   expect(result).toEqual(publication)
 })
+
+it('loads OLX compatibility makes independently of category attributes', async () => {
+  const get = vi
+    .spyOn(apiClient, 'get')
+    .mockResolvedValue({ data: ['BMW', 'Rivian'] })
+  const signal = new AbortController().signal
+  expect(await olxLiveApi.compatibilityMakes({ signal })).toEqual([
+    'BMW',
+    'Rivian',
+  ])
+  expect(get).toHaveBeenCalledWith(
+    '/integrations/olx/live/compatibility-makes',
+    { signal },
+  )
+})

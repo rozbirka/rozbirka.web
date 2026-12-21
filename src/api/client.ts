@@ -7,6 +7,7 @@ import axios, {
 } from 'axios'
 import type { ApiProblem, IdempotentMutation } from './contracts'
 import { tenantRequestScope } from '../cabinet/tenant-request-scope'
+import { createCoreRequestBudget } from './core-request-budget'
 import { credentials } from './credentials'
 import { normalizeApiProblem } from './errors'
 import {
@@ -85,17 +86,29 @@ const attachIdempotency = (config: InternalAxiosRequestConfig) => {
 }
 
 identityClient.interceptors.request.use(attachAuth)
+const coreBudget = createCoreRequestBudget('rozbirka.coreRequestTimes')
 apiClient.interceptors.request.use((config) => {
   attachAuth(config)
   const tenant = tenantPreference.get()
   if (tenant) {
     config.headers.set('X-Tenant-Id', tenant)
   }
-  config.signal = AbortSignal.any([
+  const signal = AbortSignal.any([
     ...(config.signal ? [config.signal as AbortSignal] : []),
     tenantRequestScope.signal,
   ])
-  return config
+  config.signal = signal
+  if (!config.onBatchWait) {
+    coreBudget.record()
+    return config
+  }
+  return coreBudget.acquire(signal, config.onBatchWait).then(
+    () => attachAuth(config),
+    (error: unknown) => {
+      if (signal.aborted) throw new axios.CanceledError()
+      throw error
+    },
+  )
 })
 
 const attachLanguage = (config: InternalAxiosRequestConfig) => {
@@ -147,6 +160,22 @@ const stampProblem = (error: AxiosError, problemSource: unknown = error) => {
 }
 
 const recoverSession = (owner: AxiosInstance) => async (error: AxiosError) => {
+  if (owner === apiClient && error.response?.status === 429) {
+    const problem = normalizeApiProblem(error)
+    if (problem.code === 'RATE_LIMIT_EXCEEDED' || !problem.code) {
+      coreBudget.pause(Math.max(1, problem.retryAfterSeconds ?? 60))
+      const config = error.config
+      // Never replay a write or a provider rejection.
+      if (
+        config?.onBatchWait &&
+        !config._batchRetried &&
+        (config.method === 'get' || config.url?.endsWith('/preview'))
+      ) {
+        config._batchRetried = true
+        return owner.request(config)
+      }
+    }
+  }
   if (error.config) {
     replayOwners.set(error.config, owner)
   }
@@ -167,6 +196,8 @@ publicApiClient.interceptors.response.use(unwrap, (error: AxiosError) => {
 declare module 'axios' {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars -- must match Axios declaration exactly
   interface AxiosRequestConfig<D = any> {
+    onBatchWait?: (waiting: boolean) => void
+    _batchRetried?: boolean
     idempotency?: IdempotentMutation
   }
 

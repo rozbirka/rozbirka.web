@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { Link } from 'react-router'
 import { normalizeApiProblem } from '@/api/errors'
 import { olxApi, type OlxConnection } from '@/api/olx'
@@ -14,16 +15,17 @@ import {
   type OlxCategory,
   type OlxLivePublication,
   type OlxPrepareContent,
+  type OlxPreview,
   type OlxPublicationJob,
   type StartOlxPublicationJob,
 } from '@/api/olx-live'
-import { partsApi } from '@/api/parts'
 import {
   Button,
   ConfirmDialog,
   Field,
   Notice,
   SectionPanel,
+  Segmented,
   SelectPicker,
   Sheet,
   SkeletonFields,
@@ -32,10 +34,12 @@ import {
 import { commonMessages, useLocale, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { OlxAttributeField } from './OlxAttributeField'
-import { OlxBatchPartEditor, type OlxBatchFixField } from './OlxBatchPartEditor'
+import type { OlxBatchFixField } from './OlxBatchPartEditor'
 import { OlxBatchPublishSplit } from './OlxBatchPublishSplit'
 import { olxBatchMessages, olxBatchStopMessage } from './olx-batch-messages'
 import { defaultSplitRow, orderedSplitRows } from './olx-batch-split'
+import { createBatchReads } from './olx-batch-reads'
+import { retryOlxRead, transientReadMessage } from './olx-batch-retry'
 import { createBatchAutofill } from './olx-draft-autofill'
 import { olxIssueKeys, olxLiveMessages } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
@@ -49,6 +53,8 @@ export type OlxBatchMode = 'category' | 'publish'
 export interface OlxBatchPart {
   id: string
   name: string | undefined
+  /** Shown next to the price in the list, when the table row had one. */
+  oem?: string | null
   expectedAdvertId?: string
 }
 
@@ -71,9 +77,16 @@ export interface OlxBatchResult extends OlxBatchPart {
   status: Status
   advertId?: string | null
   issues?: string[]
+  retryableRead?: boolean
   fixField?: OlxBatchFixField
   suggestedDescription?: string
   ready?: { content: OlxPrepareContent; revision: string | null; save: boolean }
+  /** What the check found missing, by OLX field, to show just those fields. */
+  problems?: { code: string; field: string }[]
+  /** The prepared draft of a part that needs data and can be fixed here. */
+  draft?: { content: OlxPrepareContent; revision: string | null }
+  /** What the advert will show, from the same check that found it ready. */
+  preview?: Pick<OlxPreview, 'part' | 'category'>
 }
 
 interface State {
@@ -169,12 +182,29 @@ export function OlxBatchSheet({
   const [sharedAttributes, setSharedAttributes] = useState<
     OlxPrepareContent['attributes']
   >({})
+  const [waitingRequests, setWaitingRequests] = useState(0)
+  function onBatchWait(waiting: boolean) {
+    setWaitingRequests((count) => count + (waiting ? 1 : -1))
+  }
+
+  function createReview(signal: AbortSignal) {
+    const reads = createBatchReads(signal, onBatchWait)
+    return {
+      reads,
+      autofill: createBatchAutofill(signal, locale, reads),
+      // Only these parts depend on the shared seller selector.
+      defaults: new Map<string, OlxPrepareContent>(),
+    }
+  }
+  type Review = ReturnType<typeof createReview>
+  const [review, setReview] = useState<Review | null>(null)
   const [sellerType, setSellerType] = useState('')
   const [showSellerType, setShowSellerType] = useState(false)
   const [state, setState] = useState<State | null>(null)
   const [busy, setBusy] = useState<Action | 'start' | 'recheck' | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [editorKey, setEditorKey] = useState(0)
+  // A ready part can still be edited from its preview before publishing.
+  const [readyEditing, setReadyEditing] = useState(false)
   const [fixSaving, setFixSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [startError, setStartError] = useState<Message | null>(null)
@@ -197,11 +227,14 @@ export function OlxBatchSheet({
   const selectedRow =
     reviewRows.find((row) => row.id === selectedId) ??
     defaultSplitRow(reviewRows)
-  const fixingRow =
-    selectedRow?.status === 'blocked' && selectedRow.fixField
-      ? selectedRow
-      : null
   const splitLayout = mode === 'publish' && !result && Boolean(setup)
+  const checking = busy === 'check'
+  // Names are known from the selection, so unchecked parts are listed at once.
+  const waiting = checking
+    ? parts
+        .filter((part) => !reviewRows.some((row) => row.id === part.id))
+        .map((part) => ({ id: part.id, name: part.name }))
+    : []
 
   useEffect(() => {
     if (mode !== 'category' || !categoryId || result) return
@@ -247,7 +280,7 @@ export function OlxBatchSheet({
     publication: OlxLivePublication,
     defaultSellerType: string,
     signal: AbortSignal,
-    autofill = createBatchAutofill(signal, locale),
+    check: Review,
   ): Promise<OlxBatchResult> {
     if (publication.excluded)
       return {
@@ -263,20 +296,25 @@ export function OlxBatchSheet({
       }
 
     const current = publication.content ?? emptyOlxContent
-    const prepared = publication.canWrite
-      ? await autofill(part.id, current)
-      : current
+    const prepared =
+      check.defaults.get(part.id) ??
+      (publication.canWrite ? await check.autofill(part.id, current) : current)
+    if (!current.advertiserType) check.defaults.set(part.id, prepared)
     signal.throwIfAborted()
     const content = {
       ...prepared,
       advertiserType: current.advertiserType || defaultSellerType,
     }
-    const preview = await olxLiveApi.preview(part.id, content, { signal })
+    const preview = await check.reads.preview(part.id, content)
     signal.throwIfAborted()
     const issues = preview.issues
     if (issues.some(({ code }) => code === 'advertiser_required'))
       setShowSellerType(true)
-    const row = { id: part.id, name: preview.part.title }
+    const row = {
+      id: part.id,
+      name: preview.part.title,
+      ...(part.oem ? { oem: part.oem } : {}),
+    }
     if (issues.length > 0) {
       let fixField: OlxBatchFixField | undefined
       if (publication.canWrite && preview.part.status === 'available') {
@@ -285,10 +323,22 @@ export function OlxBatchSheet({
         else if (issues.some(({ code }) => code === 'description_length'))
           fixField = 'description'
       }
+      const editable =
+        publication.canWrite && preview.part.status === 'available'
       return {
         ...row,
         status: 'blocked',
         issues: issues.map(previewIssue),
+        problems: issues.map(({ code, field }) => ({ code, field })),
+        ...(editable
+          ? {
+              draft: { content, revision: publication.revision ?? null },
+              preview: {
+                part: preview.part,
+                ...(preview.category ? { category: preview.category } : {}),
+              },
+            }
+          : {}),
         ...(fixField ? { fixField } : {}),
         ...(fixField === 'description' && !current.publicDescription?.trim()
           ? { suggestedDescription: content.publicDescription }
@@ -300,6 +350,10 @@ export function OlxBatchSheet({
     return {
       ...row,
       status: 'ready',
+      preview: {
+        part: preview.part,
+        ...(preview.category ? { category: preview.category } : {}),
+      },
       ready: {
         content,
         revision: publication.revision ?? null,
@@ -313,22 +367,29 @@ export function OlxBatchSheet({
 
   function closeFix() {
     setFixSaving(false)
-    setEditorKey((value) => value + 1)
   }
 
   async function recheckFixedRow(part: OlxBatchPart) {
     closeFix()
     onChanged()
     const signal = scope.current
-    if (!signal || signal.aborted || working.current) return
+    if (!signal || signal.aborted || working.current || !review) return
 
     working.current = true
+    review.reads.invalidate(part.id)
+    review.defaults.delete(part.id)
     preparedRevisions.current.delete(part.id)
     setBusy('recheck')
     setStartError(null)
     try {
-      const publication = await olxLiveApi.publication(part.id, { signal })
-      const checked = await previewRow(part, publication, sellerType, signal)
+      const publication = await review.reads.publication(part.id)
+      const checked = await previewRow(
+        part,
+        publication,
+        sellerType,
+        signal,
+        review,
+      )
       setState((current) => {
         if (!current) return current
         const rows = current.rows.map((row) =>
@@ -336,7 +397,9 @@ export function OlxBatchSheet({
         )
         // Save and move on: once the part is ready, open the next one that
         // still needs data, below it first.
-        if (checked.status !== 'blocked') {
+        const wasBlocked =
+          current.rows.find((row) => row.id === part.id)?.status === 'blocked'
+        if (wasBlocked && checked.status !== 'blocked') {
           const ordered = orderedSplitRows(current.rows)
           const from = ordered.findIndex((row) => row.id === part.id)
           const next = [...ordered.slice(from + 1), ...ordered.slice(0, from)]
@@ -348,7 +411,9 @@ export function OlxBatchSheet({
       })
     } catch (failure) {
       if (signal.aborted) return
-      const message = olxBatchStopMessage(normalizeApiProblem(failure))
+      const problem = normalizeApiProblem(failure)
+      const message = olxBatchStopMessage(problem)
+      const transient = transientReadMessage(problem)
       if (message) setStop(message)
       setState(
         (current) =>
@@ -359,7 +424,10 @@ export function OlxBatchSheet({
                 ? {
                     ...part,
                     status: 'failed',
-                    issues: [t(message ?? 'repairCheckFailed')],
+                    retryableRead: Boolean(transient),
+                    issues: transient
+                      ? [t(transient), t('repairCheckFailed')]
+                      : [t(message ?? 'repairCheckFailed')],
                   }
                 : row,
             ),
@@ -374,7 +442,7 @@ export function OlxBatchSheet({
   async function run(
     action: Action,
     connection = setup,
-    defaultSellerType = sellerType,
+    changedSellerType?: string,
   ) {
     const signal = scope.current
     const expectedAccountId = connection?.account.accountId
@@ -386,6 +454,18 @@ export function OlxBatchSheet({
     if (action === 'assign' && (!category || !categoryDetails)) return
     if (action !== 'assign' && !canWrite(connection?.account)) return
     if (parts.length === 0) return
+    const reuse =
+      changedSellerType !== undefined &&
+      review &&
+      !startRequest.current &&
+      !preparedRevisions.current.size
+        ? review
+        : null
+    const check = reuse ?? createReview(signal)
+    setReview(check)
+    const previous = new Map(
+      reuse ? state?.rows.map((row) => [row.id, row]) : [],
+    )
     startRequest.current = null
     preparedRevisions.current.clear()
     setStartError(null)
@@ -398,15 +478,19 @@ export function OlxBatchSheet({
     let halt = false
     const results = new Map<string, OlxBatchResult>()
     setState({ rows: [...results.values()], complete: false })
-    const options = { signal, expectedAccountId }
+    const options = { ...check.reads.options, expectedAccountId }
     const commonValues = Object.entries(sharedAttributes).filter(([, values]) =>
       hasAttributeValue(values),
     )
 
-    const autofill = createBatchAutofill(signal, locale)
     for (const candidate of parts) {
       if (signal.aborted) break
-      let part = { id: candidate.id, name: candidate.name }
+      const unchanged = previous.get(candidate.id)
+      if (unchanged && !check.defaults.has(candidate.id)) {
+        results.set(candidate.id, unchanged)
+        continue
+      }
+      let part = { ...candidate }
       let result: OlxBatchResult
       try {
         if (halt) result = { ...part, status: 'skipped' }
@@ -414,20 +498,20 @@ export function OlxBatchSheet({
           if (!part.name)
             part = {
               ...part,
-              name: await partsApi.get(part.id, { signal }).then(
+              name: await check.reads.part(part.id).then(
                 (item) => item.name,
                 () => undefined,
               ),
             }
-          const publication = await olxLiveApi.publication(part.id, { signal })
+          const publication = await check.reads.publication(part.id)
           const current = publication.content ?? emptyOlxContent
           if (action === 'check') {
             result = await previewRow(
               part,
               publication,
-              defaultSellerType,
+              changedSellerType ?? sellerType,
               signal,
-              autofill,
+              check,
             )
           } else if (!canPrepareOlxDraft(publication)) {
             result = {
@@ -475,19 +559,23 @@ export function OlxBatchSheet({
           halt = true
           setStop(message)
         }
+        const transient =
+          action === 'check' ? transientReadMessage(problem) : undefined
+        const reason = message ?? transient
+        const issue = reason
+          ? t(reason)
+          : problem.code === 'OLX_DRAFT_CHANGED'
+            ? tp('changed')
+            : problem.code === 'OLX_CONTENT_INVALID' ||
+                problem.code === 'OLX_INVALID_CONTENT' ||
+                problem.code === 'OLX_PART_CHANGED'
+              ? tp('invalid')
+              : t(action === 'check' ? 'failedRead' : 'failedAction')
         result = {
           ...part,
           status: 'failed',
-          issues: message
-            ? [t(message)]
-            : [
-                problem.code === 'OLX_DRAFT_CHANGED'
-                  ? tp('changed')
-                  : problem.code === 'OLX_CONTENT_INVALID' ||
-                      problem.code === 'OLX_PART_CHANGED'
-                    ? tp('invalid')
-                    : t(action === 'check' ? 'failedRead' : 'failedAction'),
-              ],
+          retryableRead: Boolean(transient),
+          issues: [issue],
         }
       }
       if (signal.aborted) break
@@ -522,7 +610,7 @@ export function OlxBatchSheet({
     setStartError(null)
     try {
       if (reconciledAccountId) {
-        const current = await olxApi.connection({ signal })
+        const current = await olxApi.connection({ signal, onBatchWait })
         if (
           current.accountId !== reconciledAccountId ||
           !current.reconciliationCompletedAt
@@ -546,7 +634,7 @@ export function OlxBatchSheet({
               row.id,
               row.ready.content,
               revision,
-              { signal, expectedAccountId: accountId },
+              { signal, onBatchWait, expectedAccountId: accountId },
             )
             revision = saved.revision ?? null
             if (revision) preparedRevisions.current.set(row.id, revision)
@@ -562,6 +650,7 @@ export function OlxBatchSheet({
       }
       const job = await olxLiveApi.startPublicationJob(startRequest.current, {
         signal,
+        onBatchWait,
       })
       if (!signal.aborted)
         onJobStarted(
@@ -598,7 +687,10 @@ export function OlxBatchSheet({
     scope.current = signal
     void (async () => {
       try {
-        const account = await olxApi.connection({ signal })
+        const readConnection = retryOlxRead(signal, () =>
+          olxApi.connection({ signal, onBatchWait }),
+        )
+        const account = await readConnection()
         if (signal.aborted) return
         if (
           !account.available ||
@@ -628,8 +720,14 @@ export function OlxBatchSheet({
           setSetup(connection)
           checkInitial(connection)
         }
-      } catch {
-        if (!signal.aborted) setSetupError('failedRead')
+      } catch (failure) {
+        if (signal.aborted) return
+        const problem = normalizeApiProblem(failure)
+        setSetupError(
+          olxBatchStopMessage(problem) ??
+            transientReadMessage(problem) ??
+            'failedRead',
+        )
       }
     })()
     return () => controller.abort()
@@ -672,6 +770,11 @@ export function OlxBatchSheet({
       }}
       footer={
         <>
+          {splitLayout && canPublish && (
+            <p className="rz-caption m-0 mr-auto hidden self-center md:block">
+              {t('publishHint')}
+            </p>
+          )}
           <Button
             disabled={mutationBusy}
             onClick={onClose}
@@ -719,6 +822,11 @@ export function OlxBatchSheet({
         tabIndex={-1}
         className="grid min-w-0 gap-4 outline-none"
       >
+        {waitingRequests > 0 && (
+          <Notice role="status" tone="info">
+            {t('batchWaiting')}
+          </Notice>
+        )}
         {setupError ? (
           <Notice
             tone="danger"
@@ -804,76 +912,121 @@ export function OlxBatchSheet({
           </>
         ) : !result ? (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="grid min-w-[12rem] flex-1 gap-1.5">
-                <span className="rz-strong font-semibold">OLX</span>
-                {canPublish &&
-                  (state && busy !== 'check' ? (
-                    <>
-                      <span className="rz-caption" aria-live="polite">
-                        {t('readiness', {
-                          ready: ready.length,
-                          blocked: state.rows.filter(
-                            (row) => row.status === 'blocked',
-                          ).length,
-                        })}
-                      </span>
-                      <span
-                        role="progressbar"
-                        aria-label={t('readyGroup')}
-                        aria-valuemin={0}
-                        aria-valuemax={state.rows.length}
-                        aria-valuenow={ready.length}
-                        className="rz-meter w-full"
-                      >
-                        <span
-                          className="bg-state-ok block h-full"
-                          style={{
-                            width: `${String(
-                              state.rows.length
-                                ? (ready.length / state.rows.length) * 100
-                                : 0,
-                            )}%`,
-                          }}
-                        />
-                      </span>
-                    </>
+            <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
+              <div className="grid min-w-[14rem] flex-1 gap-2">
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  {!canPublish ? (
+                    <span className="rz-strong font-semibold">OLX</span>
+                  ) : state && !checking ? (
+                    <span
+                      className="rz-strong font-semibold"
+                      aria-live="polite"
+                    >
+                      {t('readiness', {
+                        ready: ready.length,
+                        blocked: state.rows.filter(
+                          (row) => row.status === 'blocked',
+                        ).length,
+                      })}
+                    </span>
                   ) : (
-                    <span className="rz-caption" aria-live="polite">
+                    <span
+                      className="rz-strong flex items-center gap-1.5 font-semibold"
+                      role="status"
+                    >
+                      <LoaderCircle
+                        aria-hidden
+                        className="size-3.5 shrink-0 motion-safe:animate-spin"
+                      />
                       {t('reviewLoading')}
+                    </span>
+                  )}
+                  {canPublish && (
+                    <span className="flex items-center gap-2">
+                      <span className="rz-caption rz-mono">
+                        {checking || !state
+                          ? t('progress', {
+                              done: progress,
+                              total: parts.length,
+                            })
+                          : `${String(ready.length)} / ${String(state.rows.length)}`}
+                      </span>
+                      {state && !checking && !blocked && !fixSaving && (
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          onClick={() => void run('check')}
+                        >
+                          {t('recheck')}
+                        </Button>
+                      )}
+                    </span>
+                  )}
+                </div>
+                {canPublish &&
+                  (checking || !state ? (
+                    <span
+                      role="progressbar"
+                      aria-label={t('reviewLoading')}
+                      aria-valuemin={0}
+                      aria-valuemax={parts.length}
+                      aria-valuenow={progress}
+                      className="rz-meter w-full"
+                    >
+                      <span
+                        className="bg-state-info block h-full"
+                        style={{
+                          width: `${String(
+                            parts.length ? (progress / parts.length) * 100 : 0,
+                          )}%`,
+                        }}
+                      />
+                    </span>
+                  ) : (
+                    <span
+                      role="progressbar"
+                      aria-label={t('readyGroup')}
+                      aria-valuemin={0}
+                      aria-valuemax={state.rows.length}
+                      aria-valuenow={ready.length}
+                      className="rz-meter w-full"
+                    >
+                      <span
+                        className="bg-state-ok block h-full"
+                        style={{
+                          width: `${String(
+                            state.rows.length
+                              ? (ready.length / state.rows.length) * 100
+                              : 0,
+                          )}%`,
+                        }}
+                      />
                     </span>
                   ))}
               </div>
-              {state && !blocked && !fixSaving && canPublish && (
-                <Button
-                  variant="quiet"
-                  size="sm"
-                  onClick={() => void run('check')}
-                >
-                  {t('recheck')}
-                </Button>
+              {canPublish && (showSellerType || splitLayout) && (
+                <div className="grid gap-1.5" title={t('sellerHint')}>
+                  <span className="rz-label">{tl('advertiser')}</span>
+                  <Segmented
+                    label={tl('advertiser')}
+                    name="olx-batch-seller"
+                    as="toggle"
+                    selectionTone="brand"
+                    value={sellerType}
+                    onChange={(value) => {
+                      if (blocked || fixSaving || busy || value === sellerType)
+                        return
+                      setSellerType(value)
+                      void run('check', setup, value)
+                    }}
+                    options={[
+                      { value: 'business', label: tl('business') },
+                      { value: 'private', label: tl('private') },
+                    ]}
+                  />
+                </div>
               )}
             </div>
-            {showSellerType && (
-              <SelectPicker
-                label={tl('advertiser')}
-                showLabel
-                disabled={blocked || !canPublish || fixSaving}
-                placeholder={tl('choose')}
-                value={sellerType}
-                hint={t('sellerHint')}
-                searchable={false}
-                onValueChange={(value) => {
-                  setSellerType(value)
-                  void run('check', setup, value)
-                }}
-                options={[
-                  { value: '', label: '—' },
-                  { value: 'business', label: tl('business') },
-                  { value: 'private', label: tl('private') },
-                ]}
-              />
-            )}
             {canPublish && parts.length > maxPublicationJobParts && (
               <Notice tone={exceedsJobLimit && !busy ? 'warn' : 'info'}>
                 {exceedsJobLimit && !busy
@@ -885,7 +1038,7 @@ export function OlxBatchSheet({
               </Notice>
             )}
             {canPublish ? (
-              <Notice tone="info">{t('publishHint')}</Notice>
+              !splitLayout && <Notice tone="info">{t('publishHint')}</Notice>
             ) : (
               <Notice tone="warn">{tp('noWrite')}</Notice>
             )}
@@ -897,7 +1050,7 @@ export function OlxBatchSheet({
             {t(stop)}
           </Notice>
         )}
-        {busy && (
+        {busy && !(splitLayout && checking) && (
           <p className="rz-caption m-0" role="status">
             {busy === 'start'
               ? t('jobStarting')
@@ -907,36 +1060,32 @@ export function OlxBatchSheet({
           </p>
         )}
         {state &&
-          state.rows.length > 0 &&
-          (splitLayout ? (
+          (state.rows.length > 0 || (splitLayout && checking)) &&
+          (splitLayout && review ? (
             <OlxBatchPublishSplit
               rows={state.rows}
+              waiting={waiting}
               selected={selectedRow}
               partsHref={partsHref}
               busy={busy === 'start' || busy === 'recheck' || fixSaving}
               onSelect={(row) => {
                 setSelectedId(row.id)
-                setEditorKey((value) => value + 1)
+                setReadyEditing(false)
+              }}
+              partDetail={{
+                reads: review.reads,
+                accountId: setup?.account.accountId ?? undefined,
+                editing: readyEditing,
+                disabled: Boolean(busy) || fixSaving,
+                onEdit: () => setReadyEditing(true),
+                onCancel: () => setReadyEditing(false),
+                onSaved: () => {
+                  setReadyEditing(false)
+                  if (selectedRow) void recheckFixedRow(selectedRow)
+                },
+                onPendingChange: setFixSaving,
               }}
               onNavigate={onClose}
-              editor={
-                fixingRow?.fixField &&
-                !stop &&
-                !startError &&
-                busy !== 'check' &&
-                setup?.account.accountId ? (
-                  <OlxBatchPartEditor
-                    key={`${fixingRow.id}:${fixingRow.fixField}:${editorKey}`}
-                    partId={fixingRow.id}
-                    field={fixingRow.fixField}
-                    suggestedDescription={fixingRow.suggestedDescription}
-                    accountId={setup.account.accountId}
-                    onClose={closeFix}
-                    onPendingChange={setFixSaving}
-                    onSaved={() => void recheckFixedRow(fixingRow)}
-                  />
-                ) : null
-              }
             />
           ) : (
             <OlxBatchResults

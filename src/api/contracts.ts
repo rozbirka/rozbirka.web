@@ -33,5 +33,7 @@ export interface IdempotentMutation {
 }
 
 export interface RequestOptions {
+  /** Opt a bulk operation into pacing and report pauses to its owner. */
+  onBatchWait?: (waiting: boolean) => void
   signal?: AbortSignal
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import type { OlxAttribute } from '@/api/olx-live'
 import {
+  Button,
   Field,
   SearchPicker,
   SearchPickerOption,
@@ -17,6 +18,7 @@ interface AttributeFieldProps {
   attribute: OlxAttribute
   disabled: boolean
   error?: string | undefined
+  onRetryMakes?: (() => void) | undefined
   value: string[]
   onChange: (value: string[]) => void
 }
@@ -102,6 +104,7 @@ function MultipleAttributePicker({
 
 export function OlxAttributeField({
   attribute,
+  onRetryMakes,
   disabled,
   error,
   value,
@@ -128,6 +131,16 @@ export function OlxAttributeField({
         required={attribute.required}
         disabled={disabled}
         error={error}
+        hint={
+          onRetryMakes && (
+            <>
+              {t('compatibilityVehicleError')}{' '}
+              <Button type="button" onClick={onRetryMakes}>
+                {t('retry')}
+              </Button>
+            </>
+          )
+        }
         searchable={attribute.values.length > 7}
         placeholder={t('choose')}
         value={

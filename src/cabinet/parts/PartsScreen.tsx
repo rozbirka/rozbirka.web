@@ -9,11 +9,7 @@ import { PartOlxLoading, PartOlxPage } from './PartOlxPage'
 import { PartOlxDiagnostics } from './PartOlxDiagnostics'
 import { PartMarketplaceCard } from './PartMarketplaceCard'
 import { usePartOlxConnection } from './part-olx-marketplace'
-import {
-  OlxBatchSheet,
-  type OlxBatchMode,
-  type OlxBatchPart,
-} from '../olx/OlxBatchSheet'
+import { OlxBatchSheet, type OlxBatchPart } from '../olx/OlxBatchSheet'
 import {
   OlxBatchMaintenanceSheet,
   type OlxBatchMaintenanceMode,
@@ -173,6 +169,7 @@ import { placementMessages as movePlacementMessages } from '../inventory/placeme
 import { normalizeApiProblem } from '@/api/errors'
 import type { ApiProblem } from '@/api/contracts'
 import { useLatestMutationGuard } from '../use-latest-mutation-guard'
+import { waitForDelay } from '@/api/core-request-budget'
 import { tenantRequestScope } from '../tenant-request-scope'
 import {
   compatibilityInputs,
@@ -381,6 +378,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     totalPages: number
     total: number
   } | null>(null)
+  const [delayedSearch, setDelayedSearch] = useState<string | null>(null)
   const [settledSearchKey, setSettledSearchKey] = useState<string | null>(null)
   const [detail, setDetail] = useState<PartDetail | null>(null)
   const [filteredCarResult, setFilteredCarResult] = useState<{
@@ -440,10 +438,11 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
   >(null)
   const filterPickRequest = useRef<AbortController | null>(null)
   const [olxBatch, setOlxBatch] = useState<{
-    mode: OlxBatchMode | OlxBatchMaintenanceMode
+    mode: 'publish' | OlxBatchMaintenanceMode
     parts: OlxBatchPart[]
     owner: string
   } | null>(null)
+  const batchChanged = useRef(false)
   const marketplacesTrigger = useRef<HTMLButtonElement>(null)
   const [peekId, setPeekId] = useState<string | null>(null)
   const navigateList = useNavigate()
@@ -706,14 +705,36 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
       return () => controller.abort()
     }
     if (!partId && !isNew) {
+      const signal = AbortSignal.any([
+        controller.signal,
+        tenantRequestScope.signal,
+      ])
+      // Retry just the throttled read. Keep the last successful page for
+      // this filter visible and discard pending retries on navigation.
+      async function load<T>(read: () => Promise<T>) {
+        try {
+          return await read()
+        } catch (error) {
+          const problem = normalizeApiProblem(error)
+          if (signal.aborted || problem.status !== 429) throw error
+          setDelayedSearch(searchKey)
+          await waitForDelay(
+            Math.max(1, problem.retryAfterSeconds ?? 60) * 1000,
+            signal,
+          )
+          signal.throwIfAborted()
+          return read()
+        }
+      }
       void Promise.all([
-        partsApi.search(searchRequest, { signal: controller.signal }),
-        partsApi.facets(searchRequest, FACET_DIMENSIONS, {
-          signal: controller.signal,
-        }),
+        load(() => partsApi.search(searchRequest, { signal })),
+        load(() =>
+          partsApi.facets(searchRequest, FACET_DIMENSIONS, { signal }),
+        ),
       ])
         .then(([page, nextFacets]) => {
-          if (controller.signal.aborted) return
+          if (signal.aborted) return
+          setDelayedSearch(null)
           setItems(page.items)
           setOlxConnected(page.olxConnected === true)
           setPageMeta({
@@ -726,7 +747,9 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
           setSettledSearchKey(searchKey)
         })
         .catch((failure: unknown) => {
-          if (!controller.signal.aborted) {
+          if (!signal.aborted) {
+            controller.abort()
+            setDelayedSearch(null)
             setError(normalizeApiProblem(failure))
             setSettledSearchKey(searchKey)
           }
@@ -976,13 +999,21 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     }
   }
 
-  function openOlxBatch(mode: OlxBatchMode | OlxBatchMaintenanceMode) {
+  function openOlxBatch(mode: 'publish' | OlxBatchMaintenanceMode) {
+    batchChanged.current = false
     const names = new Map(filterPickedNames)
-    for (const part of items) names.set(part.id, part.name)
+    const oems = new Map<string, string>()
+    for (const part of items) {
+      names.set(part.id, part.name)
+      if (part.oemCode) oems.set(part.id, part.oemCode)
+    }
     setOlxBatch({
       mode,
       owner: sourceOwner,
-      parts: [...picked].map((id) => ({ id, name: names.get(id) })),
+      parts: [...picked].map((id) => {
+        const oem = oems.get(id)
+        return { id, name: names.get(id), ...(oem ? { oem } : {}) }
+      }),
     })
   }
   const updateSource = (kind: 'cars' | 'intakes', id: string | null) => {
@@ -1176,12 +1207,6 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
                       onSelect: () => openOlxBatch('publish'),
                     },
                     {
-                      key: 'category-olx',
-                      label: to('assign'),
-                      icon: <Tag aria-hidden />,
-                      onSelect: () => openOlxBatch('category'),
-                    },
-                    {
                       key: 'withdraw-olx',
                       label: to('withdrawBatch') + '…',
                       destructive: true,
@@ -1240,12 +1265,14 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
 
       {canManageOlx &&
         olxBatch?.owner === sourceOwner &&
-        (olxBatch.mode === 'category' || olxBatch.mode === 'publish' ? (
+        (olxBatch.mode === 'publish' ? (
           <OlxBatchSheet
             initialMode={olxBatch.mode}
             parts={olxBatch.parts}
             partsHref={directoryPath}
-            onChanged={() => setReloadToken((value) => value + 1)}
+            onChanged={() => {
+              batchChanged.current = true
+            }}
             onJobStarted={(job, review) => {
               setOlxBatch(null)
               void navigateList(
@@ -1259,7 +1286,10 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
                 },
               )
             }}
-            onClose={() => setOlxBatch(null)}
+            onClose={() => {
+              setOlxBatch(null)
+              if (batchChanged.current) setReloadToken((value) => value + 1)
+            }}
             returnFocus={() => marketplacesTrigger.current?.focus()}
           />
         ) : (
@@ -1436,6 +1466,11 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
         )}
       </div>
 
+      {delayedSearch === searchKey && (
+        <Notice tone="info" role="status">
+          {t('rateWaiting')}
+        </Notice>
+      )}
       {listError ? (
         listError.kind === 'network' || listError.kind === 'timeout' ? (
           <StateScreen
@@ -1457,9 +1492,13 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
           />
         ) : (
           <ErrorState
-            description={t('serverDescription')}
+            description={
+              listError.status === 429
+                ? listError.message
+                : t('serverDescription')
+            }
             onRetry={() => setSearchParams(new URLSearchParams(searchParams))}
-            title={t('serverTitle')}
+            title={listError.status === 429 ? t('rateTitle') : t('serverTitle')}
           />
         )
       ) : loading ? (

@@ -318,3 +318,36 @@ it('does not refresh or replay a delayed PATCH 401 under a new account', async (
   expect(adapter).toHaveBeenCalledOnce()
   expect(credentials.getAccess()).toBe('B')
 })
+
+it('honors Core Retry-After once for a batch preview without retrying a draft write', async () => {
+  vi.useFakeTimers()
+  try {
+    const calls: string[] = []
+    const onBatchWait = vi.fn()
+    apiClient.defaults.adapter = (config) => {
+      calls.push(config.url!)
+      if (calls.length === 2)
+        return Promise.resolve(response(config, { data: 'ready' }))
+      const error = failure(config, 429)
+      error.response!.headers['retry-after'] = '3'
+      error.response!.data.error = 'RATE_LIMIT_EXCEEDED'
+      return Promise.reject(error)
+    }
+    const check = apiClient.post('/parts/1/preview', {}, { onBatchWait })
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(calls).toEqual(['/parts/1/preview'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await check).data).toBe('ready')
+    expect(onBatchWait.mock.calls).toEqual([[true], [false]])
+    await expect(
+      apiClient.put('/parts/1/draft', {}, { onBatchWait }),
+    ).rejects.toMatchObject({ problem: { status: 429 } })
+    expect(calls).toEqual([
+      '/parts/1/preview',
+      '/parts/1/preview',
+      '/parts/1/draft',
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})

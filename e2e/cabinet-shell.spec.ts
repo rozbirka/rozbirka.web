@@ -5583,7 +5583,7 @@ test('OLX bulk maintenance keeps withdrawal and permanent exclusion separate', a
   expect(withdrawalCalls.slice(3)).toEqual([parts[0].id])
 })
 
-test('OLX bulk category and publication from the parts list separate ready and blocked parts', async ({
+test('OLX bulk publication from the parts list separates ready and blocked parts', async ({
   page,
 }, testInfo) => {
   await installCabinetApiBoundary(page, { olxAlpha: true, partsManage: true })
@@ -5597,6 +5597,7 @@ test('OLX bulk category and publication from the parts list separate ready and b
   ].map((name, index) => ({
     id: `11111111-1111-1111-1111-11111111111${index}`,
     name,
+    desiredSalePrice: 1200,
     quantity: 1,
     quantityAvailable: 1,
     quantityReserved: 0,
@@ -5663,6 +5664,10 @@ test('OLX bulk category and publication from the parts list separate ready and b
   await page.route('**/api/v1/integrations/olx/live/**', async (route) => {
     const segments = new URL(route.request().url()).pathname.split('/')
     const action = segments.at(-1)
+    if (segments.at(-2) === 'cities' && action === '1') {
+      return fulfillData(route, { id: 1, name: 'Київ' })
+    }
+    if (action === 'districts') return fulfillData(route, [])
     if (action === 'categories') {
       return fulfillData(route, [
         { id: 2544, name: 'Фари', path: 'Запчастини / Фари', photosLimit: 13 },
@@ -5784,8 +5789,9 @@ test('OLX bulk category and publication from the parts list separate ready and b
         advertId: part.id === parts[3].id ? '4480' : null,
         content: draft?.content ?? {
           advertiserType: 'business',
-          attributes: {},
-          categoryConfirmed: false,
+          attributes: { state: ['used'] },
+          categoryId: 2544,
+          categoryConfirmed: true,
           contactName: 'Склад',
           contactPhone: '',
           publicDescription: 'Тестовий опис запчастини.',
@@ -5853,37 +5859,12 @@ test('OLX bulk category and publication from the parts list separate ready and b
     .click()
   await expect(toolbar.getByText('5', { exact: true })).toBeVisible()
   await toolbar.getByRole('button', { name: 'Майданчики' }).click()
-  await page.getByRole('menuitem', { name: 'Призначити категорію…' }).click()
-  const categorySheet = page.getByRole('dialog', {
-    name: 'Категорія на майданчику',
-  })
-  await categorySheet.getByRole('button', { name: 'Категорія OLX' }).click()
-  await page.getByRole('option', { name: /Фари/ }).click()
-  await categorySheet.getByRole('button', { name: 'Стан', exact: true }).click()
-  await page.getByRole('option', { name: 'Вживане' }).click()
-  expect(drafts.size).toBe(0)
   await expect(
-    categorySheet.getByRole('textbox', { name: 'Майданчик' }),
-  ).toHaveValue('OLX')
-  expect((await categorySheet.boundingBox())?.width).toBe(
-    Math.min(480, page.viewportSize()?.width ?? 480),
-  )
-  await page.screenshot({ path: testInfo.outputPath('olx-bulk-category.png') })
-  await categorySheet
-    .getByRole('button', { name: 'Призначити', exact: true })
+    page.getByRole('menuitem', { name: 'Призначити категорію…' }),
+  ).toHaveCount(0)
+  await page
+    .getByRole('menuitem', { name: 'Опублікувати на майданчику…' })
     .click()
-  const assigned = page.getByRole('dialog', {
-    name: 'Результат призначення категорії',
-  })
-  await expect(
-    assigned
-      .getByRole('region', { name: 'Категорію призначено · 4' })
-      .getByRole('listitem'),
-  ).toHaveCount(4)
-  expect(drafts.size).toBe(4)
-  expect(submitted).toEqual([])
-
-  await assigned.getByRole('button', { name: 'Перейти до публікації' }).click()
   const publicationSheet = page.getByRole('dialog', {
     name: 'Опублікувати на майданчику',
     exact: true,
@@ -5916,10 +5897,10 @@ test('OLX bulk category and publication from the parts list separate ready and b
   const descriptionField = publicationSheet.getByRole('textbox', {
     name: 'Публічний опис',
   })
-  await expect(descriptionField).toBeFocused()
+  await expect(descriptionField).toHaveAttribute('aria-invalid', 'true')
   await descriptionField.fill(publicDescription)
   await publicationSheet
-    .getByRole('button', { name: 'Зберегти', exact: true })
+    .getByRole('button', { name: 'Зберегти й перевірити', exact: true })
     .click()
   await expect(missingDescription).toHaveCount(0)
   await expect(
@@ -8490,6 +8471,8 @@ for (const { writeAccess, partCard, linkExisting } of [
       if (path.endsWith('/adverts/local'))
         return fulfillData(route, { items: [], page: 1, hasMore: false })
       if (path.endsWith('/categories')) return fulfillData(route, categories)
+      if (path.endsWith('/compatibility-makes'))
+        return fulfillData(route, ['Audi', 'Volkswagen', 'BMW', 'Rivian'])
       if (path.endsWith('/compatibility-models'))
         return fulfillData(route, [catalogueVehicle])
       if (path.endsWith('/attributes')) {
@@ -9096,7 +9079,7 @@ for (const { writeAccess, partCard, linkExisting } of [
     await sheet.getByRole('button', { name: 'Стан', exact: true }).click()
     await page.getByRole('option', { name: 'Вживане', exact: true }).click()
     const compatibility = sheet.getByRole('button', {
-      name: 'Модель або покоління',
+      name: 'Модель та покоління',
     })
     await expect(compatibility).toContainText('Оберіть зі списку')
     if (editsPrice) {
@@ -9115,7 +9098,13 @@ for (const { writeAccess, partCard, linkExisting } of [
       await page
         .getByRole('searchbox', { name: 'Введіть марку, модель або покоління' })
         .fill('Golf VII')
-      await page.getByRole('option', { name: catalogueVehicle.label }).click()
+      const modelOption = page.getByRole('option', {
+        name: catalogueVehicle.label,
+      })
+      await modelOption.click()
+      await expect(modelOption).toHaveAttribute('aria-selected', 'true')
+      await page.keyboard.press('Escape')
+      await expect(compatibility).toHaveText('Вибрано авто · 1')
       await expect(sheet.getByText(catalogueVehicle.label)).toBeVisible()
     }
     const publicDescription = sheet.getByRole('textbox', {

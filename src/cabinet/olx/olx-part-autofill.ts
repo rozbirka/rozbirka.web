@@ -164,6 +164,18 @@ export function olxVehicleMakeCode(attribute: OlxAttribute, make: string) {
   )
 }
 
+export function mergeOlxVehicles(
+  known: OlxVehicleOption[],
+  added: OlxVehicleOption[],
+) {
+  if (!added.length) return known
+  const byCode = new Map(
+    known.map((vehicle) => [vehicleKey(vehicle.code), vehicle]),
+  )
+  for (const vehicle of added) byCode.set(vehicleKey(vehicle.code), vehicle)
+  return [...byCode.values()]
+}
+
 export function withOlxVehicles(
   current: OlxPrepareContent['attributes'],
   brand: OlxAttribute | undefined,
