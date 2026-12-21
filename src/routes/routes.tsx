@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import App from '@/App'
 import { LocaleOverride } from '@/i18n/LocaleProvider'
 import { RedirectIfAuth, RequireAuth } from '@/auth/guards'
+import { RouteError } from './route-error'
 import { RouteLoadingFallback } from './route-loading-fallback'
 import type { CabinetModuleScreenProps } from '@/cabinet/ModuleBoundary'
 import {
@@ -581,5 +582,6 @@ export function createAppRoutes(
     )
   }
 
-  return routes
+  // The boundary must be available even if the route's own import fails.
+  return routes.map((route) => ({ ErrorBoundary: RouteError, ...route }))
 }

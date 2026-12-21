@@ -336,8 +336,10 @@ export interface UpdatePartRequest {
   desiredSalePrice: { isSet: boolean; value?: number | null }
 }
 
-const requestConfig = (options: RequestOptions) =>
-  options.signal ? { signal: options.signal } : {}
+const requestConfig = ({ signal, onBatchWait }: RequestOptions) => ({
+  ...(signal && { signal }),
+  ...(onBatchWait && { onBatchWait }),
+})
 
 /**
  * Core serialises with `JsonIgnoreCondition.WhenWritingNull`, so a part with

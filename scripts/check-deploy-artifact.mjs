@@ -29,6 +29,9 @@ const dist = resolve('dist')
 const files = await readdir(dist, { recursive: true, withFileTypes: true })
 const deployFiles = files.filter((entry) => entry.isFile())
 
+const available = new Set(
+  deployFiles.map((file) => resolve(file.parentPath ?? file.path, file.name)),
+)
 let expectedFound = false
 const forbiddenFiles = []
 
@@ -37,6 +40,17 @@ for (const file of deployFiles) {
   const path = resolve(parentPath, file.name)
   const contents = await readFile(path)
 
+  // Vite emits relative imports plus a preload list of JS and CSS paths.
+  // Check all chunks, including transitive imports outside the initial HTML.
+  if (/\.(?:js|html)$/.test(path)) {
+    const references = contents
+      .toString()
+      .matchAll(/["'`](?:\/?assets\/|\.\/)([\w.-]+\.(?:js|css))["'`]/g)
+    for (const [, name] of references) {
+      if (!available.has(resolve(dist, 'assets', name)))
+        throw new Error(`Missing asset ${name} referenced by ${file.name}`)
+    }
+  }
   if (contents.includes(contract.expected)) expectedFound = true
   if (contents.includes(contract.forbidden)) forbiddenFiles.push(path)
 }

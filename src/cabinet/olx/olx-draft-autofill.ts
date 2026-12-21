@@ -1,12 +1,11 @@
 import {
-  olxLiveApi,
-  type OlxAttribute,
   type OlxCategory,
   type OlxPreparation,
   type OlxPrepareContent,
 } from '@/api/olx-live'
 import { partsApi, type PartCategory } from '@/api/parts'
 import type { Locale } from '@/i18n'
+import { createBatchReads, type BatchReads } from './olx-batch-reads'
 import { createOlxDescriptionDraft } from './olx-description-draft'
 import {
   fillOlxAttributes,
@@ -32,6 +31,7 @@ export async function prepareOlxDraft({
   locale,
   signal,
   part,
+  reads,
   partCategories = (signal) => partsApi.categories({ signal }),
 }: {
   id: string
@@ -40,13 +40,21 @@ export async function prepareOlxDraft({
   categories: readonly OlxCategory[]
   locale: Locale
   signal: AbortSignal
+  reads?: BatchReads
   part?: OlxAutofillPart | undefined
   partCategories?: (signal: AbortSignal) => Promise<PartCategory[]>
 }) {
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)])
+  // The batch client may intentionally wait longer than the single-part
+  // suggestion timeout. Axios still bounds the actual HTTP requests.
+  const timeout = reads
+    ? signal
+    : AbortSignal.any([signal, AbortSignal.timeout(5000)])
   const [details, compatibility] = await Promise.all([
-    part ?? partsApi.get(id, { signal: timeout }).catch(() => null),
-    partsApi.compatibilities(id, { signal: timeout }).then(
+    part ??
+      (reads ? reads.part(id) : partsApi.get(id, { signal: timeout })).catch(
+        () => null,
+      ),
+    partsApi.compatibilities(id, reads?.options ?? { signal: timeout }).then(
       ({ items }) => items,
       () => [],
     ),
@@ -104,54 +112,47 @@ export async function prepareOlxDraft({
   }
 }
 
-// Only catalogues are shared within one review. Each part has its own suggestions and fitment.
-export function createBatchAutofill(signal: AbortSignal, locale: Locale) {
+export function createBatchAutofill(
+  signal: AbortSignal,
+  locale: Locale,
+  reads = createBatchReads(signal, () => undefined),
+) {
   let categories: OlxCategory[] | undefined
   let partCategories: PartCategory[] | undefined
-  const attributes = new Map<number, OlxAttribute[]>()
-  async function categoryAttributes(categoryId: number) {
-    const cached = attributes.get(categoryId)
-    if (cached) return cached
-    const items = await olxLiveApi.attributes(categoryId, { signal })
-    attributes.set(categoryId, items)
-    return items
+  async function prepare(id: string) {
+    const preparation = await reads.preparation(id)
+    reads.rememberVehicles(suggestedVehicles(preparation))
+    return preparation
   }
   return async (id: string, draft: OlxPrepareContent) => {
     if (draft.categoryId != null && draft.publicDescription?.trim()) {
       if (Object.hasOwn(draft.attributes, 'compatibility_list')) return draft
       try {
-        const items = await categoryAttributes(draft.categoryId)
+        const items = await reads.attributes(draft.categoryId)
         if (
           !items.some(
             (attr) => attr.code === 'compatibility_list' && !attr.values.length,
           )
         )
           return draft
-        const preparation = await olxLiveApi.preparation(id, {
-          signal,
-          includeSellerType: true,
-        })
-        return {
-          ...draft,
-          attributes: fillMissingVehicles(
-            draft.attributes,
-            items,
-            suggestedVehicles(preparation),
-          ),
-        }
+        const preparation = await prepare(id)
+        const attributes = fillMissingVehicles(
+          draft.attributes,
+          items,
+          suggestedVehicles(preparation),
+        )
+        return attributes === draft.attributes
+          ? draft
+          : { ...draft, attributes }
       } catch {
         signal.throwIfAborted()
         // Optional suggestions must not block an otherwise complete draft.
         return draft
       }
     }
-    if (draft.categoryId == null)
-      categories ??= await olxLiveApi.categories({ signal })
+    if (draft.categoryId == null) categories ??= await reads.categories()
     // Core includes the suggested compatible vehicle with the seller lookup.
-    const preparation = await olxLiveApi.preparation(id, {
-      signal,
-      includeSellerType: true,
-    })
+    const preparation = await prepare(id)
     const { content, source } = await prepareOlxDraft({
       id,
       draft,
@@ -159,12 +160,13 @@ export function createBatchAutofill(signal: AbortSignal, locale: Locale) {
       categories: categories ?? [],
       locale,
       signal,
-      partCategories: async (signal) =>
-        (partCategories ??= await partsApi.categories({ signal })),
+      reads,
+      partCategories: async () =>
+        (partCategories ??= await partsApi.categories(reads.options)),
     })
     signal.throwIfAborted()
     if (content.categoryId != null) {
-      const items = await categoryAttributes(content.categoryId)
+      const items = await reads.attributes(content.categoryId)
       content.attributes = fillOlxAttributes(
         source.part,
         source.compatibility,

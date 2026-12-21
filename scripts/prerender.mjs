@@ -57,8 +57,59 @@ const entryUrl = entryScript?.match(/src="([^"]+)"/)?.[1]
 if (!entryScript || !entryUrl) {
   throw new Error('Production entry script was not found')
 }
+// Inline this loader so the initial bundle, its static imports and the
+// stylesheet can fail before React or the router is available.
+function loadEntry(url) {
+  function unavailable() {
+    // Share the single retry with RouteError, even across startup failures.
+    if (navigator.onLine && !history.state?.assetReloaded) {
+      try {
+        history.replaceState({ ...history.state, assetReloaded: true }, '')
+        location.reload()
+        return
+      } catch {
+        // If the retry marker cannot be saved, only offer a manual reload.
+      }
+    }
+    const root = document.getElementById('root')
+    const locale = root.hasChildNodes()
+      ? document.documentElement.lang
+      : navigator.language
+    const [title, retry] = locale.startsWith('uk')
+      ? ['Не вдалося відкрити сторінку', 'Спробувати ще раз']
+      : locale.startsWith('pl')
+        ? ['Nie udało się otworzyć strony', 'Spróbuj ponownie']
+        : ['Couldn’t open the page', 'Try again']
+    const notice = document.createElement('div')
+    notice.setAttribute('role', 'alert')
+    notice.lang = locale
+    notice.style.cssText =
+      'padding:24px;text-align:center;background:#181818;color:white;font:16px system-ui'
+    const button = document.createElement('button')
+    button.style.cssText =
+      'display:block;margin:12px auto 0;padding:12px;background:white;color:#181818;border-radius:8px;cursor:pointer'
+    button.textContent = retry
+    button.onclick = () => location.reload()
+    notice.append(title, button)
+    // Leave the prerendered landing content and its links available.
+    document.body.prepend(notice)
+  }
+
+  // A failed stylesheet may still expose an empty CSSStyleSheet. The
+  // parser-blocking script below runs after the same-origin CSS has settled.
+  const styles = document.querySelector(
+    'link[rel="stylesheet"][href^="/assets/"]',
+  )
+  if (!styles?.sheet?.cssRules.length) {
+    unavailable()
+    return
+  }
+  import(url).catch(unavailable)
+}
+
+const load = `(${loadEntry.toString()})(${JSON.stringify(entryUrl)})`
 const hydrationScript = `<script>
-const hydrate = () => import(${JSON.stringify(entryUrl)});
+const hydrate = () => ${load};
 if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes.includes('paint')) {
   const observer = new PerformanceObserver((list) => {
     if (list.getEntries().some((entry) => entry.name === 'first-contentful-paint')) {
@@ -84,7 +135,13 @@ const template = appShell
   .replace(/<link rel="modulepreload"[^>]*>/g, '')
   .replace('</body>', `${hydrationScript}</body>`)
 
-await writeFile(resolve('dist/app.html'), appShell)
+const application = appShell
+  .replace(
+    entryScript,
+    `<link rel="modulepreload" crossorigin href="${entryUrl}">`,
+  )
+  .replace('</body>', `<script>${load}</script></body>`)
+await writeFile(resolve('dist/app.html'), application)
 
 const generatedDocuments = []
 for (const seo of prerenderManifest) {

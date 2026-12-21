@@ -6,7 +6,14 @@ import type {
   UpdatePartRequest,
 } from '@/api/parts'
 import { FeatureFlagsProvider } from '../FeatureFlags'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { flushSync } from 'react-dom'
 import {
@@ -22,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FEATURES } from '@/api/types'
 import { LocaleProvider, type Locale } from '@/i18n'
 import { PartsScreen } from './PartsScreen'
+import { OlxBatchSheet } from '../olx/OlxBatchSheet'
 import { OlxPublicationQueue } from '../olx/OlxPublicationQueue'
 import { resetOnboardingCache } from '../onboarding/use-owner-onboarding'
 import { ToastProvider } from '@/components/app'
@@ -36,6 +44,7 @@ const olxMocks = vi.hoisted(() => ({
   link: vi.fn(),
   categories: vi.fn(),
   attributes: vi.fn(),
+  compatibilityMakes: vi.fn(),
   compatibilityModels: vi.fn(),
   city: vi.fn(),
   cities: vi.fn(),
@@ -56,6 +65,10 @@ vi.mock('@/api/olx', () => ({
   launchOlxOAuth: olxMocks.launchOAuth,
 }))
 vi.mock('@/api/olx-live', () => ({ olxLiveApi: olxMocks }))
+const listingSettingsMocks = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/api/olx-listing-settings', () => ({
+  olxListingSettingsApi: listingSettingsMocks,
+}))
 
 const inventoryMocks = vi.hoisted(() => ({
   getZones: vi.fn(),
@@ -306,6 +319,21 @@ beforeEach(() => {
   partMocks.search.mockClear()
   partMocks.facets.mockClear()
   partMocks.get.mockReset().mockResolvedValue(null)
+  olxMocks.attributes.mockReset().mockResolvedValue([])
+  olxMocks.city.mockReset().mockRejectedValue(new Error('No city'))
+  olxMocks.districts.mockReset().mockResolvedValue([])
+  olxMocks.categories.mockReset().mockResolvedValue([])
+  listingSettingsMocks.get.mockReset().mockResolvedValue({
+    contactName: null,
+    contactPhone: null,
+    cityId: null,
+    districtId: null,
+    descriptionSuffix: null,
+  })
+  olxMocks.compatibilityMakes
+    .mockReset()
+    .mockResolvedValue(['BMW', 'Volkswagen', 'Rivian'])
+  olxMocks.compatibilityModels.mockReset().mockResolvedValue([])
   partMocks.history
     .mockReset()
     .mockResolvedValue({ partId: 'part-1', events: [] })
@@ -3289,6 +3317,23 @@ it('keeps a locked part read-only in the row and says which session holds it', a
   ).not.toBeInTheDocument()
 })
 
+it('retries only the rate-limited warehouse read and keeps the successful facets', async () => {
+  partMocks.search.mockRejectedValueOnce({
+    kind: 'unknown',
+    message: 'throttled',
+    status: 429,
+    retryAfterSeconds: 1,
+  })
+  renderDirectory()
+  expect(await screen.findByText(/Список оновиться автоматично/)).toBeVisible()
+  expect(
+    await screen.findByRole('link', { name: 'Фара ліва' }, { timeout: 3000 }),
+  ).toBeVisible()
+  expect(partMocks.search).toHaveBeenCalledTimes(2)
+  expect(partMocks.facets).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText('Склад не завантажився')).toBeNull()
+})
+
 it('names the network as the reason when the stock list cannot be reached', async () => {
   partMocks.search.mockRejectedValue(
     Object.assign(new Error('Network Error'), {
@@ -4961,13 +5006,13 @@ const batchContent = {
   attributes: { state: ['used'] },
 }
 
-async function openOlxBulkAction(action: string, count = 4) {
+function olxBulkRows(count: number) {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   olxMocks.connection.mockResolvedValue({
     ...connectedOlx,
     accountId: 'seller-1',
   })
-  const rows = [
+  return [
     ...pickableRows,
     { ...pickableRows[0]!, id: 'part-3', name: 'Крило' },
     { ...pickableRows[0]!, id: 'part-4', name: 'Капот' },
@@ -4977,6 +5022,27 @@ async function openOlxBulkAction(action: string, count = 4) {
       name: `Запчастина ${index + 5}`,
     })),
   ]
+}
+
+function openOlxCategorySheet(count = 4) {
+  render(
+    <MemoryRouter>
+      <OlxBatchSheet
+        initialMode="category"
+        parts={olxBulkRows(count)}
+        partsHref="/app/yard/parts"
+        onChanged={vi.fn()}
+        onJobStarted={vi.fn()}
+        onClose={vi.fn()}
+        returnFocus={vi.fn()}
+      />
+    </MemoryRouter>,
+  )
+  return userEvent.setup()
+}
+
+async function openOlxBulkAction(action: string, count = 4) {
+  const rows = olxBulkRows(count)
   partMocks.search.mockResolvedValue({
     items: rows,
     olxConnected: true,
@@ -5133,6 +5199,9 @@ it('selects every matching page and preserves the previous selection when the fi
     )
   }
   await user.click(within(bulk).getByRole('button', { name: 'Майданчики' }))
+  expect(
+    screen.queryByRole('menuitem', { name: 'Призначити категорію…' }),
+  ).toBeNull()
   await user.click(
     await screen.findByRole('menuitem', {
       name: 'Опублікувати на майданчику…',
@@ -5168,7 +5237,7 @@ it('blocks confirmation for 101 ready parts and allows exactly 100', async () =>
   )
   olxMocks.preview.mockImplementation((id: string) =>
     Promise.resolve({
-      part: { title: id, status: 'available' },
+      part: { title: id, status: 'available', photos: [] },
       issues:
         Number(id.slice(5)) > readyCount
           ? [{ field: 'price', code: 'price_required' }]
@@ -5227,7 +5296,7 @@ it('assigns one OLX category to the selected drafts and skips already linked ads
       canWrite: true,
     }),
   )
-  const user = await openOlxBulkAction('Призначити категорію…')
+  const user = openOlxCategorySheet()
   await user.click(await screen.findByRole('button', { name: 'Категорія OLX' }))
   await user.click(await screen.findByRole('option', { name: /Фари/ }))
   expect(olxMocks.saveDraft).not.toHaveBeenCalled()
@@ -5313,7 +5382,7 @@ it('fills shared OLX attributes only where missing in selected drafts', async ()
   )
   olxMocks.saveDraft.mockResolvedValue({ revision: 'next' })
 
-  const user = await openOlxBulkAction('Призначити категорію…')
+  const user = openOlxCategorySheet()
   await user.click(await screen.findByRole('button', { name: 'Категорія OLX' }))
   await user.click(await screen.findByRole('option', { name: /Фари/ }))
   const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
@@ -5429,7 +5498,7 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
   olxMocks.preview.mockImplementation(
     (id: string, content: typeof batchContent) =>
       Promise.resolve({
-        part: { title: id, status: 'available' },
+        part: { title: id, status: 'available', photos: [] },
         issues: [
           ...(!content.categoryConfirmed || !content.attributes.state?.length
             ? [{ field: 'state', code: 'attribute_required' }]
@@ -5452,7 +5521,7 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
     },
   )
 
-  const user = await openOlxBulkAction('Призначити категорію…', 25)
+  const user = openOlxCategorySheet(25)
   await user.click(await screen.findByRole('button', { name: 'Категорія OLX' }))
   await user.click(await screen.findByRole('option', { name: /Фари/ }))
   await user.click(await screen.findByRole('button', { name: 'Стан' }))
@@ -5468,14 +5537,18 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
     screen.findByRole('button', { name: new RegExp(`^${id}\\b`) })
   await screen.findByText('Готові 22 · Очікують даних 2')
   expect(olxMocks.preview).toHaveBeenCalledTimes(24)
-  const saves = () => screen.getByRole('button', { name: 'Зберегти' })
+  const saves = () =>
+    screen.getByRole('button', { name: 'Зберегти й перевірити' })
 
   await user.click(await fix('part-2'))
-  const input = await screen.findByRole('textbox', { name: /Ціна продажу/ })
+  const input = await screen.findByRole('textbox', { name: /^Ціна/ })
   await user.type(input, '1250')
   await user.click(saves())
-  await screen.findByText('Готові 22 · Очікують даних 2')
-  expect(screen.queryByText('Вкажіть ціну більше нуля.')).toBeNull()
+  // The check runs again and the price no longer shows among the issues.
+  await waitFor(() =>
+    expect(screen.queryByText('Вкажіть ціну більше нуля.')).toBeNull(),
+  )
+  expect(screen.getByText('Готові 22 · Очікують даних 2')).toBeVisible()
   expect(partMocks.update).toHaveBeenCalledWith(
     'part-2',
     { desiredSalePrice: { isSet: true, value: 1250 } },
@@ -5530,8 +5603,8 @@ it('repairs only the edited OLX rows in a batch of 25 parts', async () => {
 
 it('prepares each OLX batch draft from its own part, retaining manual choices and ambiguous matches', async () => {
   const categories = [
-    { id: 10, name: 'Півосі' },
-    { id: 20, name: 'Ліхтарі' },
+    { id: 10, name: 'Півосі', path: 'Запчастини / Півосі' },
+    { id: 20, name: 'Ліхтарі', path: 'Запчастини / Ліхтарі' },
   ]
   const titles: Record<string, string> = {
     'part-1': 'Піввісь ліва LH передня Tesla Model S 2021+ Raven',
@@ -5593,7 +5666,7 @@ it('prepares each OLX batch draft from its own part, retaining manual choices an
   )
   olxMocks.preview.mockImplementation((id: string) =>
     Promise.resolve({
-      part: { title: titles[id], status: 'available' },
+      part: { title: titles[id], status: 'available', photos: [] },
       issues:
         id === 'part-4'
           ? [{ code: 'category_required' }, { code: 'description_length' }]
@@ -5630,7 +5703,194 @@ it('prepares each OLX batch draft from its own part, retaining manual choices an
   expect(
     await screen.findByRole('textbox', { name: 'Публічний опис' }),
   ).toHaveValue(contents[3]?.publicDescription)
+  expect(partMocks.get).toHaveBeenCalledTimes(4)
+  expect(olxMocks.publication).toHaveBeenCalledTimes(4)
+  expect(olxMocks.attributes).toHaveBeenCalledTimes(2)
   expect(olxMocks.saveDraft).not.toHaveBeenCalled()
+  expect(olxMocks.startPublicationJob).not.toHaveBeenCalled()
+})
+
+it('lists unchecked parts and a card skeleton while the OLX check runs', async () => {
+  olxMocks.city.mockResolvedValue({ id: 1, name: 'Київ' })
+  let releaseFirst: () => void = () => undefined
+  const first = new Promise<void>((resolve) => {
+    releaseFirst = resolve
+  })
+  olxMocks.publication.mockImplementation(async (id: string) => {
+    if (id === 'part-1') await first
+    return {
+      state: 'draft',
+      revision: `rev-${id}`,
+      content: batchContent,
+      canWrite: true,
+    }
+  })
+  partMocks.get.mockImplementation((id: string) =>
+    Promise.resolve({
+      id,
+      name: `Картка ${id}`,
+      oemCode: `OEM-${id}`,
+      status: 'available',
+      desiredSalePrice: 1200,
+      effectiveSalePrice: 1200,
+      publicDescription: null,
+    }),
+  )
+  olxMocks.preview.mockImplementation((id: string) =>
+    Promise.resolve({
+      part: {
+        title: `Оголошення ${id}`,
+        status: 'available',
+        photos: [],
+        price: 1200,
+        currency: 'UAH',
+        publicDescription: `Опис ${id}`,
+      },
+      category: {
+        id: 10,
+        name: 'Кузов',
+        path: 'Запчастини / Кузов',
+        photosLimit: 8,
+      },
+      issues: [],
+    }),
+  )
+  const user = await openOlxBulkAction('Опублікувати на майданчику…')
+  const waiting = await screen.findByRole('region', {
+    name: 'Ще перевіряємо · 4',
+  })
+  expect(within(waiting).getByText('Крило')).toBeVisible()
+  expect(
+    screen.getByText('Картка з’явиться, щойно перевіримо першу запчастину.'),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('progressbar', { name: 'Перевіряємо запчастини…' }),
+  ).toHaveAttribute('aria-valuenow', '0')
+
+  releaseFirst()
+  await screen.findByText('Готові 4 · Очікують даних 0')
+  expect(
+    screen.queryByRole('region', { name: /^Ще перевіряємо/ }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Картка з’явиться, щойно перевіримо першу запчастину.'),
+  ).not.toBeInTheDocument()
+  // A ready part shows the advert it becomes, with its price and description
+  // editable in place.
+  const advert = await screen.findByRole('article', {
+    name: 'Як виглядатиме на OLX',
+  })
+  expect(within(advert).getByText('Запчастини → Кузов')).toBeVisible()
+  expect(within(advert).getByText(/1[\s\u00a0]?200/)).toBeVisible()
+  expect(within(advert).getByText(batchContent.publicDescription)).toBeVisible()
+  const sheet = screen.getByRole('dialog', {
+    name: 'Опублікувати на майданчику',
+  })
+  expect(
+    within(sheet).getByRole('button', { name: 'Редагувати' }),
+  ).toBeEnabled()
+  for (const id of ['part-2', 'part-1']) {
+    await user.click(
+      within(sheet).getByRole('button', {
+        name: new RegExp('Оголошення ' + id),
+      }),
+    )
+    expect(await within(sheet).findByText('Картка ' + id)).toBeVisible()
+  }
+  expect(partMocks.get).toHaveBeenCalledTimes(2)
+  expect(olxMocks.city).toHaveBeenCalledTimes(1)
+  expect(olxMocks.attributes).toHaveBeenCalledTimes(1)
+})
+
+it('fixes a part that needs data in the drawer, from its name to its seller', async () => {
+  const names: Record<string, string> = { 'part-1': 'Цапфа FL' }
+  const nameOf = (id: string) => names[id] ?? `Запчастина ${id} Tesla Model 3`
+  partMocks.get.mockImplementation((id: string) =>
+    Promise.resolve({
+      id,
+      name: nameOf(id),
+      status: 'available',
+      desiredSalePrice: 900,
+      effectiveSalePrice: 900,
+      publicDescription: null,
+    }),
+  )
+  partMocks.update.mockImplementation(
+    (id: string, request: UpdatePartRequest) => {
+      if (request.name) names[id] = request.name
+      return Promise.resolve({ id, name: nameOf(id) })
+    },
+  )
+  olxMocks.saveDraft.mockClear()
+  olxMocks.saveDraft.mockImplementation(
+    (id: string, content: typeof batchContent) =>
+      Promise.resolve({ content, revision: `saved-${id}` }),
+  )
+  olxMocks.publication.mockImplementation((id: string) =>
+    Promise.resolve({
+      partId: id,
+      state: 'draft',
+      revision: `rev-${id}`,
+      content: batchContent,
+      canWrite: true,
+    }),
+  )
+  olxMocks.preview.mockImplementation((id: string) =>
+    Promise.resolve({
+      part: {
+        title: nameOf(id),
+        status: 'available',
+        photos: [],
+        price: 900,
+        currency: 'UAH',
+      },
+      issues:
+        nameOf(id).length < 16
+          ? [{ field: 'title', code: 'title_length' }]
+          : [],
+    }),
+  )
+
+  const user = await openOlxBulkAction('Опублікувати на майданчику…')
+  await screen.findByText('Готові 3 · Очікують даних 1')
+  // A part that needs data opens with the fields the check found missing.
+  const name = await screen.findByRole('textbox', { name: /Назва запчастини/ })
+  expect(name).toHaveValue('Цапфа FL')
+  expect(screen.getByText('Мінімум 16 символів. Бракує ще 8.')).toBeVisible()
+  // At first only the missing field shows; «Редагувати» opens every field.
+  expect(
+    screen.queryByRole('textbox', { name: /Ім’я контактної особи/ }),
+  ).toBeNull()
+  await user.clear(name)
+  await user.type(name, 'Цапфа передня ліва')
+  await user.click(screen.getByRole('button', { name: 'Редагувати' }))
+  expect(name).toHaveValue('Цапфа передня ліва')
+  const contact = screen.getByRole('textbox', { name: /Ім’я контактної особи/ })
+  await user.clear(contact)
+  await user.type(contact, 'Олег')
+  await user.click(
+    screen.getByRole('button', { name: 'Зберегти й перевірити' }),
+  )
+
+  await screen.findByText('Готові 4 · Очікують даних 0')
+  expect(partMocks.update).toHaveBeenCalledWith(
+    'part-1',
+    { name: 'Цапфа передня ліва', desiredSalePrice: { isSet: false } },
+    expect.anything(),
+  )
+  expect(olxMocks.saveDraft).toHaveBeenCalledExactlyOnceWith(
+    'part-1',
+    {
+      ...batchContent,
+      useDraftSellerDetails: true,
+      contactName: 'Олег',
+      contactPhone: '',
+      cityId: 1,
+      districtId: null,
+    },
+    'rev-part-1',
+    expect.objectContaining({ expectedAccountId: 'seller-1' }),
+  )
   expect(olxMocks.startPublicationJob).not.toHaveBeenCalled()
 })
 
@@ -5653,7 +5913,7 @@ it('queues only checked parts and shows per-part outcomes on manual refresh', as
   olxMocks.preview.mockImplementation(
     (id: string, content: { advertiserType: string }) =>
       Promise.resolve({
-        part: { title: id },
+        part: { title: id, photos: [] },
         issues:
           id === 'part-2'
             ? [{ field: 'price', code: 'price_required' }]
@@ -5718,9 +5978,16 @@ it('queues only checked parts and shows per-part outcomes on manual refresh', as
     name: 'Опублікувати на майданчику',
   })
   await within(sheet).findByText('Готові 1 · Очікують даних 2')
-  await user.click(within(sheet).getByRole('button', { name: 'Тип продавця' }))
-  await user.click(await screen.findByRole('option', { name: 'Бізнес' }))
+  await user.click(within(sheet).getByRole('button', { name: 'Бізнес' }))
   await within(sheet).findByText('Готові 2 · Очікують даних 1')
+  // Only part-3 has no seller. Do not reload inputs or recheck unrelated rows.
+  expect(olxMocks.publication).toHaveBeenCalledTimes(4)
+  expect(olxMocks.preview.mock.calls.map(([id]) => String(id))).toEqual([
+    'part-1',
+    'part-2',
+    'part-3',
+    'part-3',
+  ])
   await user.click(
     within(sheet).getByRole('button', { name: 'Опублікувати · 2' }),
   )
@@ -5782,6 +6049,44 @@ it('queues only checked parts and shows per-part outcomes on manual refresh', as
     parts: job.parts,
   })
 })
+
+it('explains a persistent OLX preview failure without restarting the batch or publishing', async () => {
+  olxMocks.publication.mockResolvedValue({
+    state: 'draft',
+    content: batchContent,
+    canWrite: true,
+  })
+  olxMocks.attributes.mockResolvedValue([])
+  olxMocks.preview.mockRejectedValue({
+    kind: 'validation',
+    code: 'OLX_INVALID_RESPONSE',
+    status: 400,
+    message: 'OLX connection could not be verified.',
+  })
+  const user = await openOlxBulkAction('Опублікувати на майданчику…')
+  const sheet = await screen.findByRole('dialog', {
+    name: 'Опублікувати на майданчику',
+  })
+  await within(sheet).findByRole(
+    'region',
+    { name: 'Помилки · 4' },
+    { timeout: 8000 },
+  )
+  expect(sheet).toHaveTextContent('OLX повернув некоректну відповідь.')
+  expect(sheet).not.toHaveTextContent('Не вдалося завантажити дані для OLX.')
+  expect(olxMocks.preview.mock.calls.map(([id]) => String(id))).toEqual([
+    'part-1',
+    'part-1',
+    'part-1',
+    'part-2',
+    'part-3',
+    'part-4',
+  ])
+  expect(olxMocks.publication).toHaveBeenCalledTimes(4)
+  expect(olxMocks.saveDraft).not.toHaveBeenCalled()
+  expect(olxMocks.startPublicationJob).not.toHaveBeenCalled()
+  await user.click(within(sheet).getByRole('button', { name: 'Скасувати' }))
+}, 12000)
 
 it('closes the group sheet and cancels the read-only OLX check', async () => {
   let checking: AbortSignal | undefined
@@ -6132,7 +6437,7 @@ it.each([
         ),
       )
       const oem = await screen.findByRole('textbox', { name: 'OEM-код' })
-      const model = screen.getByRole('button', { name: 'Модель або покоління' })
+      const model = screen.getByRole('button', { name: 'Модель та покоління' })
       const glass = screen.getByRole('button', { name: 'Колір скла' })
       const stripe = screen.getByRole('button', { name: 'Колір смуги' })
       expect(oem.compareDocumentPosition(model)).toBe(
@@ -6289,9 +6594,7 @@ it.each([
     if (!hasDraft) {
       expect(
         page.getByRole('button', { name: 'Підходить для авто' }),
-      ).toHaveTextContent(
-        quantityAvailable === 0 ? 'Rivian (Інша марка)' : 'Volkswagen',
-      )
+      ).toHaveTextContent(quantityAvailable === 0 ? 'Rivian' : 'Volkswagen')
       const stockReference = page.getByRole('textbox', {
         name: 'Складський артикул',
       })
@@ -6336,7 +6639,7 @@ it.each([
       expect(page.getByText(vehicle.label)).toBeVisible()
       olxMocks.compatibilityModels.mockResolvedValue([generation])
       await userEvent.click(
-        page.getByRole('button', { name: 'Модель або покоління' }),
+        page.getByRole('button', { name: 'Модель та покоління' }),
       )
       fireEvent.change(await screen.findByRole('searchbox'), {
         target: { value: 'BMW F30' },

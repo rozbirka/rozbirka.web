@@ -1,3 +1,4 @@
+import { useOlxMakeFilter } from './use-olx-make-filter'
 import {
   useEffect,
   useId,
@@ -70,7 +71,7 @@ import {
   fillOlxAttributes,
   fillMissingVehicles,
   initialOlxCategory,
-  olxVehicleMakeCode,
+  mergeOlxVehicles,
   withOlxVehicles,
   type OlxAutofillPart,
 } from './olx-part-autofill'
@@ -94,7 +95,6 @@ import {
   hasAttributeValue,
   hasInvalidOlxCompatibility,
   isCompatibilityWithoutOptions,
-  vehicleKey,
 } from './olx-prepare-content'
 import type { OlxPartDraft } from './olx-part-oauth-return'
 
@@ -302,9 +302,17 @@ export function OlxPreparationPanel({
     suggestedVehicles: readonly OlxVehicleOption[]
     mappedCategoryId: number | undefined
   } | null>(null)
-  // The filter belongs to the picker. Only the selected models determine the saved makes.
-  const [makeFilter, setMakeFilter] = useState<string | null>(null)
   const [knownVehicles, setKnownVehicles] = useState<OlxVehicleOption[]>([])
+  const attrs = attributes?.id === content.categoryId ? attributes : null
+  const brandAttribute = attrs?.items?.find(({ code }) => code === 'car_brand')
+  const modelAttribute = attrs?.items?.find(isCompatibilityWithoutOptions)
+  const hasVehiclePicker = Boolean(modelAttribute)
+  const makes = useOlxMakeFilter(
+    hasVehiclePicker ? brandAttribute : undefined,
+    content.attributes,
+    knownVehicles,
+  )
+  const { key: brandCode, setFilter: setMakeFilter } = makes
   const [draftActions, setDraftActions] = useState<HTMLDivElement | null>(null)
   const hasPublicationResult =
     publication?.advertId != null ||
@@ -598,11 +606,10 @@ export function OlxPreparationPanel({
     added: OlxVehicleOption[],
     brand: OlxAttribute | undefined,
   ) {
-    const known = [...knownVehicles, ...added]
-    if (added.length) setKnownVehicles(known)
-    if (codes.length === 0) setMakeFilter(null)
-    else if (brand && added[0])
-      setMakeFilter(olxVehicleMakeCode(brand, added[0].make) ?? null)
+    const known = mergeOlxVehicles(knownVehicles, added)
+    setKnownVehicles(known)
+    // Keep the current search scope even when the selected makes change.
+    setMakeFilter(brandCode ?? '')
     change(
       { attributes: withOlxVehicles(content.attributes, brand, codes, known) },
       'attributes.compatibility_list',
@@ -844,10 +851,6 @@ export function OlxPreparationPanel({
   const usesCoreDescription = part.publicDescription != null
   const descriptionValue = part.publicDescription ?? content.publicDescription
   const descriptionSuffix = listingSettings?.descriptionSuffix?.trim()
-  const attrs = attributes?.id === content.categoryId ? attributes : null
-  const brandAttribute = attrs?.items?.find(({ code }) => code === 'car_brand')
-  const modelAttribute = attrs?.items?.find(isCompatibilityWithoutOptions)
-  const hasVehiclePicker = Boolean(modelAttribute)
   const orderedAttributes =
     fullPage && attrs?.items
       ? [...attrs.items].sort(
@@ -856,26 +859,7 @@ export function OlxPreparationPanel({
             Number(glassColorAttributes.has(right.code)),
         )
       : attrs?.items
-  const brandCodes = content.attributes['car_brand'] ?? []
-  const brandCode =
-    makeFilter ?? (brandCodes.length === 1 ? brandCodes[0] : undefined)
   const vehicleCodes = content.attributes['compatibility_list'] ?? []
-  const namedFallback =
-    brandAttribute && brandCode === 'other'
-      ? [
-          ...new Set(
-            knownVehicles
-              .filter(
-                (vehicle) =>
-                  vehicleCodes.some(
-                    (code) => vehicleKey(code) === vehicleKey(vehicle.code),
-                  ) &&
-                  olxVehicleMakeCode(brandAttribute, vehicle.make) === 'other',
-              )
-              .map((vehicle) => vehicle.make),
-          ),
-        ].join(', ')
-      : null
   const invalidCompatibility =
     hasVehiclePicker &&
     hasInvalidOlxCompatibility(content.attributes['compatibility_list'])
@@ -1316,19 +1300,7 @@ export function OlxPreparationPanel({
   const attributeGap = useColumns ? 'gap-3' : 'gap-4'
   const renderAttribute = (attribute: OlxAttribute) => {
     const displayAttribute =
-      attribute === brandAttribute && namedFallback
-        ? {
-            ...attribute,
-            values: attribute.values.map((option) =>
-              option.code === 'other'
-                ? {
-                    ...option,
-                    label: `${namedFallback} (${option.label})`,
-                  }
-                : option,
-            ),
-          }
-        : attribute
+      attribute === brandAttribute ? (makes.attribute ?? attribute) : attribute
     const field = {
       disabled: detailsDisabled,
       error: providerFieldError(`attributes.${attribute.code}`),
@@ -1340,7 +1312,7 @@ export function OlxPreparationPanel({
           : (content.attributes[attribute.code] ?? []),
       onChange: (value: string[]) => {
         if (attribute === brandAttribute && hasVehiclePicker) {
-          setMakeFilter(value[0] ?? '')
+          value = makes.select(value)
           if (vehicleCodes.length) return
         }
         change(
@@ -1367,16 +1339,9 @@ export function OlxPreparationPanel({
       >
         {attribute === modelAttribute ? (
           <OlxCompatibilityPicker
-            key={brandCode ?? ''}
             brand={brandAttribute}
             brandCode={brandCode}
-            make={
-              brandCode === 'other'
-                ? (namedFallback ?? undefined)
-                : brandAttribute?.values.find(
-                    (option) => option.code === brandCode,
-                  )?.label
-            }
+            make={makes.make}
             disabled={field.disabled}
             error={
               invalidCompatibility
@@ -1390,7 +1355,15 @@ export function OlxPreparationPanel({
             }
           />
         ) : (
-          <OlxAttributeField {...field} attribute={displayAttribute} />
+          <OlxAttributeField
+            {...field}
+            attribute={displayAttribute}
+            onRetryMakes={
+              attribute === brandAttribute && makes.failed
+                ? makes.retry
+                : undefined
+            }
+          />
         )}
       </div>
     )

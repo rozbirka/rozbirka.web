@@ -15,6 +15,7 @@ import { cabinetModules } from '../module-registry'
 import { PartPriceEditor } from '../parts/PartPriceDrawer'
 import { tenantRequestScope } from '../tenant-request-scope'
 import { useLatestMutationGuard } from '../use-latest-mutation-guard'
+import type { BatchReads } from './olx-batch-reads'
 import { olxBatchMessages } from './olx-batch-messages'
 import { olxLiveMessages } from './olx-live-messages'
 import { olxPublicationMessages } from './olx-publication-messages'
@@ -23,6 +24,7 @@ import { canPrepareOlxDraft, emptyOlxContent } from './olx-prepare-content'
 export type OlxBatchFixField = 'price' | 'description'
 
 export function OlxBatchPartEditor({
+  reads,
   partId,
   field,
   suggestedDescription,
@@ -31,6 +33,7 @@ export function OlxBatchPartEditor({
   onClose,
   onPendingChange,
 }: {
+  reads: BatchReads
   partId: string
   field: OlxBatchFixField
   suggestedDescription: string | undefined
@@ -70,10 +73,7 @@ export function OlxBatchPartEditor({
       tenantRequestScope.signal,
     ])
     scope.current = signal
-    void Promise.all([
-      partsApi.get(partId, { signal }),
-      olxLiveApi.publication(partId, { signal }),
-    ]).then(
+    void Promise.all([reads.part(partId), reads.publication(partId)]).then(
       ([part, publication]) => {
         if (signal.aborted) return
         setLoad({ part, publication })
@@ -90,7 +90,7 @@ export function OlxBatchPartEditor({
       },
     )
     return () => controller.abort()
-  }, [partId, attempt, suggestedDescription])
+  }, [partId, attempt, suggestedDescription, reads])
 
   useEffect(() => {
     if (field === 'description' && editable) input.current?.focus()

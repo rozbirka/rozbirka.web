@@ -52,7 +52,7 @@ export function OlxCompatibilityPicker({
     attempt: number
     items: OlxVehicleOption[] | null
   } | null>(null)
-  // Constrain the catalogue before its result limit, then verify the exact make.
+  // The text search also matches similar names such as BMW-ALPINA.
   const term = !make ? query.trim() : [make, query.trim()].join(' ').trim()
   const results =
     search?.term === term && search.attempt === attempt
@@ -60,7 +60,7 @@ export function OlxCompatibilityPicker({
         ? null
         : search.items.filter((option) => {
             if (!brandCode || !brand) return true
-            if (brandCode === 'other' && make) return option.make === make
+            if (make) return option.make === make
             return olxVehicleMakeCode(brand, option.make) === brandCode
           })
       : undefined
@@ -89,11 +89,17 @@ export function OlxCompatibilityPicker({
     }
   }, [attempt, disabled, minimum, open, term])
 
-  function select(option: OlxVehicleOption) {
-    if (selected.has(vehicleKey(option.code))) return
-    onChange([...value.filter(isOlxVehicleCode), option.code], [option])
-    setOpen(false)
-    setQuery('')
+  function toggle(option: OlxVehicleOption) {
+    const key = vehicleKey(option.code)
+    const codes = value.filter(isOlxVehicleCode)
+    if (selected.has(key)) {
+      onChange(
+        codes.filter((code) => vehicleKey(code) !== key),
+        [],
+      )
+    } else {
+      onChange([...codes, option.code], [option])
+    }
   }
 
   return (
@@ -107,7 +113,12 @@ export function OlxCompatibilityPicker({
       resultsLabel={label}
       heading={label}
       count={results?.length ?? '—'}
-      triggerLabel={t(value.length ? 'addVehicle' : 'choose')}
+      hint={t('multipleHint')}
+      triggerLabel={
+        selected.size
+          ? t('selectedVehicles', { count: selected.size })
+          : t('choose')
+      }
       query={query}
       onQueryChange={setQuery}
       open={open}
@@ -141,22 +152,24 @@ export function OlxCompatibilityPicker({
         </p>
       ) : (
         <SearchPickerOptions label={label} multiple>
-          {results.map((option) => (
-            <SearchPickerOption
-              key={option.code}
-              label={option.label}
-              selected={selected.has(vehicleKey(option.code))}
-              disabled={selected.has(vehicleKey(option.code))}
-              onSelect={() => select(option)}
-              aside={
-                selected.has(vehicleKey(option.code)) ? (
-                  <Check aria-hidden className="size-4" />
-                ) : null
-              }
-            >
-              {option.label}
-            </SearchPickerOption>
-          ))}
+          {results.map((option) => {
+            const checked = selected.has(vehicleKey(option.code))
+            return (
+              <SearchPickerOption
+                key={option.code}
+                label={option.label}
+                selected={checked}
+                onSelect={() => toggle(option)}
+                aside={
+                  checked ? (
+                    <Check aria-hidden className="text-app-muted size-4" />
+                  ) : null
+                }
+              >
+                {option.label}
+              </SearchPickerOption>
+            )
+          })}
         </SearchPickerOptions>
       )}
     </SearchPicker>

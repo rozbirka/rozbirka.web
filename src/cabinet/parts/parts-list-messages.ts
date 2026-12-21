@@ -3,6 +3,9 @@ import { defineMessages } from '@/i18n'
 /** The parts directory: filters, totals, the table and access notices. */
 export const partsListMessages = defineMessages({
   uk: {
+    rateTitle: 'Забагато запитів',
+    rateWaiting:
+      'Забагато запитів. Список оновиться автоматично протягом хвилини.',
     selectedWarehouse: 'Обраний склад',
     selectedZone: 'Обрана зона',
     section: 'Секція',
@@ -106,6 +109,9 @@ export const partsListMessages = defineMessages({
     peekLoadFailed: 'Не вдалося завантажити деталь.',
   },
   'en-GB': {
+    rateTitle: 'Too many requests',
+    rateWaiting:
+      'Too many requests. The list will refresh automatically within a minute.',
     selectedWarehouse: 'Selected warehouse',
     selectedZone: 'Selected zone',
     section: 'Section',
@@ -203,6 +209,9 @@ export const partsListMessages = defineMessages({
     peekLoadFailed: 'Could not load the part.',
   },
   pl: {
+    rateTitle: 'Zbyt wiele żądań',
+    rateWaiting:
+      'Zbyt wiele żądań. Lista odświeży się automatycznie w ciągu minuty.',
     selectedWarehouse: 'Wybrany magazyn',
     selectedZone: 'Wybrana strefa',
     section: 'Sekcja',

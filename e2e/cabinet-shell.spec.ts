@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { serveStaleBundle } from './stale-assets'
 import AxeBuilder from '@axe-core/playwright'
 import {
   appOrigin,
@@ -4365,6 +4366,80 @@ for (const mode of ['parts', 'locations'] as const) {
   })
 }
 
+async function installConnectedOlx(page: Page) {
+  await installCabinetApiBoundary(page, { olxAlpha: true })
+  await page.route('**/api/v1/integrations/olx/connection', (route) =>
+    fulfillData(route, {
+      available: true,
+      connected: true,
+      accountId: 'alpha-seller-1',
+      mode: 'simulator',
+    }),
+  )
+}
+
+test('OLX navigation recovers from a missing route chunk without flashing router diagnostics', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installConnectedOlx(page)
+  await loginFrom(page)
+  await serveStaleBundle(
+    page,
+    '/app/koval/dashboard',
+    /OlxAlphaScreen-[\w-]+\.js/g,
+    1,
+  )
+  await page.goto('/app/koval/dashboard')
+  // Remember even a brief flash in the document that gets replaced.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (
+        /Unexpected Application Error|OlxAlphaScreen-/.test(
+          document.body.innerText,
+        )
+      )
+        sessionStorage.setItem('sawRouterDiagnostics', 'yes')
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  const missing = page.waitForResponse('**/assets/stale-OlxAlphaScreen-*.js')
+  await page.getByRole('link', { name: 'OLX', exact: true }).click()
+  expect((await missing).status()).toBe(404)
+  await expect(
+    page.getByRole('searchbox', { name: 'Пошук запчастини' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL('/app/koval/olx')
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('sawRouterDiagnostics')),
+  ).toBeNull()
+  await page.goBack()
+  await expect(page).toHaveURL('/app/koval/dashboard')
+})
+
+test('a repeatedly missing route chunk offers manual retry on the same OLX deep link', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installConnectedOlx(page)
+  await loginFrom(page)
+  await serveStaleBundle(
+    page,
+    '/app/koval/olx',
+    /OlxAlphaScreen-[\w-]+\.js/g,
+    2,
+  )
+  const deepLink = '/app/koval/olx?view=adverts#parts'
+  await page.goto(deepLink)
+  const error = page.getByRole('alert')
+  await expect(error).toContainText('Не вдалося відкрити сторінку')
+  await expect(page.locator('body')).not.toContainText('OlxAlphaScreen-')
+  await error.getByRole('button', { name: 'Спробувати ще раз' }).click()
+  await expect(
+    page.getByRole('searchbox', { name: 'Пошук запчастини' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(deepLink)
+})
+
 test('OLX local alpha publishes and observes simulated moderation only on explicit refresh', async ({
   page,
 }) => {
@@ -5207,6 +5282,23 @@ test('OLX adverts load an account search and manage selected listings', async ({
   await expect(
     table.getByRole('link', { name: 'Кріплення бампера' }),
   ).toHaveAttribute('href', `/app/koval/parts/${localPart}/olx`)
+  const draft = table.getByRole('row', { name: /Кріплення бампера/ })
+  await draft.getByRole('button', { name: /Дії для/ }).click()
+  await expect(
+    page.getByRole('menuitem', { name: 'Опублікувати на OLX…' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('menuitem', { name: /Призначити категорію/ }),
+  ).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await draft.getByRole('checkbox').check()
+  await expect(
+    page.getByRole('button', { name: 'Опублікувати на OLX…' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Призначити категорію/ }),
+  ).toHaveCount(0)
+  await draft.getByRole('checkbox').uncheck()
   const search = page.getByRole('searchbox', { name: 'Пошук оголошень OLX' })
   await search.fill('5G6807421')
   const row = table.getByRole('row', { name: /Бампер задній Volkswagen/ })
@@ -5583,7 +5675,7 @@ test('OLX bulk maintenance keeps withdrawal and permanent exclusion separate', a
   expect(withdrawalCalls.slice(3)).toEqual([parts[0].id])
 })
 
-test('OLX bulk category and publication from the parts list separate ready and blocked parts', async ({
+test('OLX bulk publication from the parts list separates ready and blocked parts', async ({
   page,
 }, testInfo) => {
   await installCabinetApiBoundary(page, { olxAlpha: true, partsManage: true })
@@ -5597,6 +5689,7 @@ test('OLX bulk category and publication from the parts list separate ready and b
   ].map((name, index) => ({
     id: `11111111-1111-1111-1111-11111111111${index}`,
     name,
+    desiredSalePrice: 1200,
     quantity: 1,
     quantityAvailable: 1,
     quantityReserved: 0,
@@ -5663,6 +5756,10 @@ test('OLX bulk category and publication from the parts list separate ready and b
   await page.route('**/api/v1/integrations/olx/live/**', async (route) => {
     const segments = new URL(route.request().url()).pathname.split('/')
     const action = segments.at(-1)
+    if (segments.at(-2) === 'cities' && action === '1') {
+      return fulfillData(route, { id: 1, name: 'Київ' })
+    }
+    if (action === 'districts') return fulfillData(route, [])
     if (action === 'categories') {
       return fulfillData(route, [
         { id: 2544, name: 'Фари', path: 'Запчастини / Фари', photosLimit: 13 },
@@ -5784,8 +5881,9 @@ test('OLX bulk category and publication from the parts list separate ready and b
         advertId: part.id === parts[3].id ? '4480' : null,
         content: draft?.content ?? {
           advertiserType: 'business',
-          attributes: {},
-          categoryConfirmed: false,
+          attributes: { state: ['used'] },
+          categoryId: 2544,
+          categoryConfirmed: true,
           contactName: 'Склад',
           contactPhone: '',
           publicDescription: 'Тестовий опис запчастини.',
@@ -5853,37 +5951,12 @@ test('OLX bulk category and publication from the parts list separate ready and b
     .click()
   await expect(toolbar.getByText('5', { exact: true })).toBeVisible()
   await toolbar.getByRole('button', { name: 'Майданчики' }).click()
-  await page.getByRole('menuitem', { name: 'Призначити категорію…' }).click()
-  const categorySheet = page.getByRole('dialog', {
-    name: 'Категорія на майданчику',
-  })
-  await categorySheet.getByRole('button', { name: 'Категорія OLX' }).click()
-  await page.getByRole('option', { name: /Фари/ }).click()
-  await categorySheet.getByRole('button', { name: 'Стан', exact: true }).click()
-  await page.getByRole('option', { name: 'Вживане' }).click()
-  expect(drafts.size).toBe(0)
   await expect(
-    categorySheet.getByRole('textbox', { name: 'Майданчик' }),
-  ).toHaveValue('OLX')
-  expect((await categorySheet.boundingBox())?.width).toBe(
-    Math.min(480, page.viewportSize()?.width ?? 480),
-  )
-  await page.screenshot({ path: testInfo.outputPath('olx-bulk-category.png') })
-  await categorySheet
-    .getByRole('button', { name: 'Призначити', exact: true })
+    page.getByRole('menuitem', { name: 'Призначити категорію…' }),
+  ).toHaveCount(0)
+  await page
+    .getByRole('menuitem', { name: 'Опублікувати на майданчику…' })
     .click()
-  const assigned = page.getByRole('dialog', {
-    name: 'Результат призначення категорії',
-  })
-  await expect(
-    assigned
-      .getByRole('region', { name: 'Категорію призначено · 4' })
-      .getByRole('listitem'),
-  ).toHaveCount(4)
-  expect(drafts.size).toBe(4)
-  expect(submitted).toEqual([])
-
-  await assigned.getByRole('button', { name: 'Перейти до публікації' }).click()
   const publicationSheet = page.getByRole('dialog', {
     name: 'Опублікувати на майданчику',
     exact: true,
@@ -5916,10 +5989,10 @@ test('OLX bulk category and publication from the parts list separate ready and b
   const descriptionField = publicationSheet.getByRole('textbox', {
     name: 'Публічний опис',
   })
-  await expect(descriptionField).toBeFocused()
+  await expect(descriptionField).toHaveAttribute('aria-invalid', 'true')
   await descriptionField.fill(publicDescription)
   await publicationSheet
-    .getByRole('button', { name: 'Зберегти', exact: true })
+    .getByRole('button', { name: 'Зберегти й перевірити', exact: true })
     .click()
   await expect(missingDescription).toHaveCount(0)
   await expect(
@@ -7355,6 +7428,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   await page.route(`**/api/v1/parts/${fresh.id}`, (route) =>
     fulfillData(route, { ...fresh, condition: 'good', oemCode: '142011300B' }),
   )
+  await page.route(`**/api/v1/parts/${parts[1].id}`, (route) =>
+    fulfillData(route, {
+      ...parts[1],
+      desiredSalePrice: null,
+      effectiveSalePrice: null,
+    }),
+  )
   await page.route(`**/api/v1/parts/${fresh.id}/compatibilities`, (route) =>
     fulfillData(route, {
       items: [
@@ -7403,6 +7483,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
         writesAvailable: true,
         reconciliationCompletedAt: reconciled ? '2026-11-19T12:00:00Z' : null,
       })
+    if (path.endsWith('/listing-settings')) return fulfillData(route, {})
     if (path.endsWith('/adverts/local'))
       return fulfillData(route, { items: [], page: 1, hasMore: false })
     if (path.endsWith('/adverts'))
@@ -7455,6 +7536,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
             ? undefined
             : {
                 advertiserType: 'private',
+                contactName: 'Олег',
+                contactPhone: '',
                 attributes: {},
                 categoryId: 2544,
                 categoryConfirmed: true,
@@ -7479,7 +7562,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
       }
       previews.push(part.id)
       return fulfillData(route, {
-        part: { ...part, title: part.name },
+        part: {
+          ...part,
+          title: part.name,
+          photos: [],
+          currency: 'USD',
+          price: part === fresh ? 150 : null,
+        },
         issues:
           part === parts[1]
             ? [{ field: 'price', code: 'price_required' }]
@@ -7491,6 +7580,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
     throw new Error(`Unexpected OLX request: ${path}`)
   })
 
+  await page.clock.install()
   await loginFrom(page)
   await page.goto('/app/koval/olx')
   await page.getByRole('link', { name: 'Усі запчастини' }).click()
@@ -7517,9 +7607,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const chooseSeller = async () => {
     await expect(sheet.getByText('Готові 0 · Очікують даних 2')).toBeVisible()
     await sheet
-      .getByRole('button', { name: 'Тип продавця', exact: true })
+      .getByRole('group', { name: 'Тип продавця' })
+      .getByRole('button', { name: 'Бізнес' })
       .click()
-    await page.getByRole('option', { name: 'Бізнес' }).click()
     await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
   }
   await chooseSeller()
@@ -7529,7 +7619,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   await expect(
     sheet.getByRole('region', { name: 'Виключено з публікації · 1' }),
   ).toBeVisible()
-  expect(previews).toEqual([parts[0].id, parts[1].id, parts[0].id, parts[1].id])
+  // Only the fresh listing depends on the shared seller selection.
+  expect(previews).toEqual([parts[0].id, parts[1].id, parts[0].id])
   expect(submissions).toEqual([])
   expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
@@ -7542,7 +7633,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
       'Підключення OLX або стан звірки змінилися. Оновіть сторінку.',
     ),
   ).toBeVisible()
-  expect(previews).toHaveLength(4)
+  expect(previews).toHaveLength(3)
   await page.keyboard.press('Escape')
   accountId = 'catalog-account'
   await review.click()
@@ -7566,6 +7657,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
 
+  // Start the final attempt in a fresh Core request window.
+  await page.clock.fastForward(61_000)
   reconciled = true
   await review.click()
   await chooseSeller()
@@ -8490,6 +8583,8 @@ for (const { writeAccess, partCard, linkExisting } of [
       if (path.endsWith('/adverts/local'))
         return fulfillData(route, { items: [], page: 1, hasMore: false })
       if (path.endsWith('/categories')) return fulfillData(route, categories)
+      if (path.endsWith('/compatibility-makes'))
+        return fulfillData(route, ['Audi', 'Volkswagen', 'BMW', 'Rivian'])
       if (path.endsWith('/compatibility-models'))
         return fulfillData(route, [catalogueVehicle])
       if (path.endsWith('/attributes')) {
@@ -9096,7 +9191,7 @@ for (const { writeAccess, partCard, linkExisting } of [
     await sheet.getByRole('button', { name: 'Стан', exact: true }).click()
     await page.getByRole('option', { name: 'Вживане', exact: true }).click()
     const compatibility = sheet.getByRole('button', {
-      name: 'Модель або покоління',
+      name: 'Модель та покоління',
     })
     await expect(compatibility).toContainText('Оберіть зі списку')
     if (editsPrice) {
@@ -9115,7 +9210,13 @@ for (const { writeAccess, partCard, linkExisting } of [
       await page
         .getByRole('searchbox', { name: 'Введіть марку, модель або покоління' })
         .fill('Golf VII')
-      await page.getByRole('option', { name: catalogueVehicle.label }).click()
+      const modelOption = page.getByRole('option', {
+        name: catalogueVehicle.label,
+      })
+      await modelOption.click()
+      await expect(modelOption).toHaveAttribute('aria-selected', 'true')
+      await page.keyboard.press('Escape')
+      await expect(compatibility).toHaveText('Вибрано авто · 1')
       await expect(sheet.getByText(catalogueVehicle.label)).toBeVisible()
     }
     const publicDescription = sheet.getByRole('textbox', {

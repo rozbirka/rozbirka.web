@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
   preparation: vi.fn(),
   categories: vi.fn(),
   attributes: vi.fn(),
+  compatibilityMakes: vi.fn(),
   compatibilityModels: vi.fn(),
   cities: vi.fn(),
   districts: vi.fn(),
@@ -150,6 +151,7 @@ beforeEach(() => {
     category: null,
     issues: [{ field: 'category', code: 'category_required' }],
   })
+  api.compatibilityMakes.mockResolvedValue(['Tesla', 'Audi', 'Rivian', 'BMW'])
   api.compatibilityModels.mockResolvedValue([catalogueVehicle])
 })
 
@@ -238,6 +240,63 @@ it('searches the whole account automatically and excludes the selected part with
   )
   expect(api.remove).not.toHaveBeenCalled()
 })
+it('opens the publication review for selected drafts only, without assigning a category or submitting', async () => {
+  const items = [
+    { partId: 'one', partName: 'Піввісь RL ID4', publicationState: 'draft' },
+    {
+      partId: 'two',
+      partName: 'Піввісь RR ID4',
+      publicationState: 'draft',
+      requiresData: true,
+    },
+    {
+      partId: 'excluded',
+      partName: 'Стійка',
+      publicationState: 'draft',
+      excluded: true,
+    },
+    { partId: 'pending', partName: 'Бампер', publicationState: 'unknown' },
+  ]
+  api.localAdverts.mockResolvedValue({ items, page: 1, hasMore: false })
+  const onJobStarted = vi.fn()
+  render(
+    <MemoryRouter>
+      <OlxLiveWorkspace
+        canReadParts
+        canEditParts
+        accountId="seller-1"
+        canWrite
+        partsHref="/app/koval/parts"
+        onJobStarted={onJobStarted}
+      />
+    </MemoryRouter>,
+  )
+  for (const { partName } of items) {
+    const row = await screen.findByRole('row', { name: new RegExp(partName) })
+    fireEvent.click(within(row).getByRole('checkbox'))
+  }
+  expect(
+    screen.queryByRole('button', { name: /Призначити категорію/ }),
+  ).toBeNull()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Опублікувати на OLX… (2)' }),
+  )
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Опублікувати на майданчику',
+  })
+  expect(
+    await within(dialog).findByText('Готові 0 · Очікують даних 2'),
+  ).toBeVisible()
+  expect(api.publication.mock.calls).toEqual([
+    ['one', expect.anything()],
+    ['two', expect.anything()],
+  ])
+  expect(api.preview).toHaveBeenCalledTimes(2)
+  expect(api.saveDraft).not.toHaveBeenCalled()
+  expect(api.publish).not.toHaveBeenCalled()
+  expect(onJobStarted).not.toHaveBeenCalled()
+})
+
 it('reads real adverts on opening and refreshes only after an explicit action', async () => {
   render(<OlxLiveWorkspace canReadParts={false} />)
   expect(await screen.findByRole('link', { name: '№ 123' })).toHaveAttribute(
@@ -655,7 +714,7 @@ it('replaces saved free-text compatibility with a model from the catalogue', asy
   choosePartToPrepare()
 
   const field = await screen.findByRole('button', {
-    name: 'Модель або покоління',
+    name: 'Модель та покоління',
   })
   const preview = screen.getByRole('button', { name: 'Перевірити дані' })
   expect(preview).toBeDisabled()
@@ -668,6 +727,7 @@ it('replaces saved free-text compatibility with a model from the catalogue', asy
   fireEvent.click(
     await screen.findByRole('option', { name: catalogueVehicle.label }),
   )
+  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
   expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
   expect(preview).toBeEnabled()
   fireEvent.click(preview)
@@ -703,6 +763,120 @@ const brandAttribute = {
 const tesla = { ...catalogueVehicle, label: 'Tesla Model Y', make: 'Tesla' }
 const audi = { ...anotherVehicle, label: 'Audi A3 Limousine', make: 'Audi' }
 
+it('filters by exact catalogue make and submits only supported category codes', async () => {
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: null,
+    canWrite: true,
+  })
+  api.attributes.mockResolvedValue([
+    {
+      ...brandAttribute,
+      values: [
+        { code: 'other', label: 'Інша марка' },
+        { code: 'bmw', label: 'BMW' },
+      ],
+    },
+    compatibilityAttribute,
+  ])
+  const rivian = { ...tesla, make: 'Rivian', label: 'Rivian R1S' }
+  const bmw = { ...audi, make: 'BMW', label: 'BMW X6 G06' }
+  api.compatibilityModels.mockResolvedValue([
+    rivian,
+    bmw,
+    { ...tesla, make: 'Lucid', label: 'Lucid Air' },
+    { ...audi, make: 'BMW-ALPINA', label: 'BMW-ALPINA B3' },
+  ])
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const make = await screen.findByRole('button', { name: brandAttribute.label })
+  for (const vehicle of [rivian, bmw]) {
+    fireEvent.click(make)
+    fireEvent.click(await screen.findByRole('option', { name: vehicle.make }))
+    fireEvent.click(screen.getByRole('button', { name: 'Модель та покоління' }))
+    const list = await screen.findByRole('listbox', {
+      name: 'Модель та покоління',
+    })
+    expect(within(list).getAllByRole('option')).toHaveLength(1)
+    expect(api.compatibilityModels).toHaveBeenLastCalledWith(
+      { q: vehicle.make },
+      expect.anything(),
+    )
+    fireEvent.click(within(list).getByRole('option', { name: vehicle.label }))
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
+  await waitFor(() =>
+    expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      attributes: {
+        car_brand: ['other', 'bmw'],
+        compatibility_list: [rivian.code, bmw.code],
+      },
+    }),
+  )
+})
+
+it('toggles multiple generations without closing the model picker or losing the query', async () => {
+  api.publication.mockResolvedValue({
+    state: 'draft',
+    content: null,
+    canWrite: true,
+  })
+  api.preparation.mockResolvedValue({
+    part,
+    suggestions: [{ id: 2544, name: 'Фари' }],
+  })
+  api.attributes.mockResolvedValue([brandAttribute, compatibilityAttribute])
+  const second = { ...tesla, label: 'Tesla Model 3', code: anotherVehicle.code }
+  api.compatibilityModels.mockResolvedValue([
+    tesla,
+    second,
+    { ...audi, label: 'Audi A4' },
+  ])
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  fireEvent.click(
+    await screen.findByRole('button', { name: brandAttribute.label }),
+  )
+  fireEvent.click(await screen.findByRole('option', { name: 'Tesla' }))
+  const picker = screen.getByRole('button', { name: 'Модель та покоління' })
+  fireEvent.click(picker)
+  const search = await screen.findByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'Model' } })
+  const list = await screen.findByRole('listbox', {
+    name: 'Модель та покоління',
+  })
+  expect(list).toHaveAttribute('aria-multiselectable', 'true')
+  expect(within(list).queryByRole('option', { name: 'Audi A4' })).toBeNull()
+  const first = within(list).getByRole('option', { name: tesla.label })
+  const other = within(list).getByRole('option', { name: second.label })
+  fireEvent.click(first)
+  fireEvent.click(other)
+  expect(first).toHaveAttribute('aria-selected', 'true')
+  expect(other).toHaveAttribute('aria-selected', 'true')
+  expect(picker).toHaveTextContent('Вибрано авто · 2')
+  fireEvent.click(first)
+  expect(first).toHaveAttribute('aria-selected', 'false')
+  expect(other).toHaveAttribute('aria-selected', 'true')
+  fireEvent.click(other)
+  expect(list).toBeVisible()
+  expect(search).toHaveValue('Model')
+  fireEvent.click(first)
+  fireEvent.click(other)
+  fireEvent.keyDown(search, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(picker).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
+  await waitFor(() =>
+    expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
+      attributes: {
+        car_brand: ['tesla'],
+        compatibility_list: [tesla.code, second.code],
+      },
+    }),
+  )
+})
+
 it('filters by one brand without losing selected vehicles when switching or closing', async () => {
   api.publication.mockResolvedValue({
     state: 'draft',
@@ -726,11 +900,11 @@ it('filters by one brand without losing selected vehicles when switching or clos
     name: brandAttribute.label,
   })
   expect(brand).toHaveTextContent('Tesla')
-  const model = screen.getByRole('button', { name: 'Модель або покоління' })
+  const model = screen.getByRole('button', { name: 'Модель та покоління' })
   const vehicleFields = brand.closest('[data-olx-field]')?.parentElement
   expect(vehicleFields).toContainElement(model)
   const selectedVehicles = screen.getByRole('list', {
-    name: 'Модель або покоління',
+    name: 'Модель та покоління',
   })
   expect(vehicleFields).not.toContainElement(selectedVehicles)
   expect(selectedVehicles).toHaveTextContent(tesla.label)
@@ -755,9 +929,7 @@ it('filters by one brand without losing selected vehicles when switching or clos
   expect(screen.getByText(tesla.label)).toBeVisible()
   expect(screen.queryByRole('button', { name: 'За OEM-кодом' })).toBeNull()
   const add = () =>
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Модель або покоління' }),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Модель та покоління' }))
   add()
   fireEvent.keyDown(await screen.findByRole('searchbox'), { key: 'Escape' })
   expect(screen.getByText(tesla.label)).toBeVisible()
@@ -818,7 +990,7 @@ it('retains multiple makes on batch autofill and when reopening a draft', async 
   expect(await screen.findByText(tesla.label)).toBeVisible()
   expect(screen.getByText(audi.label)).toBeVisible()
   expect(
-    screen.getByRole('button', { name: 'Модель або покоління' }),
+    screen.getByRole('button', { name: 'Модель та покоління' }),
   ).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Перевірити дані' })).toBeEnabled()
 })
@@ -884,7 +1056,7 @@ it('lists all suggested models, removes one and adds it back by model name', asy
   )
   expect(screen.queryByText(anotherVehicle.label)).toBeNull()
   expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Модель або покоління' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Модель та покоління' }))
   fireEvent.change(await screen.findByRole('searchbox'), {
     target: { value: 'Golf VII' },
   })
@@ -955,7 +1127,7 @@ it('fills a fresh drawer like the part OLX page and keeps its defaults editable'
   choosePartToPrepare()
 
   const field = await screen.findByRole('button', {
-    name: 'Модель або покоління',
+    name: 'Модель та покоління',
   })
   expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
   expect(

@@ -17,7 +17,7 @@ import {
   PackagePlus,
   Plus,
   RefreshCw,
-  Tags,
+  Send,
 } from 'lucide-react'
 import {
   ActionMenu,
@@ -83,7 +83,7 @@ const filters = [
   ['excluded', 'advertsExcluded'],
 ] as const
 type AdvertFilter = (typeof filters)[number][0]
-type BulkMode = OlxBatchMaintenanceMode | 'category'
+type BulkMode = OlxBatchMaintenanceMode | 'publish'
 type WorkspaceRow =
   | {
       key: string
@@ -437,7 +437,7 @@ export function OlxLiveWorkspace({
     return source.flatMap((row): OlxBatchPart[] => {
       if (!row.part?.partId) return []
       if (
-        mode === 'category' &&
+        mode === 'publish' &&
         (row.advert ||
           row.part.excluded ||
           !['draft', 'rejected'].includes(row.part.publicationState ?? 'draft'))
@@ -450,6 +450,7 @@ export function OlxLiveWorkspace({
         {
           id: row.part.partId,
           name: rowTitle(row),
+          ...(row.part.oemCode ? { oem: row.part.oemCode } : {}),
           ...(row.advert ? { expectedAdvertId: row.advert.id } : {}),
         },
       ]
@@ -465,12 +466,12 @@ export function OlxLiveWorkspace({
   }
 
   const batchActions = [
+    { mode: 'publish', label: tp('publish') + '…', icon: <Send aria-hidden /> },
     {
       mode: 'exclude',
       label: tb('excludeBatch'),
       icon: <EyeOff aria-hidden />,
     },
-    { mode: 'category', label: tb('assign'), icon: <Tags aria-hidden /> },
     {
       mode: 'remove',
       label: tb('withdrawBatch'),
@@ -484,7 +485,7 @@ export function OlxLiveWorkspace({
       if (
         !canBatch ||
         (mode !== 'remove' && !canEditParts) ||
-        (mode === 'category' && !onJobStarted) ||
+        (mode === 'publish' && (!canWrite || !onJobStarted)) ||
         (mode === 'remove' && !canWrite)
       )
         return []
@@ -1037,10 +1038,10 @@ export function OlxLiveWorkspace({
       {batch &&
         partsHref &&
         accountId &&
-        (batch.mode === 'category' ? (
+        (batch.mode === 'publish' ? (
           onJobStarted && (
             <OlxBatchSheet
-              initialMode="category"
+              initialMode="publish"
               parts={batch.parts}
               expectedAccountId={accountId}
               partsHref={partsHref}

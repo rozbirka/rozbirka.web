@@ -640,6 +640,11 @@ export const olxLiveApi = {
       )
     ).data
   },
+  async compatibilityMakes(options: RequestOptions = {}): Promise<string[]> {
+    return (
+      await apiClient.get<string[]>(`${live}/compatibility-makes`, options)
+    ).data
+  },
   async compatibilityModels(
     params: { q?: string; code?: string; oem?: string },
     options: RequestOptions = {},

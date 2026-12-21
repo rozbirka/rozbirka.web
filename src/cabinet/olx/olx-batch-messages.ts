@@ -2,6 +2,16 @@ import type { ApiProblem } from '@/api/contracts'
 import { defineMessageRows } from '@/i18n'
 
 export const olxBatchMessages = defineMessageRows({
+  batchWaiting: [
+    'Коротка пауза між запитами. Продовжимо автоматично протягом хвилини.',
+    'Pausing between requests. We’ll resume automatically within a minute.',
+    'Krótka przerwa między żądaniami. Wznowimy automatycznie w ciągu minuty.',
+  ],
+  coreLimit: [
+    'Забагато запитів. Зачекайте хвилину й повторіть перевірку.',
+    'Too many requests. Wait a minute and check again.',
+    'Zbyt wiele żądań. Poczekaj minutę i sprawdź ponownie.',
+  ],
   withdrawBatch: ['Зняти з OLX', 'Withdraw from OLX', 'Wycofaj z OLX'],
   withdrawBatchHint: [
     'Знімемо прив’язані оголошення.',
@@ -234,7 +244,6 @@ export const olxBatchMessages = defineMessageRows({
     'Nie udało się potwierdzić uruchomienia. Ponów próbę lub otwórz kartę Kolejka w sekcji OLX.',
   ],
   marketplaces: ['Майданчики', 'Marketplaces', 'Platformy sprzedaży'],
-  assign: ['Призначити категорію…', 'Assign category…', 'Przypisz kategorię…'],
   publish: [
     'Опублікувати на майданчику…',
     'Publish on a marketplace…',
@@ -380,6 +389,41 @@ export const olxBatchMessages = defineMessageRows({
   ],
   skipped: ['Не опрацьовано', 'Unprocessed', 'Nie przetworzono'],
   advert: ['Оголошення № {id}', 'Advert no. {id}', 'Ogłoszenie nr {id}'],
+  invalidOlxResponse: [
+    'OLX повернув некоректну відповідь. Не вдалося перевірити підключення.',
+    'OLX returned an invalid response. Could not verify the connection.',
+    'OLX zwrócił nieprawidłową odpowiedź. Nie udało się zweryfikować połączenia.',
+  ],
+  catalogUnavailable: [
+    'Довідник OLX тимчасово недоступний.',
+    'The OLX catalogue is temporarily unavailable.',
+    'Katalog OLX jest tymczasowo niedostępny.',
+  ],
+  olxUnavailable: [
+    'Сервіс OLX тимчасово недоступний.',
+    'OLX is temporarily unavailable.',
+    'Serwis OLX jest tymczasowo niedostępny.',
+  ],
+  readTimeout: [
+    'Час очікування відповіді вичерпано.',
+    'The request timed out.',
+    'Upłynął czas oczekiwania na odpowiedź.',
+  ],
+  readNetwork: [
+    'Немає зв’язку із сервером. Перевірте інтернет-з’єднання.',
+    'Cannot reach the server. Check your internet connection.',
+    'Brak połączenia z serwerem. Sprawdź połączenie z internetem.',
+  ],
+  serviceUnavailable: [
+    'Сервер Розбірки тимчасово недоступний.',
+    'The Rozbirka server is temporarily unavailable.',
+    'Serwer Rozbirka jest tymczasowo niedostępny.',
+  ],
+  retryReadHint: [
+    'Зачекайте трохи й натисніть «Перевірити ще раз» угорі.',
+    'Wait a moment and select “Check again” above.',
+    'Poczekaj chwilę i wybierz „Sprawdź ponownie” u góry.',
+  ],
   failedRead: [
     'Не вдалося завантажити дані для OLX.',
     'Could not load the OLX data.',
@@ -416,6 +460,57 @@ export const olxBatchMessages = defineMessageRows({
     'Przetworzono {done} z {total}',
   ],
   partsList: ['Запчастини', 'Parts', 'Części'],
+  advertPreview: [
+    'Як виглядатиме на OLX',
+    'How it will look on OLX',
+    'Jak będzie wyglądać w OLX',
+  ],
+  readyPill: ['Готова', 'Ready', 'Gotowa'],
+  cover: ['Обкладинка', 'Cover', 'Okładka'],
+  advertDescription: ['Опис', 'Description', 'Opis'],
+  compatibility: [
+    'Сумісність з авто',
+    'Vehicle compatibility',
+    'Zgodność z pojazdami',
+  ],
+  partNumber: ['Номер запчастини', 'Part number', 'Numer części'],
+  advertFoot: [
+    'Так оголошення побачать на OLX.',
+    'This is how buyers see the advert on OLX.',
+    'Tak kupujący zobaczą ogłoszenie w OLX.',
+  ],
+  descriptionCount: [
+    '80–9000 символів. · {count} / 9000',
+    '80–9,000 characters. · {count} / 9,000',
+    '80–9000 znaków. · {count} / 9000',
+  ],
+  titleOnOlx: [
+    'На OLX: {title} · {count} / 150',
+    'On OLX: {title} · {count} / 150',
+    'W OLX: {title} · {count} / 150',
+  ],
+  fixWithEdit: [
+    'Тут немає окремого поля для цього. Натисніть «Редагувати» або змініть тип продавця вгорі.',
+    'There is no single field for this. Choose «Edit» or change the seller type above.',
+    'Nie ma na to osobnego pola. Wybierz «Edytuj» lub zmień typ sprzedawcy powyżej.',
+  ],
+  saveAndCheck: ['Зберегти й перевірити', 'Save and check', 'Zapisz i sprawdź'],
+  priceRequired: [
+    'Вкажіть ціну більше нуля.',
+    'Enter a price above zero.',
+    'Podaj cenę większą od zera.',
+  ],
+  waitingGroup: ['Ще перевіряємо', 'Still checking', 'Jeszcze sprawdzamy'],
+  detailLoading: [
+    'Картка з’явиться, щойно перевіримо першу запчастину.',
+    'The card appears as soon as the first part is checked.',
+    'Karta pojawi się, gdy sprawdzimy pierwszą część.',
+  ],
+  fixAfterCheck: [
+    'Заповнити дані можна буде, щойно перевіримо всі запчастини.',
+    'You can fill in the data once all parts are checked.',
+    'Dane uzupełnisz, gdy sprawdzimy wszystkie części.',
+  ],
   issuesTitle: ['Що потрібно для OLX', 'Needed for OLX', 'Wymagane przez OLX'],
   issuesCount: [
     'Потрібно виправити: {count}',
@@ -457,6 +552,8 @@ export function olxBatchStopMessage(
     case 'OLX_NOT_CONNECTED':
     case 'OLX_RECONNECT_REQUIRED':
       return 'connectionChanged'
+    case 'RATE_LIMIT_EXCEEDED':
+      return 'coreLimit'
     case 'OLX_RATE_LIMITED':
       return 'rateLimit'
     case 'OLX_DISABLED':
