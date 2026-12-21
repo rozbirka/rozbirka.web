@@ -45,6 +45,28 @@ describe('deployment artifact environment gate', () => {
     expect(result.output).toContain('QA API origin verified')
   })
 
+  it.each([
+    [
+      'qa',
+      'https://qaapi.rozbirka.pro',
+      'import(`./OrdersScreen-abc.js`)',
+      'OrdersScreen-abc.js',
+    ],
+    [
+      'production',
+      'https://api.rozbirka.pro',
+      '["assets/OrdersScreen-abc.css"]',
+      'OrdersScreen-abc.css',
+    ],
+  ] as const)(
+    'rejects a %s bundle referencing a missing route asset',
+    (environment, api, source, missing) => {
+      const result = runCheck(environment, `const api = "${api}";${source}`)
+      expect(result.status).not.toBe(0)
+      expect(result.output).toContain(missing)
+    },
+  )
+
   it('rejects a QA artifact containing the production API origin', () => {
     const result = runCheck('qa', 'https://api.rozbirka.pro/auth/me')
 

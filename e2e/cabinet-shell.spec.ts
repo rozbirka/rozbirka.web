@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { serveStaleBundle } from './stale-assets'
 import AxeBuilder from '@axe-core/playwright'
 import {
   appOrigin,
@@ -4364,6 +4365,80 @@ for (const mode of ['parts', 'locations'] as const) {
     })
   })
 }
+
+async function installConnectedOlx(page: Page) {
+  await installCabinetApiBoundary(page, { olxAlpha: true })
+  await page.route('**/api/v1/integrations/olx/connection', (route) =>
+    fulfillData(route, {
+      available: true,
+      connected: true,
+      accountId: 'alpha-seller-1',
+      mode: 'simulator',
+    }),
+  )
+}
+
+test('OLX navigation recovers from a missing route chunk without flashing router diagnostics', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installConnectedOlx(page)
+  await loginFrom(page)
+  await serveStaleBundle(
+    page,
+    '/app/koval/dashboard',
+    /OlxAlphaScreen-[\w-]+\.js/g,
+    1,
+  )
+  await page.goto('/app/koval/dashboard')
+  // Remember even a brief flash in the document that gets replaced.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (
+        /Unexpected Application Error|OlxAlphaScreen-/.test(
+          document.body.innerText,
+        )
+      )
+        sessionStorage.setItem('sawRouterDiagnostics', 'yes')
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  const missing = page.waitForResponse('**/assets/stale-OlxAlphaScreen-*.js')
+  await page.getByRole('link', { name: 'OLX', exact: true }).click()
+  expect((await missing).status()).toBe(404)
+  await expect(
+    page.getByRole('searchbox', { name: 'Пошук запчастини' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL('/app/koval/olx')
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('sawRouterDiagnostics')),
+  ).toBeNull()
+  await page.goBack()
+  await expect(page).toHaveURL('/app/koval/dashboard')
+})
+
+test('a repeatedly missing route chunk offers manual retry on the same OLX deep link', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await installConnectedOlx(page)
+  await loginFrom(page)
+  await serveStaleBundle(
+    page,
+    '/app/koval/olx',
+    /OlxAlphaScreen-[\w-]+\.js/g,
+    2,
+  )
+  const deepLink = '/app/koval/olx?view=adverts#parts'
+  await page.goto(deepLink)
+  const error = page.getByRole('alert')
+  await expect(error).toContainText('Не вдалося відкрити сторінку')
+  await expect(page.locator('body')).not.toContainText('OlxAlphaScreen-')
+  await error.getByRole('button', { name: 'Спробувати ще раз' }).click()
+  await expect(
+    page.getByRole('searchbox', { name: 'Пошук запчастини' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(deepLink)
+})
 
 test('OLX local alpha publishes and observes simulated moderation only on explicit refresh', async ({
   page,
