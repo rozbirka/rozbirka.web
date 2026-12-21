@@ -7428,6 +7428,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   await page.route(`**/api/v1/parts/${fresh.id}`, (route) =>
     fulfillData(route, { ...fresh, condition: 'good', oemCode: '142011300B' }),
   )
+  await page.route(`**/api/v1/parts/${parts[1].id}`, (route) =>
+    fulfillData(route, {
+      ...parts[1],
+      desiredSalePrice: null,
+      effectiveSalePrice: null,
+    }),
+  )
   await page.route(`**/api/v1/parts/${fresh.id}/compatibilities`, (route) =>
     fulfillData(route, {
       items: [
@@ -7476,6 +7483,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
         writesAvailable: true,
         reconciliationCompletedAt: reconciled ? '2026-11-19T12:00:00Z' : null,
       })
+    if (path.endsWith('/listing-settings')) return fulfillData(route, {})
     if (path.endsWith('/adverts/local'))
       return fulfillData(route, { items: [], page: 1, hasMore: false })
     if (path.endsWith('/adverts'))
@@ -7528,6 +7536,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
             ? undefined
             : {
                 advertiserType: 'private',
+                contactName: 'Олег',
+                contactPhone: '',
                 attributes: {},
                 categoryId: 2544,
                 categoryConfirmed: true,
@@ -7552,7 +7562,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
       }
       previews.push(part.id)
       return fulfillData(route, {
-        part: { ...part, title: part.name },
+        part: {
+          ...part,
+          title: part.name,
+          photos: [],
+          currency: 'USD',
+          price: part === fresh ? 150 : null,
+        },
         issues:
           part === parts[1]
             ? [{ field: 'price', code: 'price_required' }]
@@ -7564,6 +7580,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
     throw new Error(`Unexpected OLX request: ${path}`)
   })
 
+  await page.clock.install()
   await loginFrom(page)
   await page.goto('/app/koval/olx')
   await page.getByRole('link', { name: 'Усі запчастини' }).click()
@@ -7590,9 +7607,9 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   const chooseSeller = async () => {
     await expect(sheet.getByText('Готові 0 · Очікують даних 2')).toBeVisible()
     await sheet
-      .getByRole('button', { name: 'Тип продавця', exact: true })
+      .getByRole('group', { name: 'Тип продавця' })
+      .getByRole('button', { name: 'Бізнес' })
       .click()
-    await page.getByRole('option', { name: 'Бізнес' }).click()
     await expect(sheet.getByText('Готові 1 · Очікують даних 1')).toBeVisible()
   }
   await chooseSeller()
@@ -7602,7 +7619,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   await expect(
     sheet.getByRole('region', { name: 'Виключено з публікації · 1' }),
   ).toBeVisible()
-  expect(previews).toEqual([parts[0].id, parts[1].id, parts[0].id, parts[1].id])
+  // Only the fresh listing depends on the shared seller selection.
+  expect(previews).toEqual([parts[0].id, parts[1].id, parts[0].id])
   expect(submissions).toEqual([])
   expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
@@ -7615,7 +7633,7 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
       'Підключення OLX або стан звірки змінилися. Оновіть сторінку.',
     ),
   ).toBeVisible()
-  expect(previews).toHaveLength(4)
+  expect(previews).toHaveLength(3)
   await page.keyboard.press('Escape')
   accountId = 'catalog-account'
   await review.click()
@@ -7639,6 +7657,8 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   expect(drafts).toEqual([])
   await page.keyboard.press('Escape')
 
+  // Start the final attempt in a fresh Core request window.
+  await page.clock.fastForward(61_000)
   reconciled = true
   await review.click()
   await chooseSeller()
