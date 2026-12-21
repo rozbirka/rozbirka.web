@@ -26,6 +26,16 @@ export const consentMessages = defineMessageRows({
     'ChatGPT can also change data. Payments, deletions and profile changes require your confirmation in Rozbirka.',
     'ChatGPT może też zmieniać dane. Płatności, usuwanie danych i zmiany profilu wymagają potwierdzenia w Rozbirka.',
   ],
+  direct: [
+    'Зміни без підтверджень',
+    'Changes without confirmation',
+    'Zmiany bez potwierdzenia',
+  ],
+  directDetails: [
+    'ChatGPT зможе читати дані й одразу виконувати всі доступні йому дії в межах ваших прав. Rozbirka не запитає дозволу навіть для платежів, публікації оголошень чи видалення бізнесу або акаунта.',
+    'ChatGPT can read data and immediately perform all actions available to it within your permissions. Rozbirka will not ask again, even for payments, publishing listings or deleting your business or account.',
+    'ChatGPT może odczytywać dane i od razu wykonywać wszystkie dostępne działania w ramach Twoich uprawnień. Rozbirka nie poprosi o potwierdzenie nawet przy płatnościach, publikacji ogłoszeń czy usuwaniu firmy lub konta.',
+  ],
   offline: [
     'ChatGPT зможе користуватися доступом, навіть коли Rozbirka закрита.',
     'ChatGPT can keep using this access when Rozbirka is closed.',

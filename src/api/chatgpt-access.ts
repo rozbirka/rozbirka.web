@@ -5,6 +5,7 @@ export interface ChatGptConnection {
   tenantId: string
   expiresAt: string
   scope: string
+  directWrites?: boolean
 }
 
 export interface ChatGptApproval {

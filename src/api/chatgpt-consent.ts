@@ -3,15 +3,21 @@ import { identityClient } from './client'
 const consentPath = '/api/v1/me/mcp/oauth'
 const knownScopes = ['mcp:read', 'mcp:write', 'offline_access']
 
-interface ConsentRequest {
+export interface ConsentRequest {
   clientName: string
   scopes: string[]
+  supportsDirectWrites?: boolean
   expiresAt: string
 }
 
 export type ChatGptDecision =
   | { approve: false }
-  | { approve: true; tenantId: string; allowWrites: boolean }
+  | {
+      approve: true
+      tenantId: string
+      allowWrites: boolean
+      directWrites?: boolean
+    }
 
 function callbackUrl(target: string, approved: boolean): string {
   const url = new URL(target)
@@ -71,6 +77,9 @@ export const chatGptConsent = {
         request,
         approve: decision.approve,
         allowWrites: decision.approve && decision.allowWrites,
+        ...(decision.approve && decision.allowWrites && decision.directWrites
+          ? { directWrites: true }
+          : {}),
       },
       {
         withCredentials: true,

@@ -139,14 +139,45 @@ it('requires a deliberate business selection and makes changes opt-in', async ()
   expect(signedIn.commitTenant).not.toHaveBeenCalled()
 })
 
+it('offers immediate writes only on explicit selection and resets them when switching businesses', async () => {
+  const user = userEvent.setup()
+  vi.mocked(useAuth).mockReturnValue({
+    ...signedIn,
+    tenants: [active, { ...active, id: 'two', slug: 'second' }],
+  })
+  vi.mocked(chatGptConsent.load).mockResolvedValue({
+    ...details,
+    supportsDirectWrites: true,
+  })
+  render(view())
+  const direct = await screen.findByRole('radio', {
+    name: /Зміни без підтверджень/,
+  })
+  const select = screen.getByRole('combobox')
+  expect(direct).not.toBeChecked()
+  await user.selectOptions(select, 'one')
+  await user.click(direct)
+  await user.selectOptions(select, 'two')
+  expect(screen.getByRole('radio', { name: /Лише перегляд/ })).toBeChecked()
+  await user.click(direct)
+  await user.click(screen.getByRole('button', { name: 'Надати доступ' }))
+  expect(chatGptConsent.decide).toHaveBeenCalledWith(
+    request,
+    { approve: true, tenantId: 'two', allowWrites: true, directWrites: true },
+    expect.any(AbortSignal),
+  )
+})
+
 it('cannot request more access than the server offered', async () => {
   vi.mocked(chatGptConsent.load).mockResolvedValue({
     ...details,
     scopes: ['mcp:read'],
+    supportsDirectWrites: true,
   })
   render(view())
   const allow = await screen.findByRole('button', { name: 'Надати доступ' })
   expect(screen.queryByText('Перегляд і зміни')).not.toBeInTheDocument()
+  expect(screen.queryByText('Зміни без підтверджень')).not.toBeInTheDocument()
   expect(screen.queryByText(/коли Rozbirka закрита/)).not.toBeInTheDocument()
   await userEvent.click(allow)
   expect(chatGptConsent.decide).toHaveBeenCalledWith(

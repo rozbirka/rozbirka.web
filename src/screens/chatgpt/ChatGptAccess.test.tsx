@@ -24,6 +24,7 @@ const connection = {
   grantId,
   expiresAt: new Date(Date.now() + 300_000).toISOString(),
   scope: 'mcp:read mcp:write offline_access',
+  directWrites: false,
 }
 const request = {
   ...connection,
@@ -159,6 +160,14 @@ it.each([
   const requests = mount({ path })
   expect(screen.getByText(/Request unavailable/)).toBeVisible()
   expect(requests).toHaveLength(0)
+})
+
+it('distinguishes connections that can write without confirmation', async () => {
+  mount({
+    path: '/connect/chatgpt/access',
+    grants: [{ ...connection, directWrites: true }],
+  })
+  expect(await screen.findByText('Changes without confirmation')).toBeVisible()
 })
 
 it('revokes only the selected connection after confirmation', async () => {
