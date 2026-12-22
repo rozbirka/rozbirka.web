@@ -191,6 +191,7 @@ export interface OlxAdvertDetails {
 }
 
 export interface OlxLocalAdvert {
+  draftReadiness?: 'ready' | 'incomplete' | 'excluded' | 'unavailable' | null
   currency?: string | null
   error?: string | null
   excluded: boolean
@@ -605,12 +606,13 @@ export const olxLiveApi = {
   async localAdverts(
     page: number,
     expectedAccountId: string,
-    options: RequestOptions = {},
+    { partIds, ...options }: RequestOptions & { partIds?: string[] } = {},
   ): Promise<OlxLocalAdvertPage> {
     return (
       await apiClient.get<OlxLocalAdvertPage>(`${live}/adverts/local`, {
         ...options,
-        params: { page, expectedAccountId },
+        params: { page, expectedAccountId, partIds },
+        paramsSerializer: { indexes: null },
       })
     ).data
   },

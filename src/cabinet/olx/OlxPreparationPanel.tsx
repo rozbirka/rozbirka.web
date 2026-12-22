@@ -284,9 +284,22 @@ export function OlxPreparationPanel({
     id: number
     items: OlxDistrict[] | null
   } | null>(null)
-  const [preview, setPreview] = useState<OlxPreview | null>(null)
+  const [checked, setChecked] = useState<{
+    id: string
+    content: OlxPrepareContent
+    loaded: typeof loaded
+    result: OlxPreview | null
+    manual: boolean
+  } | null>(null)
+  const currentCheck =
+    checked?.id === id &&
+    checked.content === content &&
+    checked.loaded === loaded
+      ? checked
+      : null
+  const preview = currentCheck?.result ?? null
+  const previewFailed = currentCheck?.result === null
   const [busy, setBusy] = useState(false)
-  const [previewFailed, setPreviewFailed] = useState(false)
   const [editedProviderFields, setEditedProviderFields] = useState<string[]>([])
   const life = useRef<AbortController | null>(null)
   const submitting = useRef(false)
@@ -595,8 +608,6 @@ export function OlxPreparationPanel({
   function change(patch: Partial<OlxPrepareContent>, ...fields: string[]) {
     setContent((value) => ({ ...value, ...patch }))
     clearProviderErrors(...fields)
-    setPreview(null)
-    setPreviewFailed(false)
   }
 
   function changeVehicle(
@@ -627,9 +638,9 @@ export function OlxPreparationPanel({
     else descriptionInput.current?.focus()
   }, [partEditor])
   useEffect(() => {
-    if (preview || previewFailed)
+    if (currentCheck?.manual)
       previewResult.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [preview, previewFailed])
+  }, [currentCheck])
   useEffect(() => {
     if (editingDescription && loaded) descriptionInput.current?.focus()
   }, [editingDescription, loaded])
@@ -712,26 +723,145 @@ export function OlxPreparationPanel({
           },
         },
     )
-    setPreview(null)
-    setPreviewFailed(false)
     onPartSaved?.(saved)
   }
+  const invalidCompatibility =
+    hasVehiclePicker &&
+    hasInvalidOlxCompatibility(content.attributes['compatibility_list'])
+  const cityDistricts = districts?.id === city?.id ? districts : null
+  const checkDisabled =
+    busy ||
+    invalidCompatibility ||
+    Boolean(content.categoryId && !attrs?.items) ||
+    Boolean(city && !cityDistricts?.items)
+
+  const part = preview?.part ?? loaded?.preparation.part
+  const nameIssue = part && olxTitleLengthIssue(part.title)
+  const listingSettings = loaded?.preparation.listingSettings
+  const descriptionValue = part?.publicDescription ?? content.publicDescription
+  const descriptionSuffix = listingSettings?.descriptionSuffix?.trim()
+  const partAvailable =
+    page?.partAvailable !== false && part?.status === 'available'
+  const canEditDraft =
+    canEdit &&
+    (fullPage || partAvailable) &&
+    publication !== null &&
+    canPrepareOlxDraft(publication)
+  const canEditLinked =
+    canEdit &&
+    partAvailable &&
+    publication !== null &&
+    Boolean(publication.advertId) &&
+    publication.canWrite &&
+    ['linked', 'update_pending'].includes(publication.state) &&
+    !publication.removeRequested
+  const canEditContent = canEditDraft || canEditLinked
+  const canEditPartData = !repair && canEditContent && partAvailable
+  const remaining: { field: string; label: string }[] = []
+  if (canEditContent && part && (fullPage || !showResult)) {
+    if (canEditPartData && nameIssue)
+      remaining.push({ field: 'name', label: t('reviewTitle') })
+    if (!content.categoryId || !content.categoryConfirmed)
+      remaining.push({ field: 'category', label: t('missingCategory') })
+    for (const attribute of (content.categoryConfirmed ? attrs?.items : null) ??
+      []) {
+      if (
+        attribute.required &&
+        !hasAttributeValue(content.attributes[attribute.code])
+      )
+        remaining.push({
+          field: `attribute:${attribute.code}`,
+          label:
+            attribute.code === 'state'
+              ? t('missingState')
+              : t('missingAttribute', { label: attribute.label }),
+        })
+    }
+    if (
+      content.advertiserType !== 'private' &&
+      content.advertiserType !== 'business'
+    )
+      remaining.push({ field: 'advertiser', label: t('missingAdvertiser') })
+    if (!content.contactName.trim())
+      remaining.push({ field: 'contact', label: t('missingContact') })
+    if (!content.cityId)
+      remaining.push({ field: 'city', label: t('missingCity') })
+    if (
+      cityDistricts?.items?.length &&
+      !cityDistricts.items.some(({ id }) => id === content.districtId)
+    )
+      remaining.push({ field: 'district', label: t('missingDistrict') })
+    if (canEditPartData && (part.price == null || part.price <= 0))
+      remaining.push({ field: 'price', label: t('missingPrice') })
+    const description = descriptionValue.trim()
+    const descriptionLength =
+      description.length +
+      (description && descriptionSuffix ? descriptionSuffix.length + 2 : 0)
+    if (
+      descriptionLength < minDescriptionLength ||
+      descriptionLength > maxDescriptionLength
+    )
+      remaining.push({
+        field: 'description',
+        label: t(description ? 'reviewDescription' : 'missingDescription'),
+      })
+  }
+
+  const autoCheck =
+    loaded !== null &&
+    !currentCheck &&
+    !checkDisabled &&
+    catalogueStatus === 'ready' &&
+    !partEditor &&
+    !descriptionPending &&
+    canEditDraft &&
+    remaining.length === 0 &&
+    !publication.excluded &&
+    !expectedAdvertId &&
+    !draftConflict
+  useEffect(() => {
+    const lifetime = life.current?.signal
+    if (!autoCheck || !lifetime) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([
+      controller.signal,
+      lifetime,
+      tenantRequestScope.signal,
+    ])
+    const timer = window.setTimeout(() => {
+      if (signal.aborted || submitting.current) return
+      void olxLiveApi.preview(id, content, { signal }).then(
+        (result) => {
+          if (!signal.aborted)
+            setChecked({ id, content, loaded, result, manual: false })
+        },
+        () => {
+          if (!signal.aborted)
+            setChecked({ id, content, loaded, result: null, manual: false })
+        },
+      )
+    }, 450)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [autoCheck, content, id, loaded])
+
   async function check() {
     const lifetime = life.current?.signal
     if (submitting.current || !lifetime || lifetime.aborted) return false
     const signal = AbortSignal.any([lifetime, tenantRequestScope.signal])
     submitting.current = true
     setBusy(true)
-    setPreviewFailed(false)
+    setChecked(null)
     try {
       const value = await olxLiveApi.preview(id, content, { signal })
       if (signal.aborted) return false
-      setPreview(value)
+      setChecked({ id, content, loaded, result: value, manual: true })
       return value.issues.length === 0
     } catch {
       if (!signal.aborted) {
-        setPreview(null)
-        setPreviewFailed(true)
+        setChecked({ id, content, loaded, result: null, manual: true })
       }
       return false
     } finally {
@@ -831,24 +961,19 @@ export function OlxPreparationPanel({
       </div>
     )
   }
-  if (!loaded)
+  if (!loaded || !part)
     return fullPage ? (
       <OlxPartPublicationSkeleton label={t('loadingPreparation')} />
     ) : (
       <OlxPreparationSkeleton actionsTarget={actionsTarget} />
     )
-  const part = preview?.part ?? loaded.preparation.part
-  const nameIssue = olxTitleLengthIssue(part.title)
   const useColumns = fullPage
   const compactSection = cn(useColumns && pageLayout.section)
   const sectionVariant = 'plain'
-  const listingSettings = loaded.preparation.listingSettings
   const defaults = publication?.advertId ? null : listingSettings
   const lockedDefaults = content.useDraftSellerDetails ? null : defaults
   const hasLockedCity = lockedDefaults?.cityId != null
   const usesCoreDescription = part.publicDescription != null
-  const descriptionValue = part.publicDescription ?? content.publicDescription
-  const descriptionSuffix = listingSettings?.descriptionSuffix?.trim()
   const orderedAttributes =
     fullPage && attrs?.items
       ? [...attrs.items].sort(
@@ -858,10 +983,6 @@ export function OlxPreparationPanel({
         )
       : attrs?.items
   const vehicleCodes = content.attributes['compatibility_list'] ?? []
-  const invalidCompatibility =
-    hasVehiclePicker &&
-    hasInvalidOlxCompatibility(content.attributes['compatibility_list'])
-  const cityDistricts = districts?.id === city?.id ? districts : null
   const rawProviderFields = !canSeeDiagnostics
     ? []
     : publication?.error === 'OLX_WRITE_REJECTED'
@@ -938,23 +1059,6 @@ export function OlxPreparationPanel({
     )
   const photos = part.photos.filter((url) => !unavailablePhotos.has(url))
   const blockedPhotos = photos.length !== part.photos.length
-  const partAvailable =
-    page?.partAvailable !== false && part.status === 'available'
-  const canEditDraft =
-    canEdit &&
-    (fullPage || partAvailable) &&
-    publication !== null &&
-    canPrepareOlxDraft(publication)
-  const canEditLinked =
-    canEdit &&
-    partAvailable &&
-    publication !== null &&
-    Boolean(publication.advertId) &&
-    publication.canWrite &&
-    ['linked', 'update_pending'].includes(publication.state) &&
-    !publication.removeRequested
-  const canEditContent = canEditDraft || canEditLinked
-  const canEditPartData = !repair && canEditContent && partAvailable
   const repairAvailable =
     publication != null &&
     canPrepareOlxDraft(publication) &&
@@ -969,6 +1073,7 @@ export function OlxPreparationPanel({
   async function fillDescriptionFromPart() {
     const signal = life.current?.signal
     if (
+      !part ||
       !canFillDescription ||
       busy ||
       !signal ||
@@ -1010,56 +1115,6 @@ export function OlxPreparationPanel({
       if (!signal.aborted) setDescriptionPending(false)
     }
   }
-  const remaining: { field: string; label: string }[] = []
-  if (canEditContent && (fullPage || !showResult)) {
-    if (canEditPartData && nameIssue)
-      remaining.push({ field: 'name', label: t('reviewTitle') })
-    if (!content.categoryId || !content.categoryConfirmed)
-      remaining.push({ field: 'category', label: t('missingCategory') })
-    for (const attribute of (content.categoryConfirmed ? attrs?.items : null) ??
-      []) {
-      if (
-        attribute.required &&
-        !hasAttributeValue(content.attributes[attribute.code])
-      )
-        remaining.push({
-          field: `attribute:${attribute.code}`,
-          label:
-            attribute.code === 'state'
-              ? t('missingState')
-              : t('missingAttribute', { label: attribute.label }),
-        })
-    }
-    if (
-      content.advertiserType !== 'private' &&
-      content.advertiserType !== 'business'
-    )
-      remaining.push({ field: 'advertiser', label: t('missingAdvertiser') })
-    if (!content.contactName.trim())
-      remaining.push({ field: 'contact', label: t('missingContact') })
-    if (!content.cityId)
-      remaining.push({ field: 'city', label: t('missingCity') })
-    if (
-      cityDistricts?.items?.length &&
-      !cityDistricts.items.some(({ id }) => id === content.districtId)
-    )
-      remaining.push({ field: 'district', label: t('missingDistrict') })
-    if (canEditPartData && (part.price == null || part.price <= 0))
-      remaining.push({ field: 'price', label: t('missingPrice') })
-    const description = descriptionValue.trim()
-    const descriptionLength =
-      description.length +
-      (description && descriptionSuffix ? descriptionSuffix.length + 2 : 0)
-    if (
-      descriptionLength < minDescriptionLength ||
-      descriptionLength > maxDescriptionLength
-    )
-      remaining.push({
-        field: 'description',
-        label: t(description ? 'reviewDescription' : 'missingDescription'),
-      })
-  }
-
   function focusField(field: string) {
     if (field === 'description' && usesCoreDescription && canEditPartData) {
       descriptionTrigger.current?.scrollIntoView?.({ block: 'center' })
@@ -1100,12 +1155,6 @@ export function OlxPreparationPanel({
   const needsRepair = providerIssues.some(
     ({ field }) => !lockedProviderField(field),
   )
-  const checkDisabled =
-    busy ||
-    invalidCompatibility ||
-    Boolean(content.categoryId && !attrs?.items) ||
-    Boolean(city && !cityDistricts?.items)
-
   async function saveAndRetry() {
     const lifetime = life.current?.signal
     if (
@@ -2013,7 +2062,7 @@ export function OlxPreparationPanel({
             value.error === 'OLX_WRITE_REJECTED' &&
             value.state === 'rejected'
           )
-            setPreview(null)
+            setChecked(null)
           onPublicationChange?.(value)
         }}
         onBusy={(value) => {

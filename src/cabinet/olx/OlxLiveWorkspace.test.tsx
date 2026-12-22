@@ -585,6 +585,76 @@ function choosePartToPrepare() {
   )
 }
 
+function savedDraft() {
+  api.publication.mockResolvedValue({
+    partId: part.partId,
+    revision: 'saved',
+    state: 'draft',
+    canWrite: true,
+    content: {
+      ...emptyOlxContent,
+      categoryId: 2544,
+      categoryConfirmed: true,
+      attributes: { state: ['used'] },
+      cityId: 1,
+      contactName: 'Продавець',
+      advertiserType: 'business',
+      publicDescription: 'Опис запчастини. '.repeat(8),
+    },
+  })
+  api.city.mockResolvedValue({ id: 1, name: 'Київ' })
+  api.districts.mockResolvedValue([])
+}
+
+it('checks the OLX draft automatically and replaces the result after editing without submitting', async () => {
+  savedDraft()
+  api.preview.mockResolvedValueOnce({ part, category: null, issues: [] })
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const description = await screen.findByRole('textbox', {
+    name: 'Публічний опис',
+  })
+  expect(await screen.findByText('Структурна перевірка пройшла')).toBeVisible()
+  fireEvent.change(description, {
+    target: { value: 'Зміна опису. '.repeat(9) },
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2))
+  expect(api.preview.mock.calls[1]?.[1]).toMatchObject({
+    publicDescription: 'Зміна опису. '.repeat(9),
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  expect(api.saveDraft).not.toHaveBeenCalled()
+  expect(api.publish).not.toHaveBeenCalled()
+})
+
+it('ignores a delayed successful check after the OLX draft is changed', async () => {
+  savedDraft()
+  let finish!: (value: unknown) => void
+  api.preview.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const description = await screen.findByRole('textbox', {
+    name: 'Публічний опис',
+  })
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(1))
+  fireEvent.change(description, { target: { value: 'Новий опис. '.repeat(9) } })
+  expect(api.preview.mock.calls[0]?.[2]).toMatchObject({
+    signal: { aborted: true },
+  })
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2))
+  await act(async () => {
+    finish({ part, category: null, issues: [] })
+    await Promise.resolve()
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  expect(api.publish).not.toHaveBeenCalled()
+})
+
 it('fills an editable OLX description from actual part fields and verified fitment', async () => {
   coreParts.get.mockResolvedValue({
     name: part.title,

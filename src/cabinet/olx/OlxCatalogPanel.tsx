@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { olxLiveApi, type OlxLocalAdvert } from '@/api/olx-live'
+import { olxLiveMessages } from './olx-live-messages'
 import { partsApi, type PartSearchPage } from '@/api/parts'
 import {
   Button,
   ErrorState,
+  Notice,
   Pagination,
   SectionPanel,
   SkeletonFields,
 } from '@/components/app'
 import { commonMessages, useT } from '@/i18n'
 import { tenantRequestScope } from '../tenant-request-scope'
+import { OlxDraftStatus } from './OlxDraftStatus'
 import { OlxBatchSheet, type OlxBatchPart } from './OlxBatchSheet'
 import type { OlxQueueNavigationState } from './OlxPublicationQueue'
 import { olxCatalogMessages } from './olx-catalog-messages'
@@ -30,12 +34,14 @@ export function OlxCatalogPanel({
   partsHref: string
 }) {
   const t = useT(olxCatalogMessages)
+  const tl = useT(olxLiveMessages)
   const navigate = useNavigate()
   const tc = useT(commonMessages)
   const [request, setRequest] = useState({ page: 1 })
   const [response, setResponse] = useState<{
     request: { page: number }
     page: PartSearchPage | null
+    drafts?: Map<string, OlxLocalAdvert> | null
   } | null>(null)
   const [reviewParts, setReviewParts] = useState<OlxBatchPart[] | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
@@ -49,14 +55,34 @@ export function OlxCatalogPanel({
     ])
     void partsApi.search({ page: request.page, pageSize }, { signal }).then(
       (page) => {
-        if (!signal.aborted) setResponse({ request, page })
+        if (signal.aborted) return
+        setResponse({ request, page })
+        if (!page.items.length) return
+        void olxLiveApi
+          .localAdverts(1, accountId, {
+            partIds: page.items.map((item) => item.id),
+            signal,
+          })
+          .then(
+            ({ items }) => {
+              if (!signal.aborted)
+                setResponse({
+                  request,
+                  page,
+                  drafts: new Map(items.map((item) => [item.partId, item])),
+                })
+            },
+            () => {
+              if (!signal.aborted) setResponse({ request, page, drafts: null })
+            },
+          )
       },
       () => {
         if (!signal.aborted) setResponse({ request, page: null })
       },
     )
     return () => controller.abort()
-  }, [request])
+  }, [request, accountId])
 
   function reload() {
     setRequest(({ page }) => ({ page }))
@@ -95,11 +121,30 @@ export function OlxCatalogPanel({
         ) : catalog.items.length === 0 ? (
           <p className="rz-caption">{t('empty')}</p>
         ) : (
-          <ul className="grid list-none gap-2 p-0">
-            {catalog.items.map(({ id, name }) => (
-              <li key={id}>{name}</li>
-            ))}
-          </ul>
+          <>
+            {response?.drafts === null && (
+              <Notice tone="warn">{tl('advertLocalError')}</Notice>
+            )}
+            <ul className="grid list-none gap-2 p-0">
+              {catalog.items.map(({ id, name }) => {
+                const draft = response?.drafts?.get(id)
+                return (
+                  <li
+                    key={id}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <Link
+                      to={`${partsHref}/${encodeURIComponent(id)}/olx`}
+                      className="text-app-strong hover:text-brand-text"
+                    >
+                      {name}
+                    </Link>
+                    {draft && <OlxDraftStatus draft={draft} />}
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )}
         {catalog && (catalog.total > 0 || request.page > 1) && (
           <Pagination
