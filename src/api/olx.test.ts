@@ -83,3 +83,24 @@ it('loads OLX compatibility makes independently of category attributes', async (
     { signal },
   )
 })
+
+it('fetches readiness for only the visible OLX catalog parts in one request', async () => {
+  const partIds = ['first', 'second']
+  const page = {
+    items: [
+      { partId: 'second', publicationState: 'draft', draftReadiness: 'ready' },
+    ],
+    page: 1,
+    hasMore: false,
+  }
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: page })
+  const signal = new AbortController().signal
+  const result = await olxLiveApi.localAdverts(1, 'seller', { partIds, signal })
+  expect(get).toHaveBeenCalledTimes(1)
+  expect(get).toHaveBeenCalledWith('/integrations/olx/live/adverts/local', {
+    signal,
+    params: { page: 1, expectedAccountId: 'seller', partIds },
+    paramsSerializer: { indexes: null },
+  })
+  expect(result.items[0]?.draftReadiness).toBe('ready')
+})

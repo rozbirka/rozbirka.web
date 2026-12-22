@@ -66,6 +66,7 @@ import {
   OlxBatchMaintenanceSheet,
   type OlxBatchMaintenanceMode,
 } from './OlxBatchMaintenanceSheet'
+import { OlxDraftStatus } from './OlxDraftStatus'
 import { OlxBatchSheet, type OlxBatchPart } from './OlxBatchSheet'
 import { olxBatchMessages } from './olx-batch-messages'
 import {
@@ -146,6 +147,12 @@ function WorkspaceStatus({ row }: { row: WorkspaceRow }) {
     observedStatus: advert?.status ?? null,
     revision: 'saved',
   })
+  if (!row.advert && row.part.draftReadiness)
+    return (
+      <span data-olx-cell="status">
+        <OlxDraftStatus draft={row.part} />
+      </span>
+    )
   const excluded = part?.excluded === true
   return (
     <span data-olx-cell="status">

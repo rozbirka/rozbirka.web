@@ -93,6 +93,7 @@ export function OlxPublicationActions({
   editor?: {
     content: OlxPrepareContent
     preview: OlxPreview | null
+    blockedPhotos: boolean
     canEdit: boolean
     blocked: boolean
     actionsTarget: HTMLDivElement | null
@@ -103,7 +104,7 @@ export function OlxPublicationActions({
   result?: {
     title: string | null
     category: string | undefined
-    onEditDescription?: () => void
+    onEditAdvert?: () => void
     partHref: string | null
     actionsTarget: HTMLDivElement | null
   } | null
@@ -131,7 +132,7 @@ export function OlxPublicationActions({
   const fmt = useFormat()
   const { content, preview, canEdit, blocked } = editor ?? {}
   const showingResult = Boolean(result)
-  const editingDescription = !showingResult && Boolean(editor?.onShowStatus)
+  const editingAdvert = !showingResult && Boolean(editor?.onShowStatus)
   const [pendingAction, setPendingAction] = useState<
     PublicationAction | 'check' | null
   >(null)
@@ -294,9 +295,13 @@ export function OlxPublicationActions({
       publication,
       !partPage && Boolean(editor) && !showingResult,
     )
+  const rejectedUpdate =
+    canSeeDiagnostics &&
+    publication.error === 'OLX_WRITE_REJECTED' &&
+    state === 'linked' &&
+    !publication.removeRequested
   const showInlineIssues =
-    editor != null &&
-    (partPage != null || (!showingResult && !editingDescription))
+    editor != null && (partPage != null || (!showingResult && !editingAdvert))
   const generalReasons =
     canSeeDiagnostics && publication.error === 'OLX_WRITE_REJECTED'
       ? (publication.errorFields ?? []).flatMap((issue) => {
@@ -314,7 +319,7 @@ export function OlxPublicationActions({
           const label = olxProviderFieldLabel(field)
           if (!label) return []
           return [
-            reason && !showInlineIssues
+            reason && (!showInlineIssues || rejectedUpdate)
               ? `${t(label)} · ${t(reason)}`
               : t(label),
           ]
@@ -322,17 +327,42 @@ export function OlxPublicationActions({
       ),
     ),
   ]
-  const failure = generalReasons.length
-    ? generalReasons.join(' ')
-    : publication.error
-      ? t(
-          !canSeeDiagnostics && publication.error !== 'OLX_PAYMENT_REQUIRED'
-            ? 'diagnosticsRestricted'
-            : publication.error === 'OLX_WRITE_REJECTED' && issues.length > 0
-              ? 'providerRejectedWithFields'
-              : (olxPublicationFailures[publication.error] ?? 'syncError'),
-        )
-      : null
+  const failure = rejectedUpdate
+    ? t(providerStatus === 'active' ? 'updateRejectedActive' : 'updateRejected')
+    : generalReasons.length
+      ? generalReasons.join(' ')
+      : publication.error
+        ? t(
+            !canSeeDiagnostics && publication.error !== 'OLX_PAYMENT_REQUIRED'
+              ? 'diagnosticsRestricted'
+              : publication.error === 'OLX_WRITE_REJECTED' && issues.length > 0
+                ? 'providerRejectedWithFields'
+                : (olxPublicationFailures[publication.error] ?? 'syncError'),
+          )
+        : null
+  const failureNotice = failure && (
+    <Notice tone="danger" block role="alert">
+      <p className="m-0">{failure}</p>
+      {rejectedUpdate && generalReasons.length > 0 && (
+        <p className="m-0 mt-1">{generalReasons.join(' ')}</p>
+      )}
+      {rejectedUpdate && !generalReasons.length && !issues.length && (
+        <>
+          <p className="m-0 mt-1">{t('rejectionUnknown')}</p>
+          {editor?.blockedPhotos && (
+            <p className="m-0 mt-1">{t('checkPartPhotos')}</p>
+          )}
+        </>
+      )}
+      {issues.length > 0 && (
+        <ul className="m-0 mt-1 list-disc pl-5">
+          {issues.map((issue) => (
+            <li key={issue}>{issue}</li>
+          ))}
+        </ul>
+      )}
+    </Notice>
+  )
   const hasModerationIssue = [
     'moderated',
     'blocked',
@@ -371,15 +401,18 @@ export function OlxPublicationActions({
       ]}
     />
   )
-  const editButton = !editor && onOpenEditor && canSave && (
-    <Button
-      variant={editable ? 'primary' : 'ghost'}
-      disabled={busy}
-      onClick={onOpenEditor}
-    >
-      {t(editable ? 'openPublish' : 'editDescription')}
-    </Button>
-  )
+  const editButton = !editor &&
+    onOpenEditor &&
+    (editable ||
+      (contentEditable && partAvailable && publication.canWrite)) && (
+      <Button
+        variant={editable ? 'primary' : 'ghost'}
+        disabled={busy}
+        onClick={onOpenEditor}
+      >
+        {t(editable ? 'openPublish' : 'editAdvert')}
+      </Button>
+    )
   const refreshButton = state !== 'deleted' &&
     (!editable || Boolean(error) || Boolean(publication.revision)) && (
       <Button
@@ -406,7 +439,7 @@ export function OlxPublicationActions({
   )
   const saveButton = canSave && canEdit && (
     <Button
-      variant={partPage || editingDescription ? 'primary' : 'ghost'}
+      variant={partPage || editingAdvert ? 'primary' : 'ghost'}
       disabled={busy || blocked}
       onClick={() => void run('save')}
     >
@@ -429,7 +462,7 @@ export function OlxPublicationActions({
     partAvailable && publication.requiresManualRestore
   const actions = showingResult ? (
     openButton
-  ) : editingDescription ? (
+  ) : editingAdvert ? (
     <>
       <Button disabled={busy} onClick={editor?.onShowStatus}>
         {t('backToStatus')}
@@ -475,7 +508,7 @@ export function OlxPublicationActions({
 
   const publicationBadge =
     !showingResult &&
-    !editingDescription &&
+    !editingAdvert &&
     !emptyDetails &&
     (!showFacts || providerLabel !== label) ? (
       <div role="status" className="flex flex-wrap items-center gap-2">
@@ -678,18 +711,8 @@ export function OlxPublicationActions({
                 issues.length > 0 &&
                 !generalReasons.length
               ) &&
-              (!payment || publication.error !== 'OLX_PAYMENT_REQUIRED') && (
-                <Notice tone="danger" role="alert" block>
-                  {failure}
-                  {issues.length > 0 && (
-                    <ul className="m-0 mt-1 list-disc pl-5">
-                      {issues.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
-                    </ul>
-                  )}
-                </Notice>
-              )}
+              (!payment || publication.error !== 'OLX_PAYMENT_REQUIRED') &&
+              failureNotice}
             {actionError}
             {saved === JSON.stringify(content) && canSave && (
               <Notice tone="ok">
@@ -861,9 +884,9 @@ export function OlxPublicationActions({
             {actionError}
             <div className="rz-btn-row empty:hidden">
               {refreshButton}
-              {canEdit && contentEditable && result.onEditDescription && (
-                <Button disabled={busy} onClick={result.onEditDescription}>
-                  {t('editDescription')}
+              {canEdit && contentEditable && result.onEditAdvert && (
+                <Button disabled={busy} onClick={result.onEditAdvert}>
+                  {t('editAdvert')}
                 </Button>
               )}
               {result.partHref && (
@@ -936,7 +959,7 @@ export function OlxPublicationActions({
       {showFacts && !failure && contentEditable && (
         <p className="rz-caption m-0">{t('linkedHint')}</p>
       )}
-      {!showingResult && !editingDescription && !showFacts && checkedAt && (
+      {!showingResult && !editingAdvert && !showFacts && checkedAt && (
         <p className="rz-dim m-0">{tl('checked', { date: checkedAt })}</p>
       )}
       {(state === 'unknown' ||
@@ -959,23 +982,16 @@ export function OlxPublicationActions({
           <p className="m-0 mt-1 break-words">{moderationCause}</p>
         </Notice>
       )}
-      {editable && !publication.canWrite && <Notice>{t('noWrite')}</Notice>}
-      {editor && !canEdit && canSave && <Notice>{t('noEdit')}</Notice>}
+      {canSave && !publication.canWrite && <Notice>{t('noWrite')}</Notice>}
+      {editor &&
+        !canEdit &&
+        (editable || (contentEditable && publication.canWrite)) && (
+          <Notice>{t('noEdit')}</Notice>
+        )}
       {!showingResult && requiresManualRestore && (
         <Notice tone="warn">{t('manualRestoreHint')}</Notice>
       )}
-      {failure && (!hasModerationIssue || canSeeDiagnostics) && (
-        <Notice tone="danger" block role="alert">
-          <p className="m-0">{failure}</p>
-          {issues.length > 0 && (
-            <ul className="m-0 mt-1 list-disc pl-5">
-              {issues.map((issue) => (
-                <li key={issue}>{issue}</li>
-              ))}
-            </ul>
-          )}
-        </Notice>
-      )}
+      {(!hasModerationIssue || canSeeDiagnostics) && failureNotice}
       {!showingResult && actionError}
       {editor && saved === JSON.stringify(content) && canSave && (
         <Notice tone="ok">

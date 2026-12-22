@@ -585,6 +585,76 @@ function choosePartToPrepare() {
   )
 }
 
+function savedDraft() {
+  api.publication.mockResolvedValue({
+    partId: part.partId,
+    revision: 'saved',
+    state: 'draft',
+    canWrite: true,
+    content: {
+      ...emptyOlxContent,
+      categoryId: 2544,
+      categoryConfirmed: true,
+      attributes: { state: ['used'] },
+      cityId: 1,
+      contactName: 'Продавець',
+      advertiserType: 'business',
+      publicDescription: 'Опис запчастини. '.repeat(8),
+    },
+  })
+  api.city.mockResolvedValue({ id: 1, name: 'Київ' })
+  api.districts.mockResolvedValue([])
+}
+
+it('checks the OLX draft automatically and replaces the result after editing without submitting', async () => {
+  savedDraft()
+  api.preview.mockResolvedValueOnce({ part, category: null, issues: [] })
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const description = await screen.findByRole('textbox', {
+    name: 'Публічний опис',
+  })
+  expect(await screen.findByText('Структурна перевірка пройшла')).toBeVisible()
+  fireEvent.change(description, {
+    target: { value: 'Зміна опису. '.repeat(9) },
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2))
+  expect(api.preview.mock.calls[1]?.[1]).toMatchObject({
+    publicDescription: 'Зміна опису. '.repeat(9),
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  expect(api.saveDraft).not.toHaveBeenCalled()
+  expect(api.publish).not.toHaveBeenCalled()
+})
+
+it('ignores a delayed successful check after the OLX draft is changed', async () => {
+  savedDraft()
+  let finish!: (value: unknown) => void
+  api.preview.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  render(<OlxLiveWorkspace canReadParts canEditParts />)
+  choosePartToPrepare()
+  const description = await screen.findByRole('textbox', {
+    name: 'Публічний опис',
+  })
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(1))
+  fireEvent.change(description, { target: { value: 'Новий опис. '.repeat(9) } })
+  expect(api.preview.mock.calls[0]?.[2]).toMatchObject({
+    signal: { aborted: true },
+  })
+  await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2))
+  await act(async () => {
+    finish({ part, category: null, issues: [] })
+    await Promise.resolve()
+  })
+  expect(screen.queryByText('Структурна перевірка пройшла')).toBeNull()
+  expect(api.publish).not.toHaveBeenCalled()
+})
+
 it('fills an editable OLX description from actual part fields and verified fitment', async () => {
   coreParts.get.mockResolvedValue({
     name: part.title,
@@ -727,8 +797,11 @@ it('replaces saved free-text compatibility with a model from the catalogue', asy
   fireEvent.click(
     await screen.findByRole('option', { name: catalogueVehicle.label }),
   )
-  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
-  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
+  expect(field).toHaveTextContent(catalogueVehicle.label)
+  expect(
+    screen.getByRole('button', { name: 'Видалити Volkswagen ID.4' }),
+  ).toBeVisible()
   expect(preview).toBeEnabled()
   fireEvent.click(preview)
   await waitFor(() =>
@@ -803,7 +876,7 @@ it('filters by exact catalogue make and submits only supported category codes', 
       expect.anything(),
     )
     fireEvent.click(within(list).getByRole('option', { name: vehicle.label }))
-    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
   }
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await waitFor(() =>
@@ -854,7 +927,8 @@ it('toggles multiple generations without closing the model picker or losing the 
   fireEvent.click(other)
   expect(first).toHaveAttribute('aria-selected', 'true')
   expect(other).toHaveAttribute('aria-selected', 'true')
-  expect(picker).toHaveTextContent('Вибрано авто · 2')
+  expect(picker).toHaveTextContent('Оберіть зі списку')
+  expect(screen.queryByRole('list', { name: 'Модель та покоління' })).toBeNull()
   fireEvent.click(first)
   expect(first).toHaveAttribute('aria-selected', 'false')
   expect(other).toHaveAttribute('aria-selected', 'true')
@@ -863,9 +937,17 @@ it('toggles multiple generations without closing the model picker or losing the 
   expect(search).toHaveValue('Model')
   fireEvent.click(first)
   fireEvent.click(other)
-  fireEvent.keyDown(search, { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
   expect(screen.queryByRole('listbox')).toBeNull()
   expect(picker).toHaveFocus()
+  expect(picker).toHaveTextContent('Model Y, Model 3')
+  fireEvent.click(picker)
+  fireEvent.click(await screen.findByRole('option', { name: tesla.label }))
+  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+  expect(picker).toHaveTextContent('Model Y, Model 3')
+  expect(
+    screen.getByRole('button', { name: 'Видалити Tesla Model Y' }),
+  ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await waitFor(() =>
     expect(api.preview.mock.calls[0]?.[1]).toMatchObject({
@@ -906,7 +988,10 @@ it('filters by one brand without losing selected vehicles when switching or clos
   const selectedVehicles = screen.getByRole('list', {
     name: 'Модель та покоління',
   })
-  expect(vehicleFields).not.toContainElement(selectedVehicles)
+  expect(model.closest('[data-olx-field]')).toContainElement(selectedVehicles)
+  expect(brand.closest('[data-olx-field]')).not.toContainElement(
+    selectedVehicles,
+  )
   expect(selectedVehicles).toHaveTextContent(tesla.label)
   expect(vehicleFields).not.toContainElement(
     screen.getByRole('textbox', { name: 'OEM-код' }),
@@ -926,17 +1011,18 @@ it('filters by one brand without losing selected vehicles when switching or clos
   fireEvent.click(await screen.findByRole('option', { name: 'Audi' }))
   expect(brand).toHaveTextContent('Audi')
   expect(brand).not.toHaveTextContent('Tesla')
-  expect(screen.getByText(tesla.label)).toBeVisible()
+  expect(within(selectedVehicles).getByText(tesla.label)).toBeVisible()
   expect(screen.queryByRole('button', { name: 'За OEM-кодом' })).toBeNull()
   const add = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Модель та покоління' }))
   add()
   fireEvent.keyDown(await screen.findByRole('searchbox'), { key: 'Escape' })
-  expect(screen.getByText(tesla.label)).toBeVisible()
+  expect(within(selectedVehicles).getByText(tesla.label)).toBeVisible()
   add()
   const match = await screen.findByRole('option', { name: audi.label })
   expect(screen.queryByRole('option', { name: tesla.label })).toBeNull()
   fireEvent.click(match)
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
   fireEvent.click(brand)
   fireEvent.click(await screen.findByRole('option', { name: '—' }))
   expect(within(selectedVehicles).getByText(tesla.label)).toBeVisible()
@@ -953,7 +1039,9 @@ it('filters by one brand without losing selected vehicles when switching or clos
   fireEvent.click(
     screen.getByRole('button', { name: 'Видалити Tesla Model Y' }),
   )
-  expect(screen.getByText(audi.label)).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Видалити Audi A3 Limousine' }),
+  ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити дані' }))
   await waitFor(() =>
     expect(api.preview.mock.calls[1]?.[1]).toMatchObject({
@@ -987,12 +1075,21 @@ it('retains multiple makes on batch autofill and when reopening a draft', async 
   })
   render(<OlxLiveWorkspace canReadParts canEditParts />)
   choosePartToPrepare()
-  expect(await screen.findByText(tesla.label)).toBeVisible()
-  expect(screen.getByText(audi.label)).toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: 'Видалити Tesla Model Y' }),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Видалити Audi A3 Limousine' }),
+  ).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Модель та покоління' }),
   ).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Перевірити дані' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Очистити список' }))
+  expect(screen.queryByRole('list', { name: 'Модель та покоління' })).toBeNull()
+  expect(
+    screen.getByRole('button', { name: 'Модель та покоління' }),
+  ).toHaveTextContent('Оберіть зі списку')
 })
 
 it('limits batch autofill to one brand already chosen for the draft', async () => {
@@ -1055,7 +1152,9 @@ it('lists all suggested models, removes one and adds it back by model name', asy
     await screen.findByRole('button', { name: 'Видалити Volkswagen Golf VII' }),
   )
   expect(screen.queryByText(anotherVehicle.label)).toBeNull()
-  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Видалити Volkswagen ID.4' }),
+  ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Модель та покоління' }))
   fireEvent.change(await screen.findByRole('searchbox'), {
     target: { value: 'Golf VII' },
@@ -1063,6 +1162,7 @@ it('lists all suggested models, removes one and adds it back by model name', asy
   fireEvent.click(
     await screen.findByRole('option', { name: anotherVehicle.label }),
   )
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
   expect(api.compatibilityModels).toHaveBeenCalledWith(
     { q: 'Golf VII' },
     expect.anything(),
@@ -1129,7 +1229,9 @@ it('fills a fresh drawer like the part OLX page and keeps its defaults editable'
   const field = await screen.findByRole('button', {
     name: 'Модель та покоління',
   })
-  expect(screen.getByText(catalogueVehicle.label)).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Видалити Volkswagen ID.4' }),
+  ).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Підходить для авто' }),
   ).toHaveTextContent('Volkswagen')
@@ -1457,7 +1559,7 @@ it('recovers a lost publish response by reading saved state without sending anot
   expect(api.publication).toHaveBeenCalledTimes(2)
 })
 
-it('saves only the linked public description for synchronization without creating another advert', async () => {
+it('edits the linked advert with the same revision without creating another advert', async () => {
   const content = {
     publicDescription: 'a'.repeat(80),
     categoryId: 2544,
@@ -1474,7 +1576,7 @@ it('saves only the linked public description for synchronization without creatin
     revision: 'linked-revision',
     state: 'linked',
     advertId: '123',
-    observedStatus: 'active',
+    observedStatus: 'limited',
     error: null,
     removeRequested: false,
     content,
@@ -1487,24 +1589,36 @@ it('saves only the linked public description for synchronization without creatin
     ...linked,
     state: 'update_pending',
     revision: 'new-revision',
-    content: { ...content, publicDescription: 'b'.repeat(80) },
+    content: {
+      ...content,
+      contactName: 'Новий продавець',
+      publicDescription: 'b'.repeat(80),
+    },
   })
   render(<OlxLiveWorkspace canReadParts canEditParts />)
   choosePartToPrepare()
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Редагувати опис' }),
+    await screen.findByRole('button', { name: 'Редагувати оголошення' }),
   )
   const description = await screen.findByLabelText(/Публічний опис/)
   expect(description).toBeEnabled()
   expect(
-    screen.queryByRole('button', { name: /^Фари.*Запчастини/ }),
-  ).not.toBeInTheDocument()
+    await screen.findByRole('button', { name: 'Категорія OLX' }),
+  ).toBeEnabled()
+  expect(await screen.findByRole('button', { name: 'Стан' })).toBeEnabled()
+  fireEvent.change(screen.getByLabelText(/Ім’я контактної особи/), {
+    target: { value: 'Новий продавець' },
+  })
   fireEvent.change(description, { target: { value: 'b'.repeat(80) } })
   fireEvent.click(screen.getByRole('button', { name: 'Зберегти зміни' }))
   await waitFor(() =>
     expect(api.saveDraft).toHaveBeenCalledWith(
       'part-1',
-      { ...content, publicDescription: 'b'.repeat(80) },
+      {
+        ...content,
+        contactName: 'Новий продавець',
+        publicDescription: 'b'.repeat(80),
+      },
       'linked-revision',
       expect.anything(),
     ),

@@ -158,6 +158,11 @@ export const olxLiveMessages = defineMessageRows({
     'Back to page-by-page view',
     'Wróć do widoku stron',
   ],
+  draftCheckUnavailable: [
+    'Не вдалося перевірити',
+    'Check unavailable',
+    'Nie udało się sprawdzić',
+  ],
   advertLocalError: [
     'Не вдалося завантажити чернетки й виключені запчастини.',
     'Couldn’t load draft and excluded parts.',
@@ -593,11 +598,7 @@ export const olxLiveMessages = defineMessageRows({
     'Clear the list',
     'Wyczyść listę',
   ],
-  selectedVehicles: [
-    'Вибрано авто · {count}',
-    'Vehicles selected · {count}',
-    'Wybrane pojazdy · {count}',
-  ],
+  applyVehicles: ['Застосувати', 'Apply', 'Zastosuj'],
   removeVehicle: ['Видалити {name}', 'Remove {name}', 'Usuń {name}'],
   compatibilityVehicle: [
     'Модель та покоління',

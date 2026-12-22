@@ -471,6 +471,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     const one = (name: string) => searchParams.get(name)?.trim() ?? ''
     const status = one('status')
     return {
+      marketplace: one('marketplace') === 'olx' ? 'olx' : '',
       q: one('q'),
       status: partStatuses.has(status) ? status : '',
       condition: one('condition'),
@@ -499,6 +500,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     () => ({
       ...(filters.q ? { query: filters.q } : {}),
       ...(filters.status ? { statuses: [filters.status] } : {}),
+      ...(filters.marketplace === 'olx' ? { olxStatus: 'olx' as const } : {}),
       ...(filters.condition
         ? { conditions: [filters.condition as PartCondition] }
         : {}),
@@ -656,6 +658,8 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
     if (rawStatus !== null && !partStatuses.has(rawStatus))
       next.delete('status')
     next.delete('olx')
+    if (filters.marketplace) next.set('marketplace', filters.marketplace)
+    else next.delete('marketplace')
     const rawPage = searchParams.get('page')
     if (rawPage !== null && String(filters.page) !== rawPage)
       next.set('page', String(filters.page))
@@ -872,6 +876,7 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
       ['q', filters.q],
       ['status', filters.status],
       ['condition', filters.condition],
+      ['marketplace', filters.marketplace],
       ['origin', filters.origin],
       ['make', filters.makeId],
       ['model', filters.modelId],
@@ -1458,6 +1463,32 @@ export function PartsScreen({ definition }: CabinetModuleScreenProps) {
             ))}
           </div>
         </FilterPopover>
+
+        {(olxConnected || filters.marketplace) && (
+          <FilterPopover
+            label={to('marketplaces')}
+            placeholder={to('marketplaces')}
+            {...(filters.marketplace
+              ? {
+                  setKey: to('marketplaces'),
+                  setValue: 'OLX',
+                }
+              : {})}
+          >
+            <div className="grid gap-px p-1">
+              <FilterOption
+                active={!filters.marketplace}
+                label={t('all')}
+                onSelect={() => updateFilter('marketplace', '')}
+              />
+              <FilterOption
+                active={filters.marketplace === 'olx'}
+                label="OLX"
+                onSelect={() => updateFilter('marketplace', 'olx')}
+              />
+            </div>
+          </FilterPopover>
+        )}
 
         {activeFilters.length === 0 ? null : (
           <Button onClick={resetFilters} variant="quiet">

@@ -4,11 +4,12 @@ import {
   useId,
   useRef,
   type ReactNode,
+  type RefObject,
   type KeyboardEventHandler,
   type ComponentProps,
 } from 'react'
 import { Popover } from 'radix-ui'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, CircleX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Field } from './field'
 import { SearchInput } from './input'
@@ -35,6 +36,8 @@ interface SearchPickerProps {
   compact?: boolean
   /** Use a selection button, with the search field inside the open panel. */
   triggerLabel?: ReactNode
+  triggerRef?: RefObject<HTMLButtonElement | null>
+  clearSelection?: { label: string; onClear: () => void } | undefined
   triggerClassName?: string
   /** Optional selection affordance, e.g. a pencil for changing a customer. */
   triggerIcon?: ReactNode
@@ -67,6 +70,8 @@ export function SearchPicker({
   floating = false,
   compact = false,
   triggerLabel,
+  triggerRef,
+  clearSelection,
   triggerClassName,
   triggerIcon,
   searchable = true,
@@ -83,7 +88,8 @@ export function SearchPicker({
   const id = useId()
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const localTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = triggerRef ?? localTrigger
   const panel = useRef<HTMLDivElement>(null)
   const restoringFocus = useRef(false)
   const dropdown = triggerLabel !== undefined
@@ -246,6 +252,7 @@ export function SearchPicker({
           className={cn(
             'rz-select flex min-w-0 items-center justify-between gap-2 pr-2.5 text-left focus:border-app-muted focus:shadow-none',
             compact ? 'h-control' : 'h-control-lg',
+            clearSelection && 'pr-[var(--rz-control-h-lg)]',
             triggerClassName,
           )}
           disabled={disabled}
@@ -253,15 +260,32 @@ export function SearchPicker({
           type="button"
         >
           <span className="min-w-0 truncate">{triggerLabel}</span>
-          {triggerIcon ?? (
-            <ChevronDown
-              aria-hidden
-              className="text-app-muted size-4 shrink-0"
-            />
-          )}
+          {clearSelection
+            ? null
+            : (triggerIcon ?? (
+                <ChevronDown
+                  aria-hidden
+                  className="text-app-muted size-4 shrink-0"
+                />
+              ))}
         </DropdownTrigger>
       ) : (
         search
+      )}
+      {dropdown && clearSelection && (
+        <button
+          type="button"
+          className="absolute inset-y-0 right-0 grid h-full aspect-square cursor-pointer place-items-center rounded-control text-app-muted hover:text-app-strong disabled:cursor-default"
+          aria-label={clearSelection.label}
+          disabled={disabled}
+          onClick={() => {
+            if (visible) onOpenChange(false)
+            trigger.current?.focus()
+            clearSelection.onClear()
+          }}
+        >
+          <CircleX aria-hidden className="size-4" />
+        </button>
       )}
       {visible ? (
         floating ? (

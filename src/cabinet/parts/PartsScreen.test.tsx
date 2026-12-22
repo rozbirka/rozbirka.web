@@ -2344,6 +2344,57 @@ it('reads history payloads as facts and shows an order once', async () => {
   expect(within(sales).getAllByRole('link', { name: '№ 284' })).toHaveLength(1)
 })
 
+it('filters the whole stock and its counts by marketplace, keeps other filters and resets paging', async () => {
+  partMocks.search.mockResolvedValue({
+    items: [],
+    page: 1,
+    pageSize: 30,
+    total: 0,
+    totalPages: 0,
+    olxConnected: true,
+  })
+  render(
+    <MemoryRouter
+      initialEntries={[
+        '/app/yard/parts?condition=good&page=2&marketplace=attention',
+      ]}
+    >
+      <PartsScreen definition={partsDefinition as never} />
+      <LocationProbe />
+    </MemoryRouter>,
+  )
+  const trigger = await screen.findByRole('button', { name: 'Майданчики' })
+  const route = screen.getByLabelText('Поточний маршрут')
+  expect(route).not.toHaveTextContent('marketplace=')
+  expect(partMocks.search.mock.calls[0]?.[0]).not.toHaveProperty('olxStatus')
+  fireEvent.click(trigger)
+  const menu = within(screen.getByRole('dialog', { name: 'Майданчики' }))
+  expect(menu.getAllByRole('button')).toHaveLength(2)
+  const option = menu.getByRole('button', { name: 'OLX' })
+  fireEvent.click(option)
+  expect(option).toHaveAttribute('aria-pressed', 'true')
+  const filter = {
+    conditions: ['good'],
+    olxStatus: 'olx',
+    page: 1,
+    pageSize: 30,
+  }
+  expect(partMocks.search).toHaveBeenLastCalledWith(filter, expect.anything())
+  expect(partMocks.facets).toHaveBeenLastCalledWith(
+    filter,
+    expect.anything(),
+    expect.anything(),
+  )
+  expect(route).toHaveTextContent('marketplace=olx')
+  expect(route).not.toHaveTextContent('page=')
+  fireEvent.click(menu.getByRole('button', { name: 'Усі' }))
+  expect(route).toHaveTextContent('?condition=good')
+  expect(route).not.toHaveTextContent('marketplace=')
+  expect(partMocks.search.mock.calls.at(-1)?.[0]).not.toHaveProperty(
+    'olxStatus',
+  )
+})
+
 it('counts every filter value from the server and narrows the search by it', async () => {
   cabinetMock.snapshot.features.add(FEATURES.IntakeManagement)
   render(
@@ -5170,7 +5221,11 @@ it('selects every matching page and preserves the previous selection when the fi
   )
   olxMocks.publication.mockResolvedValue({ state: 'linked', advertId: '888' })
   render(
-    <MemoryRouter initialEntries={['/app/yard/parts?q=Фара&status=available']}>
+    <MemoryRouter
+      initialEntries={[
+        '/app/yard/parts?q=Фара&status=available&marketplace=olx',
+      ]}
+    >
       <PartsScreen definition={partsDefinition as never} />
     </MemoryRouter>,
   )
@@ -5192,7 +5247,13 @@ it('selects every matching page and preserves the previous selection when the fi
   await within(bulk).findByText('101', { selector: '.rz-bulk__count' })
   for (const page of [1, 2]) {
     expect(partMocks.search).toHaveBeenCalledWith(
-      { query: 'Фара', statuses: ['available'], page, pageSize: 100 },
+      {
+        query: 'Фара',
+        statuses: ['available'],
+        olxStatus: 'olx',
+        page,
+        pageSize: 100,
+      },
       expect.objectContaining({
         signal: expect.any(AbortSignal) as AbortSignal,
       }),
@@ -6588,7 +6649,9 @@ it.each([
     expect(
       page.getByRole('button', { name: 'Тип запчастини' }),
     ).toHaveTextContent(hasDraft || partType ? 'Аналог' : 'Оригінал')
-    expect(await page.findByText(vehicle.label)).toBeVisible()
+    expect(
+      await page.findByRole('button', { name: `Видалити ${vehicle.label}` }),
+    ).toBeVisible()
     const description =
       page.getByLabelText<HTMLTextAreaElement>(/Публічний опис/).value
     if (!hasDraft) {
@@ -6636,7 +6699,9 @@ it.each([
         page.getByRole('button', { name: 'Підходить для авто' }),
       )
       await userEvent.click(await screen.findByRole('option', { name: 'BMW' }))
-      expect(page.getByText(vehicle.label)).toBeVisible()
+      expect(
+        page.getByRole('button', { name: `Видалити ${vehicle.label}` }),
+      ).toBeVisible()
       olxMocks.compatibilityModels.mockResolvedValue([generation])
       await userEvent.click(
         page.getByRole('button', { name: 'Модель та покоління' }),
@@ -6647,8 +6712,11 @@ it.each([
       await userEvent.click(
         await screen.findByRole('option', { name: generation.label }),
       )
+      await userEvent.click(screen.getByRole('button', { name: 'Застосувати' }))
       expect(page.getByText(generation.label)).toBeVisible()
-      expect(page.getByText(vehicle.label)).toBeVisible()
+      expect(
+        page.getByRole('button', { name: `Видалити ${vehicle.label}` }),
+      ).toBeVisible()
       expect(
         page.getByRole('button', { name: 'Підходить для авто' }),
       ).toHaveTextContent('BMW')
@@ -6853,6 +6921,63 @@ it.each([
   },
 )
 
+it.each([
+  {
+    fields: ['images:image_unavailable'],
+    reason: 'OLX не зміг завантажити фото',
+  },
+  {
+    fields: ['advert:free_limit'],
+    reason: 'Вичерпано ліміт безкоштовних оголошень OLX',
+  },
+  { fields: ['description:contact_links'], reason: 'Приберіть посилання' },
+  { fields: [], reason: 'Причину не вдалося визначити' },
+])(
+  'distinguishes active status from a rejected update with $fields',
+  async ({ fields, reason }) => {
+    cabinetMock.snapshot.permissions.add('olx.publications.manage')
+    cabinetMock.snapshot.permissions.add('olx.integration.manage')
+    olxMocks.connection.mockResolvedValue(connectedOlx)
+    olxMocks.categories.mockResolvedValue([])
+    olxMocks.preparation.mockResolvedValue({
+      part: {
+        title: 'Фара тестова',
+        status: 'available',
+        photos: ['https://images.example.test/broken.jpg'],
+      },
+      suggestions: [],
+    })
+    olxMocks.publication.mockResolvedValue({
+      state: 'linked',
+      advertId: '123',
+      observedStatus: 'active',
+      error: 'OLX_WRITE_REJECTED',
+      errorFields: fields,
+      canWrite: true,
+    })
+    const card = await openOlxDetails()
+    const status = within(
+      await card.findByRole('region', { name: 'Статус оголошення OLX' }),
+    )
+    expect(status.getByText('Активне')).toBeVisible()
+    const alert = status
+      .getByText('Оголошення активне, але OLX відхилив останні зміни.')
+      .closest('[role="alert"]')
+    expect(alert).toHaveTextContent(reason)
+    fireEvent.error(await card.findByAltText('Фара тестова'))
+    if (fields.length) {
+      expect(alert).not.toHaveTextContent('Причину не вдалося визначити')
+      expect(alert).not.toHaveTextContent(
+        'У картці запчастини не завантажилися',
+      )
+    } else {
+      expect(alert).toHaveTextContent('У картці запчастини не завантажилися')
+      expect(alert).not.toHaveTextContent('OLX не зміг завантажити фото')
+    }
+    expect(olxMocks.publish).not.toHaveBeenCalled()
+  },
+)
+
 it('shows moderation and validation reasons and refreshes payment status on demand', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   cabinetMock.snapshot.permissions.add('olx.integration.manage')
@@ -6879,10 +7004,14 @@ it('shows moderation and validation reasons and refreshes payment status on dema
   expect(
     card.getByText('OLX просить вибрати правильну категорію.'),
   ).toBeVisible()
-  expect(card.getByRole('listitem')).toHaveTextContent('Фото')
+  expect(card.getByText('Фото', { selector: 'li' })).toBeVisible()
   expect(olxMocks.refreshPublication).not.toHaveBeenCalled()
   await userEvent.click(card.getByRole('button', { name: 'Оновити статус' }))
   expect(await card.findByText(/Оплатити можна в кабінеті OLX/)).toBeVisible()
+  expect(
+    await card.findByRole('button', { name: 'Категорія OLX' }),
+  ).toBeEnabled()
+  expect(card.getByLabelText(/Ім’я контактної особи/)).toBeEnabled()
   expect(
     card.queryByText('OLX просить вибрати правильну категорію.'),
   ).toBeNull()
@@ -7012,7 +7141,9 @@ it('refreshes the linked advert explicitly and uses its withdrawal confirmation 
     'href',
     linked.url,
   )
-  expect(card.queryByRole('button', { name: 'Редагувати опис' })).toBeNull()
+  expect(
+    card.queryByRole('button', { name: 'Редагувати оголошення' }),
+  ).toBeNull()
   expect(olxMocks.refreshPublication).not.toHaveBeenCalled()
   const refresh = status.getByRole('button', { name: 'Оновити статус' })
   await userEvent.click(refresh)
