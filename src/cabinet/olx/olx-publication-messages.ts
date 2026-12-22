@@ -71,6 +71,26 @@ export const olxPublicationMessages = defineMessageRows({
     'Correct the part details or public description and retry the update.',
     'Popraw dane części lub opis publiczny i ponów aktualizację.',
   ],
+  updateRejectedActive: [
+    'Оголошення активне, але OLX відхилив останні зміни.',
+    'The advert is active, but OLX rejected the latest changes.',
+    'Ogłoszenie jest aktywne, ale OLX odrzucił ostatnie zmiany.',
+  ],
+  updateRejected: [
+    'OLX відхилив оновлення оголошення.',
+    'OLX rejected the advert update.',
+    'OLX odrzucił aktualizację ogłoszenia.',
+  ],
+  rejectionUnknown: [
+    'Причину не вдалося визначити. Перевірте повідомлення в кабінеті OLX.',
+    'The reason is unknown. Check the messages in your OLX account.',
+    'Nie udało się ustalić przyczyny. Sprawdź wiadomości na koncie OLX.',
+  ],
+  checkPartPhotos: [
+    'У картці запчастини не завантажилися деякі фото. Перевірте їх перед повторним оновленням.',
+    'Some photos in the part record did not load. Check them before updating again.',
+    'Nie udało się wczytać części zdjęć na karcie części. Sprawdź je przed ponowną aktualizacją.',
+  ],
   providerRejected: [
     'OLX відхилив запит. Перевірте дані оголошення або повідомлення в кабінеті OLX.',
     'OLX rejected the request. Check the advert details or the message in your OLX account.',
@@ -373,7 +393,7 @@ export const olxPublicationMessages = defineMessageRows({
     'Prepare advert',
     'Przygotuj ogłoszenie',
   ],
-  editDescription: ['Редагувати опис', 'Edit description', 'Edytuj opis'],
+  editAdvert: ['Редагувати оголошення', 'Edit advert', 'Edytuj ogłoszenie'],
   refreshStatus: ['Оновити статус', 'Refresh status', 'Odśwież status'],
   openPublish: ['Опублікувати', 'Publish', 'Opublikuj'],
   listingTitle: ['Оголошення OLX', 'OLX advert', 'Ogłoszenie OLX'],

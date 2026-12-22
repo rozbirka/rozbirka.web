@@ -5333,7 +5333,7 @@ test('OLX adverts load an account search and manage selected listings', async ({
   expect(exclusions).toBe(1)
 })
 
-test('OLX listing settings work and the parts list hides OLX statuses', async ({
+test('OLX listing settings and marketplace filters work without per-part requests', async ({
   page,
 }) => {
   await installCabinetApiBoundary(page, { olxAlpha: true })
@@ -5439,7 +5439,7 @@ test('OLX listing settings work and the parts list hides OLX statuses', async ({
     const path = new URL(request.url()).pathname
     if (path.startsWith('/api/v1/integrations/olx/')) olxRequests.push(path)
   })
-  await page.goto('/app/koval/parts?olx=attention')
+  await page.goto('/app/koval/parts')
   const connectionRead = '/api/v1/integrations/olx/connection'
   await expect.poll(() => olxRequests).toEqual([connectionRead])
   const part = page.getByRole('row', { name: /Фара для перевірки статусу/ })
@@ -5447,10 +5447,17 @@ test('OLX listing settings work and the parts list hides OLX statuses', async ({
   await expect(part.getByText('OEM-123')).toBeVisible()
   await expect(part).not.toContainText('OLX')
   await expect(part.getByTitle(/^OLX/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Майданчики' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Майданчики' }).click()
+  const filters = page.getByRole('dialog', { name: 'Майданчики' })
+  await expect(filters.getByRole('button')).toHaveText(['Усі', 'OLX'])
+  await filters.getByRole('button', { name: 'OLX', exact: true }).click()
+  await expect(page).toHaveURL(/\/parts\?marketplace=olx$/)
+  await expect.poll(() => searches.at(-1)?.olxStatus).toBe('olx')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Скинути фільтри' }).click()
   await expect(page).toHaveURL(/\/parts$/)
-  expect(searches.length).toBeGreaterThan(0)
-  expect(searches.every((search) => !('olxStatus' in search))).toBe(true)
+  await expect.poll(() => searches.at(-1)?.olxStatus).toBeUndefined()
+  await expect(page.getByRole('button', { name: 'Майданчики' })).toBeVisible()
   expect(olxRequests).toEqual([connectionRead])
 })
 
@@ -8490,6 +8497,17 @@ for (const { writeAccess, partCard, linkExisting } of [
           revision: '33333333-3333-3333-3333-333333333333',
           state: 'update_pending',
           advertId: '123',
+          content: {
+            publicDescription: 'Опис оголошення з OLX. '.repeat(5),
+            categoryId: 2544,
+            categoryConfirmed: true,
+            attributes: { state: ['used'] },
+            advertiserType: 'business',
+            contactName: 'Synthetic seller',
+            contactPhone: '',
+            cityId: 1,
+            districtId: null,
+          },
           observedStatus: 'new',
           url: 'https://www.olx.ua/d/uk/obyavlenie/test-123.html',
           canLinkExisting: false,
@@ -8841,6 +8859,13 @@ for (const { writeAccess, partCard, linkExisting } of [
           creates: 0,
           refreshes: 0,
         })
+        publication = {
+          ...publication,
+          state: 'linked',
+          observedStatus: 'active',
+          error: 'OLX_WRITE_REJECTED',
+          errorFields: ['images:image_unavailable'],
+        }
         await page.goto('/app/koval/olx')
         const row = page.getByRole('row', { name: /Фара тестова/ })
         await expect(row).toContainText(/1\s200,00\sUAH/)
@@ -8879,9 +8904,23 @@ for (const { writeAccess, partCard, linkExisting } of [
         await advertSheet
           .getByRole('button', { name: 'Спробувати ще раз' })
           .click()
+        await expect(
+          advertSheet.getByText(
+            'Оголошення активне, але OLX відхилив останні зміни.',
+          ),
+        ).toBeVisible()
+        await expect(
+          advertSheet.getByText(/OLX не зміг завантажити фото/),
+        ).toBeVisible()
         await advertSheet
-          .getByRole('button', { name: 'Редагувати опис' })
+          .getByRole('button', { name: 'Редагувати оголошення' })
           .click()
+        await expect(
+          advertSheet.getByRole('button', { name: 'Категорія OLX' }),
+        ).toBeEnabled()
+        await advertSheet
+          .getByRole('textbox', { name: 'Ім’я контактної особи' })
+          .fill('Updated seller')
         const description =
           'Опис оголошення, відредагований зі списку OLX. '.repeat(3)
         await advertSheet
@@ -8895,7 +8934,10 @@ for (const { writeAccess, partCard, linkExisting } of [
         ).toBeVisible()
         expect(publication.content).toMatchObject({
           publicDescription: description,
+          contactName: 'Updated seller',
+          attributes: { state: ['used'] },
         })
+        expect(creates).toBe(0)
         await advertSheet
           .getByRole('button', { name: 'Інші дії з оголошенням OLX' })
           .click()
@@ -9215,9 +9257,22 @@ for (const { writeAccess, partCard, linkExisting } of [
       })
       await modelOption.click()
       await expect(modelOption).toHaveAttribute('aria-selected', 'true')
-      await page.keyboard.press('Escape')
-      await expect(compatibility).toHaveText('Вибрано авто · 1')
-      await expect(sheet.getByText(catalogueVehicle.label)).toBeVisible()
+      await page
+        .getByRole('button', { name: 'Застосувати', exact: true })
+        .click()
+      await expect(compatibility).toHaveText(catalogueVehicle.label)
+      const models = sheet.getByRole('list', { name: 'Модель та покоління' })
+      await expect(models).toBeVisible()
+      const fieldBox = await compatibility.boundingBox()
+      const listBox = await models.boundingBox()
+      expect(listBox!.x).toBeCloseTo(fieldBox!.x, 0)
+      expect(listBox!.width).toBeCloseTo(fieldBox!.width, 0)
+      expect(listBox!.y).toBeGreaterThanOrEqual(fieldBox!.y + fieldBox!.height)
+      await expect(
+        sheet.getByRole('button', {
+          name: `Видалити ${catalogueVehicle.label}`,
+        }),
+      ).toBeVisible()
     }
     const publicDescription = sheet.getByRole('textbox', {
       name: 'Публічний опис',
@@ -9391,7 +9446,9 @@ for (const { writeAccess, partCard, linkExisting } of [
       ).toBeVisible()
       expect(creates).toBe(editsPrice ? 2 : 1)
       if (!partCard)
-        await sheet.getByRole('button', { name: 'Редагувати опис' }).click()
+        await sheet
+          .getByRole('button', { name: 'Редагувати оголошення' })
+          .click()
       const changedDescription = 'Оновлений публічний опис запчастини. '.repeat(
         4,
       )

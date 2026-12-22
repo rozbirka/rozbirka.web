@@ -593,11 +593,7 @@ export const olxLiveMessages = defineMessageRows({
     'Clear the list',
     'Wyczyść listę',
   ],
-  selectedVehicles: [
-    'Вибрано авто · {count}',
-    'Vehicles selected · {count}',
-    'Wybrane pojazdy · {count}',
-  ],
+  applyVehicles: ['Застосувати', 'Apply', 'Zastosuj'],
   removeVehicle: ['Видалити {name}', 'Remove {name}', 'Usuń {name}'],
   compatibilityVehicle: [
     'Модель та покоління',

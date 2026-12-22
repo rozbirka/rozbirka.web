@@ -56,10 +56,7 @@ import { tenantRequestScope } from '../tenant-request-scope'
 import { olxBatchMessages } from './olx-batch-messages'
 import { OlxAttributeField } from './OlxAttributeField'
 import { OlxCityPicker } from './OlxCityPicker'
-import {
-  OlxCompatibilityList,
-  OlxCompatibilityPicker,
-} from './OlxCompatibilityPicker'
+import { OlxCompatibilityPicker } from './OlxCompatibilityPicker'
 import { olxCityLabel } from './olx-city-label'
 import {
   maxDescriptionLength,
@@ -463,7 +460,7 @@ export function OlxPreparationPanel({
         setCity(null)
         if (resumable && restoredDraft.city?.id === cityId) {
           setCity(restoredDraft.city)
-        } else if (cityId && (fullPage || !savedPublication.advertId)) {
+        } else if (cityId) {
           const request = new AbortController()
           initialCityRequest.current = request
           const signal = AbortSignal.any([controller.signal, request.signal])
@@ -499,11 +496,12 @@ export function OlxPreparationPanel({
     onPublicationChange,
     restoredDraft,
     repairing,
+    setMakeFilter,
   ])
   useEffect(() => {
     if (
       catalogueStatus !== 'ready' ||
-      (!fullPage && hasPublicationResult) ||
+      (!fullPage && showResult) ||
       !content.categoryId
     )
       return
@@ -570,7 +568,7 @@ export function OlxPreparationPanel({
     loaded,
     restoredDraft,
     publication?.advertId,
-    hasPublicationResult,
+    showResult,
     fullPage,
   ])
   useEffect(() => {
@@ -947,13 +945,16 @@ export function OlxPreparationPanel({
     (fullPage || partAvailable) &&
     publication !== null &&
     canPrepareOlxDraft(publication)
-  const canEditLinkedDescription =
+  const canEditLinked =
     canEdit &&
     partAvailable &&
     publication !== null &&
+    Boolean(publication.advertId) &&
+    publication.canWrite &&
     ['linked', 'update_pending'].includes(publication.state) &&
     !publication.removeRequested
-  const canEditPartData = !repair && canEditDraft && partAvailable
+  const canEditContent = canEditDraft || canEditLinked
+  const canEditPartData = !repair && canEditContent && partAvailable
   const repairAvailable =
     publication != null &&
     canPrepareOlxDraft(publication) &&
@@ -961,7 +962,7 @@ export function OlxPreparationPanel({
     publication.revision != null &&
     !publication.excluded &&
     part.status === 'available'
-  const detailsDisabled = busy || !canEditDraft
+  const detailsDisabled = busy || !canEditContent
   const canFillDescription =
     !repair && canEditDraft && !usesCoreDescription && !descriptionValue.trim()
 
@@ -1010,7 +1011,7 @@ export function OlxPreparationPanel({
     }
   }
   const remaining: { field: string; label: string }[] = []
-  if (canEditDraft) {
+  if (canEditContent && (fullPage || !showResult)) {
     if (canEditPartData && nameIssue)
       remaining.push({ field: 'name', label: t('reviewTitle') })
     if (!content.categoryId || !content.categoryConfirmed)
@@ -1190,11 +1191,7 @@ export function OlxPreparationPanel({
     >
       <TextArea
         ref={descriptionInput}
-        disabled={
-          busy ||
-          (!canEditDraft && !canEditLinkedDescription) ||
-          publication?.removeRequested
-        }
+        disabled={busy || !canEditContent || publication?.removeRequested}
         rows={useColumns ? 4 : 5}
         maxLength={maxDescriptionLength}
         readOnly={usesCoreDescription}
@@ -1339,6 +1336,8 @@ export function OlxPreparationPanel({
       >
         {attribute === modelAttribute ? (
           <OlxCompatibilityPicker
+            onResolve={setKnownVehicles}
+            known={knownVehicles}
             brand={brandAttribute}
             brandCode={brandCode}
             make={makes.make}
@@ -1534,15 +1533,6 @@ export function OlxPreparationPanel({
               }
               return renderAttribute(attribute)
             })}
-            {hasVehiclePicker && (
-              <OlxCompatibilityList
-                value={vehicleCodes}
-                known={knownVehicles}
-                disabled={detailsDisabled}
-                onResolve={setKnownVehicles}
-                onChange={(codes) => changeVehicle(codes, [], brandAttribute)}
-              />
-            )}
           </fieldset>
         ))}
       <ProviderFieldNotice
@@ -1752,7 +1742,7 @@ export function OlxPreparationPanel({
       aside={fullPage ? editPriceAction : undefined}
     >
       <FactList columns={2} className={cn(fullPage && 'grid-cols-2')}>
-        {page && hasPublicationResult && (
+        {page && hasPublicationResult && !canEditLinked && (
           <Fact label={t('partName')} className="col-span-2">
             {part.title}
           </Fact>
@@ -1941,6 +1931,12 @@ export function OlxPreparationPanel({
             ? {
                 ...displayedPublication,
                 errorFields: visibleProviderFields,
+                ...(canSeeDiagnostics &&
+                displayedPublication.state === 'linked' &&
+                rawProviderFields.length > 0 &&
+                !visibleProviderFields.length
+                  ? { error: null }
+                  : {}),
               }
             : displayedPublication
         }
@@ -1970,7 +1966,7 @@ export function OlxPreparationPanel({
                 category: loaded.categories.find(
                   ({ id }) => id === content.categoryId,
                 )?.name,
-                onEditDescription: () => setEditingDescription(true),
+                onEditAdvert: () => setEditingDescription(true),
                 partHref,
                 actionsTarget,
               }
@@ -1979,7 +1975,8 @@ export function OlxPreparationPanel({
         editor={{
           content,
           preview,
-          canEdit: canEditDraft || canEditLinkedDescription,
+          blockedPhotos,
+          canEdit: canEditContent,
           blocked: busy || partEditor !== null,
           actionsTarget: page ? draftActions : actionsTarget,
           onShowStatus:
@@ -2078,7 +2075,7 @@ export function OlxPreparationPanel({
               aria-label={tp('partTabSource')}
               className="min-w-0 px-3 py-0"
             >
-              {!hasPublicationResult && (
+              {(!hasPublicationResult || canEditLinked) && (
                 <>
                   <h3 className="rz-h-card m-0 pt-3">{tp('partTabSource')}</h3>
                   {sourceName}
@@ -2192,7 +2189,7 @@ export function OlxPreparationPanel({
         </>
       )}
       {!repair && checklist}
-      {!hasPublicationResult && (
+      {(!hasPublicationResult || (canEditLinked && !showResult)) && (
         <>
           {!repair && sourceName}
           {classification}

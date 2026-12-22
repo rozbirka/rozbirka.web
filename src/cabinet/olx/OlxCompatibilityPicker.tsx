@@ -1,5 +1,11 @@
-import { Check, Trash2 } from 'lucide-react'
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { Check, X } from 'lucide-react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import {
   olxLiveApi,
   type OlxAttribute,
@@ -20,6 +26,8 @@ import { isOlxVehicleCode, vehicleKey } from './olx-prepare-content'
 
 export function OlxCompatibilityPicker({
   value,
+  known,
+  onResolve,
   brand,
   brandCode,
   make,
@@ -29,6 +37,8 @@ export function OlxCompatibilityPicker({
   onChange,
 }: {
   value: string[]
+  known: OlxVehicleOption[]
+  onResolve: Dispatch<SetStateAction<OlxVehicleOption[]>>
   brand: OlxAttribute | undefined
   brandCode: string | undefined
   make: string | undefined
@@ -43,8 +53,23 @@ export function OlxCompatibilityPicker({
     ? t('searchBrandModel', { make })
     : t('compatibilityVehicleSearch')
   const minimum = make ? 0 : 2
-  const selected = new Set(value.filter(isOlxVehicleCode).map(vehicleKey))
-  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [draft, setDraft] = useState<{
+    codes: string[]
+    added: OlxVehicleOption[]
+  } | null>(null)
+  const open = draft !== null
+  const selected = new Set(draft?.codes.map(vehicleKey))
+  const names = value.map((code) => {
+    const vehicle = known.find(
+      (item) => vehicleKey(item.code) === vehicleKey(code),
+    )
+    if (!vehicle) return t('compatibilityVehicleUnknown')
+    return make && vehicle.label.startsWith(make + ' ')
+      ? vehicle.label.slice(make.length + 1)
+      : vehicle.label
+  })
+  const summary = names.join(', ')
   const [query, setQuery] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useState<{
@@ -89,94 +114,138 @@ export function OlxCompatibilityPicker({
     }
   }, [attempt, disabled, minimum, open, term])
 
-  function toggle(option: OlxVehicleOption) {
-    const key = vehicleKey(option.code)
-    const codes = value.filter(isOlxVehicleCode)
-    if (selected.has(key)) {
-      onChange(
-        codes.filter((code) => vehicleKey(code) !== key),
-        [],
-      )
+  function changeOpen(next: boolean) {
+    if (next) {
+      // Search focus and typing also request opening. Keep pending checks.
+      setDraft((previous) => previous ?? { codes: value, added: [] })
     } else {
-      onChange([...codes, option.code], [option])
+      setDraft(null)
+      setQuery('')
     }
   }
 
+  function toggle(option: OlxVehicleOption) {
+    if (!draft) return
+    const key = vehicleKey(option.code)
+    const codes = draft.codes.filter(isOlxVehicleCode)
+    if (selected.has(key)) {
+      setDraft({
+        codes: codes.filter((code) => vehicleKey(code) !== key),
+        added: draft.added.filter((item) => vehicleKey(item.code) !== key),
+      })
+    } else {
+      setDraft({
+        codes: [...codes, option.code],
+        added: [...draft.added, option],
+      })
+    }
+  }
+
+  function apply() {
+    if (!draft) return
+    if (
+      draft.codes.length !== value.length ||
+      draft.codes.some((code, i) => code !== value[i])
+    ) {
+      onChange(draft.codes, draft.added)
+    }
+    changeOpen(false)
+    trigger.current?.focus()
+  }
+
   return (
-    <SearchPicker
-      label={label}
-      showLabel
-      required={required}
-      disabled={disabled}
-      error={error}
-      placeholder={placeholder}
-      resultsLabel={label}
-      heading={label}
-      count={results?.length ?? '—'}
-      hint={t('multipleHint')}
-      triggerLabel={
-        selected.size
-          ? t('selectedVehicles', { count: selected.size })
-          : t('choose')
-      }
-      query={query}
-      onQueryChange={setQuery}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) setQuery('')
-      }}
-      floating
-      allowEmptyQuery
-    >
-      {term.length < minimum ? (
-        <p className="rz-caption m-0 p-3">{placeholder}</p>
-      ) : results === undefined ? (
-        <p className="rz-caption m-0 p-3" role="status">
-          {t('loading')}
-        </p>
-      ) : results === null ? (
-        <Notice
-          tone="warn"
-          action={
-            <Button onClick={() => setAttempt((count) => count + 1)}>
-              {t('retry')}
-            </Button>
-          }
-        >
-          {t('compatibilityVehicleError')}
-        </Notice>
-      ) : results.length === 0 ? (
-        <p className="rz-caption m-0 p-3" role="status">
-          {t('noResults')}
-        </p>
-      ) : (
-        <SearchPickerOptions label={label} multiple>
-          {results.map((option) => {
-            const checked = selected.has(vehicleKey(option.code))
-            return (
-              <SearchPickerOption
-                key={option.code}
-                label={option.label}
-                selected={checked}
-                onSelect={() => toggle(option)}
-                aside={
-                  checked ? (
-                    <Check aria-hidden className="text-app-muted size-4" />
-                  ) : null
-                }
-              >
-                {option.label}
-              </SearchPickerOption>
-            )
-          })}
-        </SearchPickerOptions>
-      )}
-    </SearchPicker>
+    <div className="flex min-w-0 flex-col gap-2">
+      <SearchPicker
+        label={label}
+        showLabel
+        required={required}
+        disabled={disabled}
+        error={error}
+        placeholder={placeholder}
+        resultsLabel={label}
+        heading={label}
+        count={results?.length ?? '—'}
+        triggerRef={trigger}
+        triggerLabel={
+          summary ? <span title={summary}>{summary}</span> : t('choose')
+        }
+        clearSelection={
+          value.length && !disabled
+            ? {
+                label: t('clearCompatibilityList'),
+                onClear: () => onChange([], []),
+              }
+            : undefined
+        }
+        query={query}
+        onQueryChange={setQuery}
+        open={open}
+        onOpenChange={changeOpen}
+        footer={
+          <Button variant="primary" className="w-full" onClick={apply}>
+            {t('applyVehicles')}
+          </Button>
+        }
+        floating
+        allowEmptyQuery
+      >
+        {term.length < minimum ? (
+          <p className="rz-caption m-0 p-3">{placeholder}</p>
+        ) : results === undefined ? (
+          <p className="rz-caption m-0 p-3" role="status">
+            {t('loading')}
+          </p>
+        ) : results === null ? (
+          <Notice
+            tone="warn"
+            action={
+              <Button onClick={() => setAttempt((count) => count + 1)}>
+                {t('retry')}
+              </Button>
+            }
+          >
+            {t('compatibilityVehicleError')}
+          </Notice>
+        ) : results.length === 0 ? (
+          <p className="rz-caption m-0 p-3" role="status">
+            {t('noResults')}
+          </p>
+        ) : (
+          <SearchPickerOptions label={label} multiple>
+            {results.map((option) => {
+              const checked = selected.has(vehicleKey(option.code))
+              return (
+                <SearchPickerOption
+                  key={option.code}
+                  label={option.label}
+                  selected={checked}
+                  active={checked}
+                  onSelect={() => toggle(option)}
+                  aside={
+                    checked ? (
+                      <Check aria-hidden className="text-app-muted size-4" />
+                    ) : null
+                  }
+                >
+                  {option.label}
+                </SearchPickerOption>
+              )
+            })}
+          </SearchPickerOptions>
+        )}
+      </SearchPicker>
+      <OlxCompatibilityList
+        value={value}
+        known={known}
+        disabled={disabled}
+        onResolve={onResolve}
+        onChange={(codes) => onChange(codes, [])}
+      />
+    </div>
   )
 }
 
-export function OlxCompatibilityList({
+function OlxCompatibilityList({
   value,
   known,
   disabled,
@@ -193,50 +262,37 @@ export function OlxCompatibilityList({
   if (!value.length) return null
 
   return (
-    <div className="col-span-full grid min-w-0 gap-2">
-      {value.length > 1 && (
-        <Button
-          className="justify-self-end"
-          variant="quiet"
-          size="sm"
-          disabled={disabled}
-          onClick={() => onChange([])}
-        >
-          {t('clearCompatibilityList')} ({value.length})
-        </Button>
-      )}
-      <ul
-        aria-label={t('compatibilityVehicle')}
-        className="divide-app-line m-0 list-none divide-y rounded-control border border-app-line bg-app-sheet-field p-0"
-      >
-        {value.map((code, index) => {
-          const vehicle = known.find(
-            (item) => vehicleKey(item.code) === vehicleKey(code),
-          )
-          const name = vehicle?.label ?? t('compatibilityVehicleUnknown')
-          return (
-            <li
-              key={code}
-              className="flex items-center justify-between gap-2 py-1 pr-1 pl-3"
-            >
-              {!vehicle && isOlxVehicleCode(code) && (
-                <ResolveVehicle code={code} onResolve={onResolve} />
-              )}
+    <ul
+      aria-label={t('compatibilityVehicle')}
+      className="m-0 flex min-w-0 list-none flex-wrap gap-1.5 p-0"
+    >
+      {value.map((code, index) => {
+        const vehicle = known.find(
+          (item) => vehicleKey(item.code) === vehicleKey(code),
+        )
+        const name = vehicle?.label ?? t('compatibilityVehicleUnknown')
+        return (
+          <li key={code} className="min-w-0 max-w-full">
+            {!vehicle && isOlxVehicleCode(code) && (
+              <ResolveVehicle code={code} onResolve={onResolve} />
+            )}
+            <span className="border-brand/50 bg-brand-soft text-app-strong flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-caption font-semibold">
               <span className="min-w-0 wrap-anywhere">{name}</span>
-              <Button
-                variant="quiet"
-                size="sm"
-                disabled={disabled}
-                aria-label={t('removeVehicle', { name })}
-                onClick={() => onChange(value.filter((_, i) => i !== index))}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
+              {!disabled && (
+                <button
+                  type="button"
+                  className="text-brand-text hover:bg-brand-soft hover:text-app-strong -my-1 -mr-2 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full pointer-coarse:size-11"
+                  aria-label={t('removeVehicle', { name })}
+                  onClick={() => onChange(value.filter((_, i) => i !== index))}
+                >
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

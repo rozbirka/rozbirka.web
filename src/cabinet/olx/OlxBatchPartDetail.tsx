@@ -34,10 +34,7 @@ import { useLatestMutationGuard } from '../use-latest-mutation-guard'
 import { OlxAttributeField } from './OlxAttributeField'
 import type { OlxBatchResult } from './OlxBatchSheet'
 import { OlxCityPicker } from './OlxCityPicker'
-import {
-  OlxCompatibilityList,
-  OlxCompatibilityPicker,
-} from './OlxCompatibilityPicker'
+import { OlxCompatibilityPicker } from './OlxCompatibilityPicker'
 import type { BatchReads } from './olx-batch-reads'
 import { olxBatchMessages } from './olx-batch-messages'
 import { olxCityLabel } from './olx-city-label'
@@ -1071,6 +1068,8 @@ function PartForm({
           shownAttributes.map((attribute) =>
             attribute === model ? (
               <OlxCompatibilityPicker
+                onResolve={setVehicles}
+                known={vehicles}
                 key={attribute.code}
                 brand={brand}
                 brandCode={brandCode}
@@ -1114,15 +1113,6 @@ function PartForm({
               />
             ),
           )
-        )}
-        {model && shownAttributes.includes(model) && (
-          <OlxCompatibilityList
-            value={vehicleCodes}
-            known={vehicles}
-            disabled={locked}
-            onResolve={setVehicles}
-            onChange={changeVehicles}
-          />
         )}
         {showDescription && (
           <Field
