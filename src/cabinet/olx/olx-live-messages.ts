@@ -158,6 +158,11 @@ export const olxLiveMessages = defineMessageRows({
     'Back to page-by-page view',
     'Wróć do widoku stron',
   ],
+  draftCheckUnavailable: [
+    'Не вдалося перевірити',
+    'Check unavailable',
+    'Nie udało się sprawdzić',
+  ],
   advertLocalError: [
     'Не вдалося завантажити чернетки й виключені запчастини.',
     'Couldn’t load draft and excluded parts.',

@@ -5160,6 +5160,76 @@ test('OLX messages open a new order with current stock and an unselected buyer',
   expect(orderWrites).toBe(0)
 })
 
+test('OLX shows saved draft readiness without opening the publication drawer', async ({
+  page,
+}) => {
+  await installCabinetApiBoundary(page, { olxAlpha: true, partsManage: true })
+  const accountId = 'workspace'
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const previews: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/preview')) previews.push(request.url())
+  })
+  await page.route('**/api/v1/integrations/olx/connection', (route) =>
+    fulfillData(route, {
+      available: true,
+      connected: true,
+      mode: 'oauth',
+      scope: 'v2 read write',
+      writesAvailable: true,
+      accountId,
+    }),
+  )
+  await page.route('**/api/v1/integrations/olx/live/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/adverts'))
+      return fulfillData(route, {
+        items: [],
+        page: 1,
+        hasMore: false,
+        checkedAt: '2026-11-23T12:30:00Z',
+      })
+    if (path.endsWith('/adverts/local'))
+      return fulfillData(route, {
+        page: 1,
+        hasMore: false,
+        items: ['ready', 'incomplete', 'excluded', 'unavailable'].map(
+          (draftReadiness, index) => ({
+            partId: 'part-' + index,
+            partName: 'Фара передня Volkswagen Golf ' + index,
+            publicationState: 'draft',
+            draftReadiness,
+            excluded: draftReadiness === 'excluded',
+            requiresData: draftReadiness === 'incomplete',
+            quantityAvailable: 1,
+          }),
+        ),
+      })
+    throw new Error('Unexpected OLX request ' + path)
+  })
+  await loginFrom(page)
+  await page.goto('/app/koval/olx')
+  const table = page.getByRole('table', { name: 'Оголошення цього акаунта' })
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(
+      table.getByText('Готова до публікації', { exact: true }),
+    ).toBeVisible()
+    await expect(table.getByText('Очікує даних', { exact: true })).toBeVisible()
+    await expect(table.getByText('Виключено', { exact: true })).toBeVisible()
+    await expect(
+      table.getByText('Не вдалося перевірити', { exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width)
+  }
+  expect(errors).toEqual([])
+  expect(previews).toEqual([])
+})
+
 test('OLX adverts load an account search and manage selected listings', async ({
   page,
 }, testInfo) => {
@@ -5451,6 +5521,9 @@ test('OLX listing settings work and the parts list hides OLX statuses', async ({
   await expect(page).toHaveURL(/\/parts$/)
   expect(searches.length).toBeGreaterThan(0)
   expect(searches.every((search) => !('olxStatus' in search))).toBe(true)
+  expect(
+    searches.every((search) => !('includeOlxDraftReadiness' in search)),
+  ).toBe(true)
   expect(olxRequests).toEqual([connectionRead])
 })
 
@@ -7484,8 +7557,23 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
         reconciliationCompletedAt: reconciled ? '2026-11-19T12:00:00Z' : null,
       })
     if (path.endsWith('/listing-settings')) return fulfillData(route, {})
-    if (path.endsWith('/adverts/local'))
-      return fulfillData(route, { items: [], page: 1, hasMore: false })
+    if (path.endsWith('/adverts/local')) {
+      const ids = new URL(route.request().url()).searchParams.getAll('partIds')
+      const items = ids.includes(parts[1].id)
+        ? [
+            {
+              partId: parts[1].id,
+              partName: parts[1].name,
+              publicationState: 'draft',
+              draftReadiness: 'incomplete',
+              requiresData: true,
+              excluded: false,
+              quantityAvailable: 1,
+            },
+          ]
+        : []
+      return fulfillData(route, { items, page: 1, hasMore: false })
+    }
     if (path.endsWith('/adverts'))
       return fulfillData(route, { items: [], page: 1, hasMore: false })
     if (
@@ -7594,9 +7682,13 @@ test('OLX catalog review requires reconciliation and publishes only the ready pa
   reconciled = true
   await page.reload()
   await expect(page.getByText('1–25 з 26')).toBeVisible()
+  await expect(
+    page.getByRole('listitem').filter({ hasText: parts[1].name }),
+  ).toContainText('Очікує даних')
   expect(previews).toEqual([])
   await page.getByRole('button', { name: 'Наступна сторінка' }).click()
   await expect(page.getByText(parts[4].name)).toBeVisible()
+  await expect(page.getByText('Очікує даних', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Попередня сторінка' }).click()
   await expect(page.getByText(parts[0].name)).toBeVisible()
   expect(pages).toEqual([1, 2, 1])
@@ -9269,9 +9361,6 @@ for (const { writeAccess, partCard, linkExisting } of [
       await expect(
         sheet.getByRole('button', { name: 'Опублікувати на OLX', exact: true }),
       ).toBeEnabled()
-    await page
-      .getByRole('button', { name: 'Перевірити дані', exact: true })
-      .click()
     await expect(
       page.getByText('Структурна перевірка пройшла', { exact: true }),
     ).toBeVisible()
