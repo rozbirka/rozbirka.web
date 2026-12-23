@@ -5,8 +5,11 @@
 @import './styles/rz-kit.css' layer(components);
 @import './styles/rz-react.css' layer(components);
 
-/* Documentation examples are not application templates. */
+/* Only application templates contribute utilities to the shipped CSS. */
 @source not '../docs';
+@source not '../e2e';
+@source not '../scripts';
+@source not './**/*.{test,spec}.{ts,tsx}';
 
 @custom-variant dark (&:is(.dark *));
 

@@ -2,6 +2,7 @@ import { marketingTags } from './marketing-tags.mjs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { minifySync } from 'vite'
 import {
   assertProductDocument,
   documentPathForRoute,
@@ -107,8 +108,15 @@ function loadEntry(url) {
   import(url).catch(unavailable)
 }
 
+// These classic scripts are added after Vite has minified the bundles.
+function inlineScript(source) {
+  const { code, errors } = minifySync('bootstrap.js', source, { module: false })
+  if (errors.length) throw new Error(errors[0].message)
+  return `<script>${code}</script>`
+}
+
 const load = `(${loadEntry.toString()})(${JSON.stringify(entryUrl)})`
-const hydrationScript = `<script>
+const hydrationScript = inlineScript(`
 const hydrate = () => ${load};
 if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes.includes('paint')) {
   const observer = new PerformanceObserver((list) => {
@@ -121,7 +129,7 @@ if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedE
 } else {
   requestAnimationFrame(() => requestAnimationFrame(hydrate));
 }
-</script>`
+`)
 // Google Tag Manager and Google Analytics, only on the prerendered landing
 // pages: the app shell (login, account, cabinet) stays without them.
 const googleTagManager = marketingTags()
@@ -140,7 +148,7 @@ const application = appShell
     entryScript,
     `<link rel="modulepreload" crossorigin href="${entryUrl}">`,
   )
-  .replace('</body>', `<script>${load}</script></body>`)
+  .replace('</body>', `${inlineScript(load)}</body>`)
 await writeFile(resolve('dist/app.html'), application)
 
 const generatedDocuments = []
