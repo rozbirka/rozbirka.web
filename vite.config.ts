@@ -14,6 +14,7 @@ export default defineConfig(() => {
       strictPort: true,
       proxy: {
         // Preserve Host and Origin: the BFF enforces exact same-origin requests.
+        '/r/': { target: 'http://127.0.0.1:8787', changeOrigin: false },
         '/session': {
           target: 'http://127.0.0.1:8787',
           changeOrigin: false,

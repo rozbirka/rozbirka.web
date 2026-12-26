@@ -147,7 +147,10 @@ it('opens registration from a landing CTA and preserves the plan after registrat
     user: existingUser,
     isNewUser: false,
   })
-  renderLogin('/login?purpose=registration&plan=pro_monthly')
+  const referralCode = '7332885f-471b-40a0-9d62-0ef7ff7b5312'
+  renderLogin(
+    `/login?purpose=registration&plan=pro_monthly&ref=${referralCode}`,
+  )
   expect(
     screen.getByRole('heading', { name: 'Створіть обліковий запис' }),
   ).toBeInTheDocument()
@@ -159,7 +162,10 @@ it('opens registration from a landing CTA and preserves the plan after registrat
   expect(
     await screen.findByRole('link', { name: 'Продовжити' }),
   ).toHaveAttribute('href', '/account?section=plans&plan=pro_monthly')
-  expect(registrationVerify).toHaveBeenCalled()
+  expect(registrationVerify).toHaveBeenCalledWith(
+    expect.objectContaining({ referralCode }),
+    expect.anything(),
+  )
   expect(otpVerify).not.toHaveBeenCalled()
 })
 
@@ -277,6 +283,21 @@ it('changes the prefix from the phone-field dropdown', async () => {
       { signal: expect.any(AbortSignal) as AbortSignal },
     ),
   )
+})
+
+it('opens referral registration even after an unfinished sign-in', async () => {
+  const user = userEvent.setup()
+  const previous = renderLogin()
+  await reachOtpStep(user)
+  previous.unmount()
+  renderLogin('/login?purpose=registration')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(
+    screen.getByRole('heading', { name: 'Створіть обліковий запис' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByLabelText('Цифра 1')).not.toBeInTheDocument()
 })
 
 it('restores an active OTP challenge after the login page reloads', async () => {

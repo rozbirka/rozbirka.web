@@ -304,3 +304,38 @@ it.each(['refresh', 'logout'])(
     expect(await response?.text()).not.toContain(env.AUTH_REGISTRATION_KEY)
   },
 )
+
+it.each(['registration/verify', 'otp/verify'])(
+  'forwards valid referral codes only to registration-capable endpoints (%s)',
+  async (path) => {
+    const referralCode = '7332885f-471b-40a0-9d62-0ef7ff7b5312'
+    const sent: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL, init: RequestInit) => {
+        sent.push(await new Request(input, init).json())
+        return Response.json({ data: verified })
+      },
+    )
+    const payload = body
+    for (const code of [referralCode, 'malformed']) {
+      const response = await handleSessionRequest(
+        new Request(`${origin}/session/${path}`, {
+          method: 'POST',
+          headers: {
+            origin,
+            'content-type': 'application/json',
+            cookie: await cookie(),
+          },
+          body: JSON.stringify({ ...payload, referralCode: code }),
+        }),
+        env,
+      )
+      expect(response?.status).toBe(200)
+    }
+    expect(sent).toEqual([
+      path === 'otp/verify' ? payload : { ...payload, referralCode },
+      payload,
+    ])
+  },
+)
