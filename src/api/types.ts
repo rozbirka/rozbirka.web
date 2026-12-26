@@ -16,6 +16,7 @@ export interface SendOtpResponse {
 }
 
 export interface VerifyOtpRequest {
+  referralCode?: string
   challengeId: string
   code: string
   phone: string

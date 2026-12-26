@@ -1,3 +1,5 @@
+import { readReferral, referralCookie } from './referral-cookie'
+import { registrationReferral } from '../src/auth/referral'
 import {
   registrationCookie,
   readRegistrationSession,
@@ -339,6 +341,7 @@ export async function callIdentity(
   registration?: { key: string; session?: string; clientIp?: string | null },
   method = 'POST',
   acceptLanguage?: string | null,
+  signal?: AbortSignal,
 ) {
   const headers = new Headers({ 'Content-Type': 'application/json' })
   if (authorization) headers.set('Authorization', authorization)
@@ -355,6 +358,7 @@ export async function callIdentity(
   try {
     const response = await fetch(url, {
       method,
+      ...(signal ? { signal } : {}),
       redirect: 'manual',
       headers,
       ...(method === 'GET' || method === 'DELETE'
@@ -386,6 +390,12 @@ function withCookie(response: Response, cookie: string) {
     statusText: response.statusText,
     headers,
   })
+}
+
+function afterSignIn(request: Request, response: Response) {
+  return readReferral(request)
+    ? withCookie(response, referralCookie(new URL(request.url)))
+    : response
 }
 
 export async function handleSessionRequest(
@@ -481,7 +491,15 @@ export async function handleSessionRequest(
       `${env.CORE_ORIGIN}/auth/${registration ? 'registration' : 'login'}/${sending ? 'phone' : 'verify'}`,
       sending
         ? { phone: body.phone }
-        : { phone: body.phone, code: body.code, challengeId: body.challengeId },
+        : {
+            phone: body.phone,
+            code: body.code,
+            challengeId: body.challengeId,
+            referral: registration ? readReferral(request) : undefined,
+            referralCode: registration
+              ? registrationReferral(body.referralCode)
+              : undefined,
+          },
       undefined,
       env.AUTH_REGISTRATION_KEY
         ? {
@@ -513,9 +531,10 @@ export async function handleSessionRequest(
       json(validated.browser),
       refreshCookie(url, validated.refreshToken),
     )
-    return registration
-      ? withCookie(result, registrationCookie(url, null))
-      : result
+    return afterSignIn(
+      request,
+      registration ? withCookie(result, registrationCookie(url, null)) : result,
+    )
   }
 
   const refreshToken = cookieValue(request)

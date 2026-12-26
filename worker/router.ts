@@ -1,3 +1,4 @@
+import { referralRedirect } from './referral-redirect'
 import { handleNativeAuth } from './native-auth'
 import { handleSessionRequest, type SessionEnv } from './session'
 
@@ -160,6 +161,9 @@ export async function handleRequest(request: Request, env: EdgeEnv) {
       ...(shouldNoindex(url) ? { 'X-Robots-Tag': 'noindex' } : {}),
     })
   }
+
+  const referral = await referralRedirect(request, url, env)
+  if (referral) return referral
 
   if (prototypePath.test(url.pathname)) return notFound(request, env)
 

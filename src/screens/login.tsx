@@ -23,6 +23,7 @@ import { authApi } from '@/api/auth'
 import { normalizeApiProblem } from '@/api/errors'
 import { useAuth } from '@/auth/AuthContext'
 import { needsOwnerName } from '@/auth/owner-name'
+import { registrationReferral } from '@/auth/referral'
 import { resolvePostLoginDestination } from '@/auth/post-login'
 import type { SendOtpResponse } from '@/api/types'
 import { useT } from '@/i18n/hooks'
@@ -67,6 +68,7 @@ const MAX_PHONE_DIGITS = 15
 const OTP_FLOW_STORAGE_KEY = 'rozbirka.loginOtpFlow'
 
 interface StoredOtpFlow {
+  referralCode?: string | undefined
   purpose: 'login' | 'registration'
   phone: string
   challenge: SendOtpResponse
@@ -182,10 +184,14 @@ function LoginFlow() {
       ? 'name'
       : 'phone',
   )
+  const params = new URLSearchParams(location.search)
+  const registrationRequested = params.get('purpose') === 'registration'
+  const referralCode =
+    registrationRequested && params.getAll('ref').length === 1
+      ? registrationReferral(params.get('ref'))
+      : undefined
   const [purpose, setPurpose] = useState<'login' | 'registration'>(() =>
-    new URLSearchParams(location.search).get('purpose') === 'registration'
-      ? 'registration'
-      : 'login',
+    registrationRequested ? 'registration' : 'login',
   )
   const [challenge, setChallenge] = useState<SendOtpResponse | null>(null)
   const requestControllerRef = useRef<AbortController | null>(null)
@@ -224,7 +230,12 @@ function LoginFlow() {
       return
     }
     const stored = readStoredOtpFlow()
-    if (!stored) return
+    if (
+      !stored ||
+      stored.referralCode !== referralCode ||
+      (registrationRequested && stored.purpose === 'login')
+    )
+      return
     const restoreId = window.setTimeout(() => {
       setPurpose(stored.purpose)
       setChallenge(stored.challenge)
@@ -235,7 +246,7 @@ function LoginFlow() {
       setStep('otp')
     }, 0)
     return () => window.clearTimeout(restoreId)
-  }, [auth.status])
+  }, [auth.status, referralCode, registrationRequested])
 
   const beginNavigationOperation = useCallback(() => {
     navigationGenerationRef.current += 1
@@ -301,7 +312,7 @@ function LoginFlow() {
     errorMessage: (error) => extractError(error, t('sendFailed'), t),
     onSuccess: (response) => {
       if (!response) return
-      storeOtpFlow({ purpose, phone, challenge: response })
+      storeOtpFlow({ purpose, phone, challenge: response, referralCode })
       setChallenge(response)
       setOtp('')
       setCodeError(null)
@@ -337,7 +348,10 @@ function LoginFlow() {
       const options = { signal: controller.signal }
       const response =
         purpose === 'registration'
-          ? await authApi.registrationVerify(request, options)
+          ? await authApi.registrationVerify(
+              referralCode ? { ...request, referralCode } : request,
+              options,
+            )
           : await authApi.otpVerify(request, options)
       if (!isCurrentNavigationOperation(generation)) return null
       clearStoredOtpFlow()
@@ -355,6 +369,7 @@ function LoginFlow() {
       otp,
       phone,
       purpose,
+      referralCode,
       challenge,
       t,
     ]),
@@ -376,7 +391,7 @@ function LoginFlow() {
     errorMessage: (error) => extractError(error, t('sendFailed'), t),
     onSuccess: (response) => {
       if (!response) return
-      storeOtpFlow({ purpose, phone, challenge: response })
+      storeOtpFlow({ purpose, phone, challenge: response, referralCode })
       setChallenge(response)
       setOtp('')
       resendDeadlineRef.current = Date.parse(response.resendAt)
