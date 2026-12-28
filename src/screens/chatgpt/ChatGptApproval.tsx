@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
   chatGptAccess,
@@ -14,6 +14,8 @@ import {
   useOperation,
 } from '@/components/app'
 import { commonMessages, useFormat, useT } from '@/i18n'
+import { BatchPreview, RawPreview } from './ApprovalPreview'
+import { parsePreview } from './approval-preview'
 import { ChatGptLayout } from './ChatGptLayout'
 import { accessMessages } from './access-messages'
 
@@ -95,6 +97,12 @@ function Review({ request, name }: { request: Approval; name: string }) {
     return () => window.clearTimeout(timer)
   }, [deadline, expired])
 
+  const preview = useMemo(
+    () => parsePreview(request.preview, request.fingerprint),
+    [request.preview, request.fingerprint],
+  )
+  const [checked, setChecked] = useState(false)
+  const canApprove = preview === 'inline' || (preview !== null && checked)
   const choice = useRef(false)
   const decision = useOperation(
     async () => {
@@ -110,6 +118,7 @@ function Review({ request, name }: { request: Approval; name: string }) {
       setExpired(true)
       return
     }
+    if (approve && !canApprove) return
     choice.current = approve
     decision.run()
   }
@@ -148,13 +157,23 @@ function Review({ request, name }: { request: Approval; name: string }) {
             { label: t('expires'), value: format.dateTime(request.expiresAt) },
           ]}
         />
-        <pre
-          dir="ltr"
-          className="rz-inset text-caption m-0 max-h-64 overflow-y-auto font-mono wrap-anywhere whitespace-pre-wrap"
-          tabIndex={0}
-        >
-          {request.preview}
-        </pre>
+        {preview === 'inline' ? (
+          <RawPreview text={request.preview} />
+        ) : preview ? (
+          <>
+            <BatchPreview preview={preview} />
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => setChecked(event.target.checked)}
+              />
+              {t('verified')}
+            </label>
+          </>
+        ) : (
+          <Notice tone="danger">{t('incomplete')}</Notice>
+        )}
         {deletion ? (
           <Notice tone="danger">{deletion}</Notice>
         ) : (
@@ -178,6 +197,7 @@ function Review({ request, name }: { request: Approval; name: string }) {
               size="lg"
               variant={deletion ? 'danger' : 'primary'}
               {...decision.triggerProps}
+              disabled={!canApprove || decision.triggerProps.disabled}
               onClick={() => decide(true)}
             >
               {t('approve')}
