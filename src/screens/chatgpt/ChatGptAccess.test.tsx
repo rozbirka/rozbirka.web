@@ -198,3 +198,60 @@ it('warns that deleting a personal account affects every business before approva
   ).toBeVisible()
   expect(requests.every(({ method }) => method === 'get')).toBe(true)
 })
+
+it('shows the last immutable row and gates approval on review', async () => {
+  const user = userEvent.setup()
+  const ids = Array.from({ length: 26 }, (_, i) =>
+    JSON.stringify('target-' + i),
+  )
+  const preview = JSON.stringify({
+    length: 78009,
+    count: ids.length,
+    fingerprint: request.fingerprint,
+    shared: '{"price":120.123456789123456789}',
+    lists: { ids },
+  })
+  mount({ approval: { ...request, preview } })
+  expect(await screen.findByText(/Records in request/)).toBeVisible()
+  expect(screen.getByText(/120.123456789123456789/)).toBeVisible()
+  const approve = screen.getByRole('button', { name: 'Allow once' })
+  expect(approve).toBeDisabled()
+  expect(screen.queryByText(/target-25/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(screen.getByText(/target-25/)).toBeVisible()
+  await user.click(screen.getByRole('checkbox'))
+  expect(approve).toBeEnabled()
+})
+
+it.each([
+  { length: 78009, count: 2000, fingerprint: request.fingerprint },
+  {
+    length: 78009,
+    count: 1,
+    shared: '{}',
+    lists: { ids: ['1'] },
+    fingerprint: 'wrong',
+  },
+  {
+    length: 78009,
+    count: 2,
+    shared: '{}',
+    lists: { ids: ['1'] },
+    fingerprint: request.fingerprint,
+  },
+])(
+  'allows declining incomplete previews but never approving them',
+  async (preview) => {
+    const user = userEvent.setup()
+    const requests = mount({
+      approval: { ...request, preview: JSON.stringify(preview) },
+    })
+    expect(await screen.findByText(/full list of changes/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Decline' }))
+    expect(await screen.findByText(/Request declined/)).toBeVisible()
+    expect(requests[2]?.data).toBe(
+      JSON.stringify({ approve: false, fingerprint: request.fingerprint }),
+    )
+  },
+)

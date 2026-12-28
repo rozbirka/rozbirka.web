@@ -19,6 +19,12 @@ export const accessMessages = defineMessages({
     business: 'Бізнес',
     operation: 'Дія',
     preview: 'Параметри дії',
+    records: 'Записів у запиті — {count}',
+    previous: 'Назад',
+    next: 'Далі',
+    verified: 'Я звірив усі записи та параметри зміни.',
+    incomplete:
+      'Немає повного переліку змін. Відхиліть запит і створіть новий.',
     deleteAccount:
       'ChatGPT назавжди видалить ваш акаунт Rozbirka для всіх бізнесів. Скасувати цю дію неможливо.',
     deleteBusiness:
@@ -54,6 +60,12 @@ export const accessMessages = defineMessages({
     business: 'Business',
     operation: 'Action',
     preview: 'Action details',
+    records: 'Records in request — {count}',
+    previous: 'Previous',
+    next: 'Next',
+    verified: 'I checked all records and change details.',
+    incomplete:
+      'The full list of changes is unavailable. Decline this request and start a new one.',
     deleteAccount:
       'ChatGPT will permanently delete your Rozbirka account across all businesses. This cannot be undone.',
     deleteBusiness:
@@ -90,6 +102,13 @@ export const accessMessages = defineMessages({
     business: 'Firma',
     operation: 'Działanie',
     preview: 'Szczegóły działania',
+    records: 'Liczba rekordów — {count}',
+    previous: 'Wstecz',
+    next: 'Dalej',
+    verified:
+      'Potwierdzam sprawdzenie wszystkich rekordów i parametrów zmiany.',
+    incomplete:
+      'Pełna lista zmian jest niedostępna. Odrzuć żądanie i utwórz nowe.',
     deleteAccount:
       'ChatGPT trwale usunie Twoje konto Rozbirka we wszystkich firmach. Tej czynności nie można cofnąć.',
     deleteBusiness:
