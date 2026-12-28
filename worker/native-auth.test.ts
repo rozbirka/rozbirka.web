@@ -148,7 +148,7 @@ it.each([
           data:
             method === 'PATCH'
               ? { user: auth.user, accessToken: 'next-access', expiresIn: 3600 }
-              : auth.user,
+              : { ...auth.user, effectiveLanguage: 'uk', internal: 'private' },
         }),
       )
     }),
@@ -165,6 +165,11 @@ it.each([
   expect(result?.status).toBe(
     method === 'DELETE' || path === '/auth/logout' ? 204 : 200,
   )
+  if (method === 'GET') {
+    expect(await result?.json()).toEqual({
+      data: { ...auth.user, effectiveLanguage: 'uk' },
+    })
+  }
   expect(upstream?.method).toBe(method)
   expect(upstream?.headers.get('authorization')).toBe('Bearer access')
   expect(upstream?.headers.get('cookie')).toBeNull()

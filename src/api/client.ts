@@ -18,14 +18,13 @@ import { sessionApi } from './session'
 import { tenantPreference } from './tenant-preference'
 import { requestLocale } from '../i18n/request-locale'
 
-// The deployed landing and API gateway use separate hosts
-// (rozbirka.pro → api.rozbirka.pro, qa.rozbirka.pro → qaapi.rozbirka.pro).
-// Local development may omit VITE_API_URL to keep same-origin proxying.
+// Production serves /auth and /api/v1 on rozbirka.pro. QA keeps its gateway.
 const API_URL = (import.meta.env['VITE_API_URL'] as string | undefined) ?? ''
+const CORE_BASE_URL = `${API_URL}/api/v1`
 
 const TIMEOUT = 15000
 
-// Identity client — base URL, no tenant, used for /auth/*
+// Account requests include /api/v1/me/mcp and must not inherit the active tenant.
 export const identityClient: AxiosInstance = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
@@ -34,14 +33,14 @@ export const identityClient: AxiosInstance = axios.create({
 
 // Core client — /api/v1, attaches tenant
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: `${API_URL}/api/v1`,
+  baseURL: CORE_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: TIMEOUT,
 })
 
 // Public client — /api/v1, no auth or tenant headers (for example, billing plans)
 export const publicApiClient: AxiosInstance = axios.create({
-  baseURL: `${API_URL}/api/v1`,
+  baseURL: CORE_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: TIMEOUT,
 })

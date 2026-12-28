@@ -48,7 +48,7 @@ for (const scenario of [
     await context.route('**/*', async (route) => {
       const url = new URL(route.request().url())
       if (
-        url.hostname === 'api.rozbirka.pro' &&
+        url.origin === 'https://rozbirka.pro' &&
         url.pathname === '/api/v1/support/leads'
       ) {
         const response = await route.fetch({

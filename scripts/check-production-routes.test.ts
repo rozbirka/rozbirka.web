@@ -89,18 +89,18 @@ function validResponses() {
 }
 
 describe('production route validation', () => {
-  it('probes the API gateway instead of the landing origin', () => {
+  it('probes the production API on the landing origin', () => {
     expect(
       buildRouteTargets(
         'https://rozbirka.pro',
-        'https://api.rozbirka.pro',
+        'https://rozbirka.pro',
         '/assets/app.js',
       ),
     ).toMatchObject({
       home: 'https://rozbirka.pro/',
       landingEn: 'https://rozbirka.pro/en',
       landingPl: 'https://rozbirka.pro/pl',
-      api: 'https://api.rozbirka.pro/api/v1/billing/plans',
+      api: 'https://rozbirka.pro/api/v1/billing/plans',
       asset: 'https://rozbirka.pro/assets/app.js',
       retiredMarketplace: 'https://rozbirka.pro/marketplace',
       retiredInventory: 'https://rozbirka.pro/oblik-avtozapchastyn',

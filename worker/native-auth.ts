@@ -48,6 +48,11 @@ function user(value: unknown) {
     id: value.id,
     phone: value.phone,
     displayName: value.displayName,
+    ...(value.effectiveLanguage === 'uk' ||
+    value.effectiveLanguage === 'en-GB' ||
+    value.effectiveLanguage === 'pl'
+      ? { effectiveLanguage: value.effectiveLanguage }
+      : {}),
     ...(value.language === null ||
     value.language === 'uk' ||
     value.language === 'en-GB' ||
