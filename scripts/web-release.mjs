@@ -210,6 +210,11 @@ export async function verifyPackage(directory, context) {
       ? 'https://api.rozbirka.pro'
       : 'https://qaapi.rozbirka.pro'
   assert(config.vars?.CORE_ORIGIN === origin, 'Worker environment mismatch')
+  const mcpOrigin =
+    context.environment === 'prod'
+      ? 'https://rozbirka.pro'
+      : 'https://qa.rozbirka.pro'
+  assert(config.vars?.MCP_ORIGIN === mcpOrigin, 'MCP origin mismatch')
   return context
 }
 

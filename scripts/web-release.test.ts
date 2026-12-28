@@ -174,7 +174,7 @@ describe('sealed Web package', () => {
     )
     await writeFile(
       join(root, 'wrangler.jsonc'),
-      '{"name":"qa", "main":"worker/index.ts", "assets":{"directory":"./dist"}, "env":{"production":{"name":"prod", "vars":{"CORE_ORIGIN":"https://api.rozbirka.pro"}}}}',
+      '{"name":"qa", "main":"worker/index.ts", "assets":{"directory":"./dist"}, "env":{"production":{"name":"prod", "vars":{"CORE_ORIGIN":"https://api.rozbirka.pro","MCP_ORIGIN":"https://rozbirka.pro"}}}}',
     )
     return root
   }
@@ -258,7 +258,10 @@ describe('sealed Web package', () => {
       name: 'prod',
       main: 'worker/index.js',
       assets: { directory: './dist' },
-      vars: { CORE_ORIGIN: 'https://api.rozbirka.pro' },
+      vars: {
+        CORE_ORIGIN: 'https://api.rozbirka.pro',
+        MCP_ORIGIN: 'https://rozbirka.pro',
+      },
     })
     expect(config.env).toBeUndefined()
   })

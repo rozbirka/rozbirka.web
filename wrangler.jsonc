@@ -18,18 +18,21 @@
   },
   "vars": {
     "CORE_ORIGIN": "https://qaapi.rozbirka.pro",
+    "MCP_ORIGIN": "https://qa.rozbirka.pro",
   },
   "env": {
     "qa": {
       "name": "qa-rozbirka-pro-web",
       "vars": {
         "CORE_ORIGIN": "https://qaapi.rozbirka.pro",
+        "MCP_ORIGIN": "https://qa.rozbirka.pro",
       },
     },
     "production": {
       "name": "rozbirka-pro-web",
       "vars": {
         "CORE_ORIGIN": "https://api.rozbirka.pro",
+        "MCP_ORIGIN": "https://rozbirka.pro",
       },
       "routes": [
         {
