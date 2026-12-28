@@ -10,7 +10,7 @@ const environments = {
     forbiddenMessage: 'production API origin',
   },
   production: {
-    expected: 'https://api.rozbirka.pro',
+    expected: 'https://rozbirka.pro',
     forbidden: 'https://qaapi.rozbirka.pro',
     success: 'Production API origin verified',
     missing: 'Production API origin was not found',
@@ -51,7 +51,17 @@ for (const file of deployFiles) {
         throw new Error(`Missing asset ${name} referenced by ${file.name}`)
     }
   }
-  if (contents.includes(contract.expected)) expectedFound = true
+  // The landing URL and /auth origin can both occur in the same chunk.
+  // Verify the actual Vite API setting rather than any matching site URL.
+  if (environment === 'production') {
+    if (
+      path.endsWith('.js') &&
+      /\bVITE_API_URL["']?\s*:\s*["'`]https:\/\/rozbirka\.pro["'`]/.test(
+        contents.toString(),
+      )
+    )
+      expectedFound = true
+  } else if (contents.includes(contract.expected)) expectedFound = true
   if (contents.includes(contract.forbidden)) forbiddenFiles.push(path)
 }
 

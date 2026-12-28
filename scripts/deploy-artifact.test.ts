@@ -67,6 +67,21 @@ describe('deployment artifact environment gate', () => {
     },
   )
 
+  it('separates the production API from the landing and auth origins', () => {
+    const settings =
+      'VITE_APP_ORIGIN:"https://rozbirka.pro",VITE_AUTH_URL:"https://api.rozbirka.pro"'
+    expect(
+      runCheck('production', settings + ',VITE_API_URL:`https://rozbirka.pro`')
+        .status,
+    ).toBe(0)
+    expect(
+      runCheck(
+        'production',
+        settings + ',VITE_API_URL:`https://api.rozbirka.pro`',
+      ).status,
+    ).not.toBe(0)
+  })
+
   it('rejects a QA artifact containing the production API origin', () => {
     const result = runCheck('qa', 'https://api.rozbirka.pro/auth/me')
 

@@ -18,14 +18,17 @@ import { sessionApi } from './session'
 import { tenantPreference } from './tenant-preference'
 import { requestLocale } from '../i18n/request-locale'
 
-// The deployed landing and API gateway use separate hosts
-// (rozbirka.pro → api.rozbirka.pro, qa.rozbirka.pro → qaapi.rozbirka.pro).
-// Local development may omit VITE_API_URL to keep same-origin proxying.
+// Production exposes /api/v1 on the website. Only /auth uses a separate origin.
+// A blank API origin keeps local and private builds entirely same-origin.
 const API_URL = (import.meta.env['VITE_API_URL'] as string | undefined) ?? ''
+const AUTH_URL = API_URL
+  ? ((import.meta.env['VITE_AUTH_URL'] as string | undefined) ?? API_URL)
+  : ''
+const CORE_BASE_URL = `${API_URL}/api/v1`
 
 const TIMEOUT = 15000
 
-// Identity client — base URL, no tenant, used for /auth/*
+// Account requests include /api/v1/me/mcp and must not inherit the active tenant.
 export const identityClient: AxiosInstance = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
@@ -34,14 +37,14 @@ export const identityClient: AxiosInstance = axios.create({
 
 // Core client — /api/v1, attaches tenant
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: `${API_URL}/api/v1`,
+  baseURL: CORE_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: TIMEOUT,
 })
 
 // Public client — /api/v1, no auth or tenant headers (for example, billing plans)
 export const publicApiClient: AxiosInstance = axios.create({
-  baseURL: `${API_URL}/api/v1`,
+  baseURL: CORE_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   timeout: TIMEOUT,
 })
@@ -85,7 +88,10 @@ const attachIdempotency = (config: InternalAxiosRequestConfig) => {
   return config
 }
 
-identityClient.interceptors.request.use(attachAuth)
+identityClient.interceptors.request.use((config) => {
+  if (config.url?.startsWith('/auth/')) config.baseURL = AUTH_URL
+  return attachAuth(config)
+})
 const coreBudget = createCoreRequestBudget('rozbirka.coreRequestTimes')
 apiClient.interceptors.request.use((config) => {
   attachAuth(config)
