@@ -1,8 +1,10 @@
+import { handleMcp } from './mcp'
 import { referralRedirect } from './referral-redirect'
 import { handleNativeAuth } from './native-auth'
 import { handleSessionRequest, type SessionEnv } from './session'
 
 export interface EdgeEnv extends SessionEnv {
+  MCP_ORIGIN?: string
   ASSETS: {
     fetch(request: Request): Promise<Response>
   }
@@ -134,6 +136,9 @@ export async function handleRequest(request: Request, env: EdgeEnv) {
       ...(shouldNoindex(url) ? { 'X-Robots-Tag': 'noindex' } : {}),
     })
   }
+
+  const mcp = await handleMcp(request, url, env)
+  if (mcp) return mcp
 
   const referral = await referralRedirect(request, url, env)
   if (referral) return referral
