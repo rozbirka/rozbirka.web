@@ -11,6 +11,7 @@ import { Amount, Button, Notice, Skeleton, StatusPill } from '@/components/app'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { OlxBatchResult } from './OlxBatchSheet'
+import { OlxReplacementDraft } from './OlxReplacementDraft'
 import { OlxBatchPartDetail } from './OlxBatchPartDetail'
 import { olxBatchMessages } from './olx-batch-messages'
 import { splitGroups, type OlxBatchStatus } from './olx-batch-split'
@@ -244,6 +245,15 @@ export function OlxBatchPublishSplit({
                 <Notice tone="info">{t('readyDetail')}</Notice>
               ) : selected.status === 'blocked' && waiting.length > 0 ? (
                 <p className="rz-caption m-0">{t('fixAfterCheck')}</p>
+              ) : selected.status === 'replacement' && selected.replacement ? (
+                <OlxReplacementDraft
+                  key={selected.id}
+                  publication={selected.replacement}
+                  accountId={partDetail.accountId}
+                  disabled={busy || partDetail.disabled}
+                  onPendingChange={partDetail.onPendingChange}
+                  onSaved={partDetail.onSaved}
+                />
               ) : selected.status === 'linked' ? (
                 <p className="rz-caption m-0">{t('linkedDetail')}</p>
               ) : selected.status === 'failed' && selected.retryableRead ? (

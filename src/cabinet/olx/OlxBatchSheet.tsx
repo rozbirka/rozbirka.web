@@ -61,6 +61,7 @@ export interface OlxBatchPart {
 type Status =
   | 'ready'
   | 'blocked'
+  | 'replacement'
   | 'linked'
   | 'pending'
   | 'payment'
@@ -75,6 +76,7 @@ type Status =
 
 export interface OlxBatchResult extends OlxBatchPart {
   status: Status
+  replacement?: OlxLivePublication
   advertId?: string | null
   issues?: string[]
   retryableRead?: boolean
@@ -110,6 +112,7 @@ const resultGroups = [
     badge: 'processing',
     badgeClass: 'text-state-info',
   },
+  { status: 'replacement', heading: 'replacementGroup' },
   { status: 'assigned', heading: 'assigned' },
   { status: 'withdrawn', heading: 'withdrawnGroup' },
   { status: 'excluded', heading: 'excludedGroup' },
@@ -292,7 +295,12 @@ export function OlxBatchSheet({
       return {
         ...part,
         advertId: publication.advertId ?? null,
-        status: publication.advertId ? 'linked' : 'pending',
+        status: publication.canReplace
+          ? 'replacement'
+          : publication.advertId
+            ? 'linked'
+            : 'pending',
+        ...(publication.canReplace ? { replacement: publication } : {}),
       }
 
     const current = publication.content ?? emptyOlxContent

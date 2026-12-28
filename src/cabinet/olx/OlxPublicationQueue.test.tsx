@@ -10,7 +10,11 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('@/api/olx-live', () => ({ olxLiveApi: api }))
 
-function showQueue(results: OlxPublicationJob['results'], history = false) {
+function showQueue(
+  results: OlxPublicationJob['results'],
+  history = false,
+  canSeeDiagnostics = false,
+) {
   const job: OlxPublicationJob = {
     id: 'job',
     accountId: 'seller',
@@ -29,6 +33,7 @@ function showQueue(results: OlxPublicationJob['results'], history = false) {
       initialEntries={[history ? '/queue?history=1' : '/queue?job=job']}
     >
       <OlxPublicationQueue
+        canSeeDiagnostics={canSeeDiagnostics}
         owner="owner"
         queueHref="/queue"
         partsHref="/parts"
@@ -101,4 +106,18 @@ it('filters by publication outcome without allowing duplicate writes for restric
   expect(
     screen.getByRole('button', { name: 'Потрібна звірка · 1' }),
   ).toBeInTheDocument()
+})
+
+it('shows an unavailable advert without asking to reconnect the seller account', async () => {
+  showQueue(
+    [{ partId: 'part', status: 'failed', error: 'OLX_ADVERT_UNAVAILABLE' }],
+    false,
+    true,
+  )
+  expect(
+    await screen.findByText(
+      'Оголошення недоступне в підключеному акаунті OLX.',
+    ),
+  ).toBeVisible()
+  expect(screen.queryByText(/перепідключити акаунт/i)).not.toBeInTheDocument()
 })

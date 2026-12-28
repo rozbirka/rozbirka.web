@@ -91,6 +91,7 @@ interface OlxReconciliationView {
 }
 
 interface OlxSaveDraftRequest {
+  replaceAdvertId?: string
   content: OlxPrepareContent
   expectedAccountId?: string | null
   expectedRevision?: string | null
@@ -280,6 +281,8 @@ export interface OlxLivePublication {
   advertId?: string | null
   canLinkExisting: boolean
   canRestore?: boolean | null
+  canReplace?: boolean
+  previousAdvertIds?: string[] | null
   canWrite: boolean
   checkedAt?: string | null
   content?: OlxPrepareContent
@@ -323,6 +326,23 @@ export interface RetryOlxPublicationJob {
   expectedRevisions?: Record<string, string> | null
   operationId: string
   partIds: string[]
+}
+
+type PublicationTarget = RequestOptions & {
+  expectedAccountId?: string
+  expectedAdvertId?: string
+}
+
+function publicationOptions({
+  expectedAccountId,
+  expectedAdvertId,
+  ...options
+}: PublicationTarget) {
+  return {
+    ...options,
+    params: { expectedAccountId, expectedAdvertId },
+    timeout: 100000,
+  }
 }
 
 const live = '/integrations/olx/live'
@@ -403,10 +423,15 @@ export const olxLiveApi = {
     expectedRevision: string | null,
     {
       expectedAccountId,
+      replaceAdvertId,
       ...options
-    }: RequestOptions & { expectedAccountId?: string } = {},
+    }: RequestOptions & {
+      expectedAccountId?: string
+      replaceAdvertId?: string
+    } = {},
   ): Promise<OlxLivePublication> {
     const request: OlxSaveDraftRequest = {
+      ...(replaceAdvertId ? { replaceAdvertId } : {}),
       content,
       expectedRevision,
       ...(expectedAccountId ? { expectedAccountId } : {}),
@@ -463,36 +488,25 @@ export const olxLiveApi = {
   },
   async refreshPublication(
     id: string,
-    options: RequestOptions = {},
+    options: PublicationTarget = {},
   ): Promise<OlxLivePublication> {
     return (
       await apiClient.post<OlxLivePublication>(
         `${live}/parts/${encodeURIComponent(id)}/refresh`,
         {},
-        { ...options, timeout: 100000 },
+        publicationOptions(options),
       )
     ).data
   },
   async remove(
     id: string,
-    {
-      expectedAccountId,
-      expectedAdvertId,
-      ...options
-    }: RequestOptions & {
-      expectedAccountId?: string
-      expectedAdvertId?: string
-    } = {},
+    options: PublicationTarget = {},
   ): Promise<OlxLivePublication> {
     return (
       await apiClient.post<OlxLivePublication>(
         `${live}/parts/${encodeURIComponent(id)}/remove`,
         {},
-        {
-          ...options,
-          params: { expectedAccountId, expectedAdvertId },
-          timeout: 100000,
-        },
+        publicationOptions(options),
       )
     ).data
   },
@@ -511,13 +525,27 @@ export const olxLiveApi = {
   },
   async restore(
     id: string,
-    options: RequestOptions = {},
+    options: PublicationTarget = {},
   ): Promise<OlxLivePublication> {
     return (
       await apiClient.post<OlxLivePublication>(
         `${live}/parts/${encodeURIComponent(id)}/restore`,
         {},
-        { ...options, timeout: 100000 },
+        publicationOptions(options),
+      )
+    ).data
+  },
+  async deletePublication(
+    id: string,
+    options: RequestOptions & {
+      expectedAccountId: string
+      expectedAdvertId: string
+    },
+  ): Promise<OlxLivePublication> {
+    return (
+      await apiClient.delete<OlxLivePublication>(
+        `${live}/parts/${encodeURIComponent(id)}/publication`,
+        publicationOptions(options),
       )
     ).data
   },

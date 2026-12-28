@@ -1108,6 +1108,7 @@ function ConversationPanel({
             part={part}
             partsHref={partsHref}
             newOrderHref={newOrderHref}
+            onCreateOrder={() => setOpenPart(false)}
           />
         </Sheet>
       )}
@@ -1138,7 +1139,9 @@ function ConversationPart({
   part,
   partsHref,
   newOrderHref,
+  onCreateOrder,
 }: {
+  onCreateOrder?: () => void
   part: OlxConversation['linkedPart']
   partsHref: string
   newOrderHref: string | undefined
@@ -1165,6 +1168,7 @@ function ConversationPart({
         {newOrderHref && (part.quantityAvailable ?? 0) > 0 && (
           <Button asChild variant="primary">
             <Link
+              onClick={onCreateOrder}
               to={`${newOrderHref}?olxPartId=${encodeURIComponent(part.id)}`}
             >
               <Plus aria-hidden />

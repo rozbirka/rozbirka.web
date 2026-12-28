@@ -45,6 +45,7 @@ import {
   olxLiveMessages,
 } from './olx-live-messages'
 import {
+  olxPublicationFailures,
   olxPublicationMessages,
   readOlxProviderIssue,
   olxProviderFieldLabel,
@@ -369,14 +370,22 @@ function QueueView({
       case 'OLX_WRITE_DISABLED':
       case 'OLX_WRITE_SCOPE_REQUIRED':
         return [t('permissionChanged')]
+      case 'OLX_NOT_REPLACEABLE':
+        return [tp('replacementChanged')]
       case 'OLX_PART_EXCLUDED':
         return [tp('partExcluded')]
       case 'OLX_DRAFT_CHANGED':
       case 'OLX_PART_CHANGED':
         return [tp('changed')]
+      case 'OLX_ADVERT_UNAVAILABLE':
+      case 'OLX_REQUEST_REJECTED':
       case 'OLX_WRITE_REJECTED':
         return [
-          tp(canSeeDiagnostics ? 'providerRejected' : 'diagnosticsRestricted'),
+          tp(
+            canSeeDiagnostics
+              ? olxPublicationFailures[error]!
+              : 'diagnosticsRestricted',
+          ),
         ]
       case 'OLX_MULTIPLE_MATCHES':
         return [t('retryMultipleMatches')]

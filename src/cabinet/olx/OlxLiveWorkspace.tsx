@@ -1286,6 +1286,13 @@ export function OlxLiveWorkspace({
                   : null
               }
               onPublicationChange={recordAdvertPublication}
+              onReplacementDraft={() => {
+                // Leave the old advert context before the draft editor checks its identity.
+                setSelectedAdvert(null)
+                setPartId(editorPartId)
+                setPreparing(true)
+                refresh(true)
+              }}
               onMutationBusy={setEditorBusy}
             />
           ) : activeAdvert ? (

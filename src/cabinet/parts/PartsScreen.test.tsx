@@ -7041,7 +7041,10 @@ it('shows only the fact of moderation to a publication manager and keeps status 
 
 it('asks for confirmation before restoring the same inactive OLX advert', async () => {
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
-  olxMocks.connection.mockResolvedValue(connectedOlx)
+  olxMocks.connection.mockResolvedValue({
+    ...connectedOlx,
+    accountId: 'seller-1',
+  })
   mockOlxPreparation()
   const removed = {
     state: 'removed',
@@ -7078,7 +7081,10 @@ it('asks for confirmation before restoring the same inactive OLX advert', async 
   expect(card.getByText('№ 123')).toBeVisible()
   expect(olxMocks.restore).toHaveBeenCalledExactlyOnceWith(
     'part-1',
-    expect.anything(),
+    expect.objectContaining({
+      expectedAccountId: 'seller-1',
+      expectedAdvertId: '123',
+    }),
   )
   expect(olxMocks.publish).not.toHaveBeenCalled()
 })
@@ -7087,7 +7093,10 @@ it('refreshes the linked advert explicitly and uses its withdrawal confirmation 
   olxMocks.refreshPublication.mockClear()
   cabinetMock.snapshot.permissions.add('olx.publications.manage')
   cabinetMock.snapshot.permissions.delete('parts.manage')
-  olxMocks.connection.mockResolvedValue(connectedOlx)
+  olxMocks.connection.mockResolvedValue({
+    ...connectedOlx,
+    accountId: 'seller-1',
+  })
   mockOlxPreparation()
   const linked = {
     state: 'linked',
@@ -7162,7 +7171,10 @@ it('refreshes the linked advert explicitly and uses its withdrawal confirmation 
   expect(olxMocks.refreshPublication).toHaveBeenCalledTimes(2)
   expect(olxMocks.refreshPublication).toHaveBeenLastCalledWith(
     'part-1',
-    expect.anything(),
+    expect.objectContaining({
+      expectedAccountId: 'seller-1',
+      expectedAdvertId: '123',
+    }),
   )
   await userEvent.click(
     status.getByRole('button', { name: 'Зняти з публікації' }),
@@ -7787,3 +7799,108 @@ it.each([
     else expect(move).toHaveAttribute('aria-disabled', 'true')
   },
 )
+
+it.each(['removed_by_moderator', 'deleted'])(
+  'prepares a replacement draft for %s only after confirmation',
+  async (observedStatus) => {
+    cabinetMock.snapshot.permissions.add('olx.publications.manage')
+    cabinetMock.snapshot.permissions.add('parts.manage')
+    olxMocks.connection.mockResolvedValue({
+      ...connectedOlx,
+      accountId: 'seller-1',
+    })
+    mockOlxPreparation()
+    const saved = {
+      partId: 'part-1',
+      state: 'draft',
+      revision: 'next',
+      canWrite: true,
+      content: batchContent,
+      previousAdvertIds: ['123'],
+    }
+    olxMocks.publication.mockResolvedValue({
+      ...saved,
+      previousAdvertIds: [],
+      state: observedStatus === 'deleted' ? 'deleted' : 'linked',
+      observedStatus,
+      canReplace: true,
+      advertId: '123',
+      revision: 'old',
+    })
+    olxMocks.saveDraft.mockReset().mockResolvedValue(saved)
+    olxMocks.publish.mockClear()
+    olxMocks.restore.mockClear()
+    const user = userEvent.setup()
+    const card = await openOlxDetails()
+    await user.click(
+      await card.findByRole('button', { name: 'Створити нову чернетку' }),
+    )
+    const dialog = within(
+      await screen.findByRole('dialog', { name: /замість оголошення № 123/ }),
+    )
+    expect(olxMocks.saveDraft).not.toHaveBeenCalled()
+    if (observedStatus === 'removed_by_moderator')
+      expect(dialog.getByText(/Модератор OLX видалив/)).toBeVisible()
+    await user.click(
+      dialog.getByRole('button', { name: 'Створити нову чернетку' }),
+    )
+    expect(await screen.findByText(/Попередні оголошення.*123/)).toBeVisible()
+    expect(olxMocks.saveDraft).toHaveBeenCalledExactlyOnceWith(
+      'part-1',
+      batchContent,
+      'old',
+      expect.objectContaining({
+        expectedAccountId: 'seller-1',
+        replaceAdvertId: '123',
+      }),
+    )
+    expect(olxMocks.publish).not.toHaveBeenCalled()
+    expect(olxMocks.restore).not.toHaveBeenCalled()
+  },
+)
+
+it('keeps replacement adverts out of a batch until explicitly prepared and rechecked', async () => {
+  olxMocks.categories.mockResolvedValue([])
+  let replaced = false
+  olxMocks.publication.mockImplementation((id: string) => {
+    const old = id === 'part-1'
+    const draft = old && replaced
+    return Promise.resolve({
+      partId: id,
+      state: draft ? 'draft' : old ? 'deleted' : 'linked',
+      canWrite: true,
+      canReplace: old && !draft,
+      revision: draft ? 'new' : 'old',
+      advertId: draft ? null : old ? '123' : '456',
+      observedStatus: draft ? null : old ? 'deleted' : 'active',
+      content: batchContent,
+    })
+  })
+  olxMocks.preview.mockResolvedValue({
+    part: { title: 'Фара', status: 'available', photos: [] },
+    issues: [],
+  })
+  olxMocks.saveDraft.mockReset().mockImplementation(() => {
+    replaced = true
+    return Promise.resolve({ revision: 'new', state: 'draft' })
+  })
+  olxMocks.startPublicationJob.mockClear()
+  const user = await openOlxBulkAction('Опублікувати на майданчику…')
+  await screen.findByRole('region', { name: 'Повторна публікація · 1' })
+  const button = await screen.findByRole('button', {
+    name: 'Створити нову чернетку',
+  })
+  await waitFor(() => expect(button).toBeEnabled())
+  await user.click(button)
+  const dialog = within(
+    await screen.findByRole('dialog', { name: /замість оголошення № 123/ }),
+  )
+  await user.click(
+    dialog.getByRole('button', { name: 'Створити нову чернетку' }),
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Опублікувати · 1' }),
+  ).toBeEnabled()
+  expect(olxMocks.saveDraft).toHaveBeenCalledTimes(1)
+  expect(olxMocks.startPublicationJob).not.toHaveBeenCalled()
+})
