@@ -1,94 +1,30 @@
-import { AuthBrand } from './auth-brand'
-import { useDesignSystemRoot } from '@/components/app/use-design-system-root'
-import { useState } from 'react'
-import {
-  LOCALE_NATIVE_NAMES,
-  LocaleOverride,
-  SUPPORTED_LOCALES,
-  siteLocalePreference,
-  type Locale,
-} from '@/i18n'
+import { LegalPage } from './legal-page'
 import { PrivacyTranslationBody } from './privacy-translation-body'
 import { privacyEnglish, privacyPolish } from './privacy-translations'
 
-/** Name of the page-language switch, in the language the page is shown in. */
-const PAGE_LANGUAGE: Readonly<Record<Locale, string>> = {
-  uk: 'Мова сторінки',
-  'en-GB': 'Page language',
-  pl: 'Język strony',
-}
-
-/**
- * The privacy policy. The Ukrainian text below is the legal source; English
- * (UK) and Polish are working translations pending legal review (see
- * `privacy-translations.ts`) and say that the Ukrainian original prevails.
- * The page opens in the public-site language chosen on the landing, else in
- * Ukrainian, and a page-language switch changes only this page.
- */
 export function PrivacyScreen() {
-  useDesignSystemRoot()
-  const [language, setLanguage] = useState<Locale>(
-    () => siteLocalePreference.get() ?? 'uk',
-  )
-  const translation =
-    language === 'en-GB'
-      ? privacyEnglish
-      : language === 'pl'
-        ? privacyPolish
-        : null
   return (
-    <LocaleOverride locale={language}>
-      <div className="rz min-h-screen">
-        <main
-          className="mx-auto grid max-w-[720px] gap-5 px-6 py-10"
-          lang={language}
-        >
-          <AuthBrand />
-          <div
-            aria-label={PAGE_LANGUAGE[language]}
-            className="rz-seg justify-self-start"
-            role="group"
-          >
-            {SUPPORTED_LOCALES.map((code) => (
-              <button
-                aria-pressed={code === language}
-                key={code}
-                lang={code}
-                onClick={() => {
-                  setLanguage(code)
-                  siteLocalePreference.set(code)
-                }}
-                type="button"
-              >
-                {LOCALE_NATIVE_NAMES[code]}
-              </button>
-            ))}
-          </div>
-          {translation === null ? (
-            <UkrainianPolicy />
-          ) : (
-            <>
-              <p className="rz-eyebrow m-0">{translation.eyebrow}</p>
-              <h1 className="rz-h-page mt-1.5">{translation.title}</h1>
-              <p className="text-app-muted mt-1 mb-0">{translation.version}</p>
-              <p className="rz-notice rz-notice--info mt-4 mb-0">
-                {translation.notice}
-              </p>
-              <PrivacyTranslationBody translation={translation} />
-            </>
-          )}
-        </main>
-
-        <footer className="border-app-line rz-caption border-t py-6 text-center">
-          © 2026 Rozbirka ·{' '}
-          <a href="mailto:support@rozbirka.com">support@rozbirka.com</a>
-        </footer>
-      </div>
-    </LocaleOverride>
+    <LegalPage>
+      {(language) => {
+        if (language === 'uk') return <UkrainianPolicy />
+        const translation =
+          language === 'en-GB' ? privacyEnglish : privacyPolish
+        return (
+          <>
+            <p className="rz-eyebrow m-0">{translation.eyebrow}</p>
+            <h1 className="rz-h-page mt-1.5">{translation.title}</h1>
+            <p className="text-app-muted mt-1 mb-0">{translation.version}</p>
+            <p className="rz-notice rz-notice--info mt-4 mb-0">
+              {translation.notice}
+            </p>
+            <PrivacyTranslationBody translation={translation} />
+          </>
+        )
+      }}
+    </LegalPage>
   )
 }
 
-/** The legal source text, unchanged. */
 function UkrainianPolicy() {
   return (
     <>
@@ -96,7 +32,7 @@ function UkrainianPolicy() {
         Privacy Policy · Політика конфіденційності
       </p>
       <h1 className="rz-h-page mt-1.5">Як ми поводимось з даними</h1>
-      <p className="text-app-muted mt-1 mb-0">Версія від 19 вересня 2026 р.</p>
+      <p className="text-app-muted mt-1 mb-0">Версія від 28 грудня 2026 р.</p>
 
       <div className="prose-content text-(length:--rz-fs-input) text-app-ink mt-6 space-y-8 leading-relaxed">
         <section>
@@ -111,7 +47,7 @@ function UkrainianPolicy() {
             користувачів виступає власник сервісу Rozbirka. Для зв'язку —{' '}
             <a
               href="mailto:support@rozbirka.com"
-              className="underline-offset-2 hover:underline"
+              className="underline underline-offset-2"
             >
               support@rozbirka.com
             </a>
@@ -195,6 +131,21 @@ function UkrainianPolicy() {
               оформленого доступу. Це не означає, що нові покупки доступні в
               поточному мобільному застосунку.
             </li>
+            <li id="chatgpt">
+              <strong>ChatGPT (OpenAI).</strong> Під час підключення ви
+              вибираєте розбірку й рівень доступу. Ви можете дозволити лише
+              перегляд даних або також їх зміну. Щоб виконати ваш запит,
+              Rozbirka отримує від ChatGPT параметри дії, наприклад артикул або
+              нову ціну, і повертає результат у межах ваших прав. Він може
+              містити дані про запчастини, склад, автомобілі, замовлення та
+              контактні дані клієнтів.
+              <p className="mt-3">
+                Ви можете відкликати доступ у налаштуваннях акаунта Rozbirka. Це
+                зупиняє подальший доступ через це підключення. До відомостей,
+                які вже потрапили в чат, і надалі застосовуються правила OpenAI
+                та налаштування вашого акаунта ChatGPT.
+              </p>
+            </li>
             <li>
               <strong>Державні органи</strong> — лише на вимогу законодавства
               України.
@@ -257,7 +208,7 @@ function UkrainianPolicy() {
             Щоб скористатися будь-яким із цих прав — напишіть на{' '}
             <a
               href="mailto:support@rozbirka.com"
-              className="underline-offset-2 hover:underline"
+              className="underline underline-offset-2"
             >
               support@rozbirka.com
             </a>
@@ -299,7 +250,7 @@ function UkrainianPolicy() {
             Питання чи запити щодо ваших даних —{' '}
             <a
               href="mailto:support@rozbirka.com"
-              className="underline-offset-2 hover:underline"
+              className="underline underline-offset-2"
             >
               support@rozbirka.com
             </a>
@@ -318,11 +269,13 @@ function UkrainianPolicy() {
             organization, and minimal technical logs for security. We use
             Monobank to process subscription payments and don't store card
             numbers ourselves. We never sell your data or use it for
-            advertising. You can request access, correction, export, or deletion
-            by emailing{' '}
+            advertising. If you connect ChatGPT, Rozbirka receives action
+            parameters and returns results to OpenAI within the permissions you
+            grant. You can revoke access in Rozbirka. You can request access,
+            correction, export, or deletion by emailing{' '}
             <a
               href="mailto:support@rozbirka.com"
-              className="underline-offset-2 hover:underline"
+              className="underline underline-offset-2"
             >
               support@rozbirka.com
             </a>

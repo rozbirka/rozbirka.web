@@ -164,6 +164,24 @@ describe('production asset budget', () => {
     expect(stdout).toMatch(/critical-total 1258\d{3}\n/)
   })
 
+  it('budgets the heaviest public document including its lazy legal text', async () => {
+    const workspace = await workspaceWithChunk(1)
+    const dist = path.join(workspace, 'dist')
+    await mkdir(path.join(dist, 'terms'))
+    await writeFile(path.join(dist, 'terms/index.html'), Buffer.alloc(500))
+    await writeFile(
+      path.join(dist, 'assets/terms-fixture.js'),
+      Buffer.alloc(800),
+    )
+    await writeFile(path.join(dist, 'index.html'), Buffer.alloc(1000))
+    const { stdout } = await execFileAsync(process.execPath, [checker], {
+      cwd: workspace,
+    })
+    expect(stdout).toContain('terms/index.html 500')
+    expect(stdout).toContain('assets/terms-fixture.js 800')
+    expect(stdout).not.toContain('index.html 1000')
+  })
+
   it('ignores bare imports that are not emitted JavaScript files', async () => {
     const workspace = await workspaceWithChunk(1, {
       staticBareImport: 'react-router/dom',

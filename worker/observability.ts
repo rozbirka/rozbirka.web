@@ -15,7 +15,7 @@ const routeTemplate = (pathname: string): string => {
   if (/^\/api\/auth\/[^/]+\/?$/.test(pathname)) {
     return '/api/auth/:action'
   }
-  if (/^\/(?:privacy|login|account)\/?$/.test(pathname)) {
+  if (/^\/(?:privacy|terms|login|account)\/?$/.test(pathname)) {
     return pathname.replace(/\/$/, '')
   }
   return pathname === '/' ? '/' : '/unknown'

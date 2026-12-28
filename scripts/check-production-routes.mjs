@@ -60,7 +60,10 @@ const landingAlternates = [
   ['x-default', 'https://rozbirka.pro/'],
 ]
 
-export function validateProductionResponses(result) {
+export function validateProductionResponses(
+  result,
+  { beforeDeploy = false } = {},
+) {
   for (const { name, lang, canonical } of landingLanguages) {
     const response = name === 'home' ? result.home : result.landings?.[name]
     assert(response, `${name} must be checked`)
@@ -105,7 +108,8 @@ export function validateProductionResponses(result) {
     /json/.test(result.api.contentType) && !result.api.body.includes('<html'),
     'public billing plans must return JSON, not the SPA shell',
   )
-  for (const [name, response] of Object.entries(result.spaRoutes)) {
+  for (const name of beforeDeploy ? ['privacy'] : ['privacy', 'terms']) {
+    const response = result.legalPages[name]
     assert(response.status === 200, `${name} must return 200`)
     assert(
       response.contentType.includes('text/html'),
@@ -114,6 +118,11 @@ export function validateProductionResponses(result) {
     assert(
       hasCanonicalLink(response.body, response.canonical),
       `${name} canonical URL is wrong`,
+    )
+    if (beforeDeploy) continue
+    assert(
+      /<main\b[^>]*>[\s\S]*ChatGPT[\s\S]*<\/main>/.test(response.body),
+      `${name} must include static content`,
     )
   }
   for (const [name, response] of Object.entries(result.retiredRoutes)) {
@@ -175,7 +184,7 @@ export function productionCanonical(url) {
   return new URL(new URL(url).pathname, 'https://rozbirka.pro').href
 }
 
-async function inspectSpaRoute(url) {
+async function inspectLegalPage(url) {
   return {
     ...(await inspect(url)),
     canonical: productionCanonical(url),
@@ -195,6 +204,7 @@ export function buildRouteTargets(baseUrl, apiBaseUrl, assetPath) {
     asset: new URL(assetPath, base).href,
     api: new URL('/api/v1/billing/plans', apiBase).href,
     privacy: new URL('/privacy', base).href,
+    terms: new URL('/terms', base).href,
     retiredMarketplace: new URL('/marketplace', base).href,
     retiredInventory: new URL('/oblik-avtozapchastyn', base).href,
     retiredSales: new URL('/oblik-prodazhiv-avtozapchastyn', base).href,
@@ -224,7 +234,11 @@ export async function retryRouteCheck(
   throw lastError
 }
 
-export async function checkProductionRoutes(baseUrl, apiBaseUrl) {
+export async function checkProductionRoutes(
+  baseUrl,
+  apiBaseUrl,
+  { beforeDeploy = false } = {},
+) {
   const home = await inspect(new URL('/', baseUrl))
   const assetPath = home.body.match(/\/assets\/[^"' ]+/)?.[0]
   assert(assetPath, 'home did not expose a fingerprinted asset')
@@ -242,8 +256,9 @@ export async function checkProductionRoutes(baseUrl, apiBaseUrl) {
     sitemap: await inspect(targets.sitemap),
     asset: await inspect(targets.asset),
     api: await inspect(targets.api),
-    spaRoutes: {
-      privacy: await inspectSpaRoute(targets.privacy),
+    legalPages: {
+      privacy: await inspectLegalPage(targets.privacy),
+      terms: beforeDeploy ? undefined : await inspectLegalPage(targets.terms),
     },
     retiredRoutes: {
       marketplace: await inspect(targets.retiredMarketplace),
@@ -268,7 +283,7 @@ export async function checkProductionRoutes(baseUrl, apiBaseUrl) {
           }
         : undefined,
   }
-  validateProductionResponses(result)
+  validateProductionResponses(result, { beforeDeploy })
   return result
 }
 
@@ -283,5 +298,9 @@ if (
       'Usage: npm run check:routes -- <landing-base-url> <api-base-url>',
     )
   }
-  await retryRouteCheck(() => checkProductionRoutes(baseUrl, apiBaseUrl))
+  await retryRouteCheck(() =>
+    checkProductionRoutes(baseUrl, apiBaseUrl, {
+      beforeDeploy: process.argv.includes('--before-deploy'),
+    }),
+  )
 }

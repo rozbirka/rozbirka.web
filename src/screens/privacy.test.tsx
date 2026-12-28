@@ -41,6 +41,7 @@ it('describes personal erasure separately from company data and existing subscri
     'Twilio',
     'Monobank',
     'RevenueCat',
+    'ChatGPT (OpenAI)',
   ])
     expect(text).toContain(provider)
 })
@@ -80,8 +81,11 @@ it('keeps every translated section the Ukrainian source has', async () => {
   render(<PrivacyScreen />)
   const count = () => screen.getAllByRole('heading', { level: 2 }).length
   expect(count()).toBe(10)
+  expect(screen.getByText('ChatGPT (OpenAI).')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'English (UK)' }))
   expect(count()).toBe(10)
+  expect(screen.getByText('ChatGPT (OpenAI).')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Polski' }))
   expect(count()).toBe(10)
+  expect(screen.getByText('ChatGPT (OpenAI).')).toBeVisible()
 })

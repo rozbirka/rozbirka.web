@@ -22,7 +22,17 @@ const app = (
 )
 
 if (rootEl.hasChildNodes()) {
-  hydrateRoot(rootEl, app)
+  // A prerendered route may have a lazy module. Keep its HTML visible until
+  // the router can hydrate the document instead of its loading fallback.
+  if (router.state.initialized) {
+    hydrateRoot(rootEl, app)
+  } else {
+    const unsubscribe = router.subscribe((state) => {
+      if (!state.initialized) return
+      unsubscribe()
+      hydrateRoot(rootEl, app)
+    })
+  }
 } else {
   createRoot(rootEl).render(app)
 }

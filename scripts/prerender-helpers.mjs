@@ -251,6 +251,16 @@ function assertStructuredData(html, seo) {
     ) {
       throw new Error(`${seo.path} JSON-LD WebPage does not match manifest`)
     }
+    if (seo.faqSchema === false) {
+      if (
+        graph.some((entry) =>
+          ['FAQPage', 'SoftwareApplication'].includes(entry['@type']),
+        )
+      ) {
+        throw new Error(`${seo.path} includes landing page structured data`)
+      }
+      return
+    }
     const breadcrumbs = assertGraphEntity(
       graph,
       'BreadcrumbList',

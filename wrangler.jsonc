@@ -9,6 +9,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "none",
+    // The Worker maps /privacy and /terms to their prerendered HTML in all environments.
     "run_worker_first": true,
   },
   "observability": {
