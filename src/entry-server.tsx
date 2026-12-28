@@ -10,11 +10,20 @@ import { translate } from '@/i18n/messages'
 import { getProductSeo, productSeoEntries } from '@/seo/product-seo'
 import { buildStructuredData } from '@/seo/structured-data'
 import { serializeStructuredData } from '@/seo/structured-data'
+import { legalSeoEntries, legalStructuredData } from '@/seo/legal-seo'
 import { createAppRoutes } from '@/routes/routes'
+
+// Preload the same route modules used by the browser before renderToString.
+const [{ PrivacyScreen }, { TermsScreen }] = await Promise.all([
+  import('@/screens/privacy'),
+  import('@/screens/terms'),
+])
 
 // eslint-disable-next-line react-refresh/only-export-components -- SSR entry intentionally exports render helpers alongside its internal route component.
 function ServerRoutes() {
-  return useRoutes(createAppRoutes(false))
+  return useRoutes(
+    createAppRoutes(false, { privacy: PrivacyScreen, terms: TermsScreen }),
+  )
 }
 
 export function renderRoute(pathname: string): string {
@@ -31,11 +40,13 @@ export function renderRoute(pathname: string): string {
   )
 }
 
-export const prerenderManifest = productSeoEntries
+export const prerenderManifest = [...productSeoEntries, ...legalSeoEntries]
 
 export { serializeStructuredData }
 
 export function expectedH1ForRoute(pathname: string): string {
+  const legal = legalSeoEntries.find((entry) => entry.path === pathname)
+  if (legal) return legal.h1
   const seo = getProductSeo(pathname)
   if (!seo) throw new Error(`Missing product SEO for ${pathname}`)
   // The H1 opens with the category line («… — CRM і ERP»), then the headline.
@@ -43,6 +54,8 @@ export function expectedH1ForRoute(pathname: string): string {
 }
 
 export function structuredDataForRoute(pathname: string) {
+  const legal = legalSeoEntries.find((entry) => entry.path === pathname)
+  if (legal) return legalStructuredData(legal)
   const seo = getProductSeo(pathname)
   if (!seo) throw new Error(`Missing product SEO for ${pathname}`)
   return buildStructuredData(seo, landingFaqEntries(seo.locale))

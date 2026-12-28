@@ -28,7 +28,7 @@ const mail = { mail: true } as const
 export const privacyEnglish: PrivacyTranslation = {
   eyebrow: 'Privacy Policy · Translation',
   title: 'How we handle your data',
-  version: 'Version of 19 September 2026',
+  version: 'Version of 28 December 2026',
   notice:
     'This translation is provided for convenience. If it differs from the Ukrainian original, the Ukrainian version applies.',
   sections: [
@@ -120,6 +120,10 @@ export const privacyEnglish: PrivacyTranslation = {
             [
               { strong: 'Apple, Google and RevenueCat' },
               ' — if a subscription was previously purchased through an app store, its status and payment history may be processed to account for access already purchased. This does not mean that new purchases are available in the current mobile app.',
+            ],
+            [
+              { strong: 'ChatGPT (OpenAI).' },
+              ' When you connect Rozbirka to ChatGPT, you select a business and grant read access or allow changes too. To carry out your request, Rozbirka receives action parameters such as a stock code or a new price from ChatGPT and returns a result within your permissions. This may include parts, stock, vehicle and order details and customer contact information. You can revoke access in your Rozbirka account settings. This stops further access through that connection. OpenAI’s policies and your ChatGPT account settings continue to apply to information already shared in a chat.',
             ],
             [
               { strong: 'Public authorities' },
@@ -218,7 +222,7 @@ export const privacyEnglish: PrivacyTranslation = {
 export const privacyPolish: PrivacyTranslation = {
   eyebrow: 'Polityka prywatności · Tłumaczenie',
   title: 'Jak postępujemy z danymi',
-  version: 'Wersja z 19 września 2026 r.',
+  version: 'Wersja z 28 grudnia 2026 r.',
   notice:
     'To tłumaczenie udostępniamy dla wygody. Jeśli różni się od ukraińskiego oryginału, obowiązuje wersja ukraińska.',
   sections: [
@@ -312,6 +316,10 @@ export const privacyPolish: PrivacyTranslation = {
             [
               { strong: 'Apple, Google i RevenueCat' },
               ' — jeśli subskrypcja została wcześniej wykupiona w sklepie z aplikacjami, informacje o jej statusie i historii płatności mogą być przetwarzane w celu rozliczenia już wykupionego dostępu. Nie oznacza to, że nowe zakupy są dostępne w obecnej aplikacji mobilnej.',
+            ],
+            [
+              { strong: 'ChatGPT (OpenAI).' },
+              ' Łącząc Rozbirkę z ChatGPT, wybierasz firmę i zezwalasz na odczyt danych lub również na ich zmianę. Aby wykonać Twoje polecenie, Rozbirka otrzymuje od ChatGPT parametry działania, takie jak kod części lub nowa cena, i zwraca wynik zgodnie z Twoimi uprawnieniami. Może on zawierać dane części, stanów magazynowych, pojazdów i zamówień oraz dane kontaktowe klientów. W ustawieniach konta Rozbirka możesz cofnąć dostęp. Zablokuje to dalszy dostęp przez to połączenie. Informacje już przekazane do czatu nadal podlegają zasadom OpenAI i ustawieniom Twojego konta ChatGPT.',
             ],
             [
               { strong: 'Organy państwowe' },

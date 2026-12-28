@@ -42,6 +42,7 @@ export const siteMessages = defineMessages({
     },
     faqEyebrow: 'FAQ',
     privacyPolicy: 'Політика конфіденційності',
+    termsOfService: 'Умови користування',
   },
   'en-GB': {
     heroTitle: 'Know where every part is and where your money is',
@@ -76,6 +77,7 @@ export const siteMessages = defineMessages({
     },
     faqEyebrow: 'FAQ',
     privacyPolicy: 'Privacy policy',
+    termsOfService: 'Terms of service',
   },
   pl: {
     heroTitle: 'Wiesz, gdzie każda część i gdzie są Twoje pieniądze',
@@ -112,5 +114,6 @@ export const siteMessages = defineMessages({
     },
     faqEyebrow: 'FAQ',
     privacyPolicy: 'Polityka prywatności',
+    termsOfService: 'Warunki korzystania',
   },
 })

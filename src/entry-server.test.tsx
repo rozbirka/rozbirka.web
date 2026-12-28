@@ -17,8 +17,29 @@ describe('server product routes', () => {
       '/',
       '/en',
       '/pl',
+      '/privacy',
+      '/terms',
     ])
   })
+
+  it.each(['/terms', '/privacy'])(
+    'renders %s as a standalone document',
+    (path) => {
+      const html = renderRoute(path)
+      expect(html).toContain('<main')
+      expect(html).toContain(expectedH1ForRoute(path))
+      expect(html).toContain('ChatGPT')
+      expect(html).toContain('support@rozbirka.com')
+      expect(html).not.toContain('<button')
+      expect(structuredDataForRoute(path)['@graph']).toEqual([
+        expect.objectContaining({
+          '@type': 'WebPage',
+          url: 'https://rozbirka.pro' + path,
+        }),
+      ])
+      expect(renderRoute('/')).toContain('href="' + path + '"')
+    },
+  )
 
   it('renders the homepage product route', () => {
     const pathname = '/'
@@ -41,8 +62,8 @@ describe('server product routes', () => {
   })
 
   it('rejects routes without a product SEO record', () => {
-    expect(() => structuredDataForRoute('/privacy')).toThrow(
-      'Missing product SEO for /privacy',
+    expect(() => structuredDataForRoute('/login')).toThrow(
+      'Missing product SEO for /login',
     )
   })
 

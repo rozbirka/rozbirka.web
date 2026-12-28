@@ -59,6 +59,7 @@ describe('SEO surface', () => {
     )
     expect(sitemap).toContain('<loc>https://rozbirka.pro/</loc>')
     expect(sitemap).toContain('<loc>https://rozbirka.pro/privacy</loc>')
+    expect(sitemap).toContain('<loc>https://rozbirka.pro/terms</loc>')
     expect(sitemap).not.toContain('/marketplace')
     expect(sitemap).not.toContain('/oblik-avtozapchastyn')
     expect(sitemap).not.toContain('/oblik-prodazhiv-avtozapchastyn')

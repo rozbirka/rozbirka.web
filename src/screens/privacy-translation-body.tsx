@@ -11,7 +11,7 @@ function Runs({ runs }: { runs: Run[] }) {
     if ('strong' in run) return <strong key={index}>{run.strong}</strong>
     return (
       <a
-        className="underline-offset-2 hover:underline"
+        className="underline underline-offset-2"
         href={`mailto:${PRIVACY_MAIL}`}
         key={index}
       >
