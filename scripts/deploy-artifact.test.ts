@@ -54,7 +54,7 @@ describe('deployment artifact environment gate', () => {
     ],
     [
       'production',
-      'https://api.rozbirka.pro',
+      'https://rozbirka.pro',
       '["assets/OrdersScreen-abc.css"]',
       'OrdersScreen-abc.css',
     ],
@@ -67,9 +67,16 @@ describe('deployment artifact environment gate', () => {
     },
   )
 
-  it('separates the production API from the landing and auth origins', () => {
-    const settings =
-      'VITE_APP_ORIGIN:"https://rozbirka.pro",VITE_AUTH_URL:"https://api.rozbirka.pro"'
+  it('requires both API and auth requests on the production website', () => {
+    const settings = 'VITE_APP_ORIGIN:"https://rozbirka.pro"'
+    expect(runCheck('production', settings).status).not.toBe(0)
+    expect(
+      runCheck(
+        'production',
+        settings +
+          ',VITE_API_URL:`https://rozbirka.pro`,VITE_AUTH_URL:`https://api.rozbirka.pro`',
+      ).status,
+    ).not.toBe(0)
     expect(
       runCheck('production', settings + ',VITE_API_URL:`https://rozbirka.pro`')
         .status,

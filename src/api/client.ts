@@ -18,12 +18,8 @@ import { sessionApi } from './session'
 import { tenantPreference } from './tenant-preference'
 import { requestLocale } from '../i18n/request-locale'
 
-// Production exposes /api/v1 on the website. Only /auth uses a separate origin.
-// A blank API origin keeps local and private builds entirely same-origin.
+// Production serves /auth and /api/v1 on rozbirka.pro. QA keeps its gateway.
 const API_URL = (import.meta.env['VITE_API_URL'] as string | undefined) ?? ''
-const AUTH_URL = API_URL
-  ? ((import.meta.env['VITE_AUTH_URL'] as string | undefined) ?? API_URL)
-  : ''
 const CORE_BASE_URL = `${API_URL}/api/v1`
 
 const TIMEOUT = 15000
@@ -88,10 +84,7 @@ const attachIdempotency = (config: InternalAxiosRequestConfig) => {
   return config
 }
 
-identityClient.interceptors.request.use((config) => {
-  if (config.url?.startsWith('/auth/')) config.baseURL = AUTH_URL
-  return attachAuth(config)
-})
+identityClient.interceptors.request.use(attachAuth)
 const coreBudget = createCoreRequestBudget('rozbirka.coreRequestTimes')
 apiClient.interceptors.request.use((config) => {
   attachAuth(config)

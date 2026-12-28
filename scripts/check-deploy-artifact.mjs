@@ -51,7 +51,7 @@ for (const file of deployFiles) {
         throw new Error(`Missing asset ${name} referenced by ${file.name}`)
     }
   }
-  // The landing URL and /auth origin can both occur in the same chunk.
+  // The landing origin alone does not establish the API target.
   // Verify the actual Vite API setting rather than any matching site URL.
   if (environment === 'production') {
     if (
@@ -62,6 +62,13 @@ for (const file of deployFiles) {
     )
       expectedFound = true
   } else if (contents.includes(contract.expected)) expectedFound = true
+  if (
+    environment === 'production' &&
+    contents.includes('https://api.rozbirka.pro')
+  )
+    throw new Error(
+      'Production client must use rozbirka.pro for both /auth and /api/v1',
+    )
   if (contents.includes(contract.forbidden)) forbiddenFiles.push(path)
 }
 
