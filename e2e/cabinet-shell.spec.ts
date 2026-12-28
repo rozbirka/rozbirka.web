@@ -5075,6 +5075,9 @@ test('OLX messages open a new order with current stock and an unselected buyer',
   }
   let available = 1
   let orderWrites = 0
+  let orderListReads = 0
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
   await page.route('**/api/v1/integrations/olx/connection', (route) =>
     fulfillData(route, {
       available: true,
@@ -5106,8 +5109,51 @@ test('OLX messages open a new order with current stock and an unselected buyer',
       effectiveSalePrice: 4500,
     })
   })
+  const order = {
+    id: 'order-from-chat',
+    number: 72,
+    status: 'pending',
+    items: [
+      {
+        id: 'item-1',
+        partId,
+        partName: 'Ліва фара Volkswagen зі складу',
+        quantity: 1,
+        unitPrice: 4500,
+        totalPrice: 4500,
+      },
+    ],
+    payments: [],
+    history: [],
+    totalAmount: 4500,
+    totalPaid: 0,
+    paymentCurrency: 'UAH',
+    createdAt: '2026-12-28T10:00:00Z',
+    createdByName: 'Олена',
+  }
+  await page.route('**/api/v1/tenants', (route) =>
+    fulfillData(
+      route,
+      tenants.map((tenant) => ({
+        ...tenant,
+        accountingCurrency: 'UAH',
+        currencyLocked: true,
+      })),
+    ),
+  )
+  await page.route(`**/api/v1/orders/${order.id}`, (route) =>
+    fulfillData(route, order),
+  )
   await page.route('**/api/v1/orders*', (route) => {
-    if (route.request().method() === 'POST') orderWrites++
+    if (route.request().method() === 'POST') {
+      orderWrites++
+      expect(route.request().postDataJSON()).toMatchObject({
+        customerId: null,
+        items: [{ partId, quantity: 1, unitPrice: 4500 }],
+      })
+      return fulfillData(route, order)
+    }
+    orderListReads++
     return fulfillData(route, { items: [], totalPages: 1, total: 0 })
   })
   await loginFrom(page)
@@ -5118,8 +5164,12 @@ test('OLX messages open a new order with current stock and an unselected buyer',
   const createOrderLink = page.getByRole('link', {
     name: 'Створити замовлення',
   })
+  const reply = page.getByPlaceholder('Напишіть повідомлення…')
+  await reply.fill('Уточню наявність')
+  // Login opens the dashboard, which requests recent orders. Count only chat actions.
+  orderListReads = 0
   await createOrderLink.click()
-  await expect(page).toHaveURL(`/app/koval/orders/new?olxPartId=${partId}`)
+  await expect(page).toHaveURL(`${messagesPath}?olxPartId=${partId}`)
   const orderForm = page.getByRole('dialog', { name: 'Нове замовлення' })
   const orderItems = orderForm.getByRole('list', { name: 'Позиції замовлення' })
   await expect(orderItems.getByRole('listitem')).toHaveCount(1)
@@ -5143,9 +5193,10 @@ test('OLX messages open a new order with current stock and an unselected buyer',
     .click()
   await expect(page).toHaveURL(messagesPath)
 
+  await expect(reply).toHaveValue('Уточню наявність')
+  expect(orderListReads).toBe(0)
   available = 0
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: /Максим/ }).click()
   await page.getByRole('button', { name: 'Запчастина', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Запчастина' })
@@ -5157,7 +5208,24 @@ test('OLX messages open a new order with current stock and an unselected buyer',
   await expect(
     orderForm.getByRole('button', { name: 'Створити замовлення' }),
   ).toBeDisabled()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.goBack()
+  await expect(page).toHaveURL(messagesPath)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(reply).toHaveValue('Уточню наявність')
   expect(orderWrites).toBe(0)
+  expect(orderListReads).toBe(0)
+
+  available = 1
+  await page.goForward()
+  await expect(orderItems.getByRole('listitem')).toHaveCount(1)
+  await orderForm.getByRole('button', { name: 'Створити замовлення' }).click()
+  await expect(page).toHaveURL(`/app/koval/orders/${order.id}`)
+  await expect(
+    page.getByText('Ліва фара Volkswagen зі складу').first(),
+  ).toBeVisible()
+  expect(orderWrites).toBe(1)
+  expect(errors).toEqual([])
 })
 
 test('OLX shows saved draft readiness without opening the publication drawer', async ({

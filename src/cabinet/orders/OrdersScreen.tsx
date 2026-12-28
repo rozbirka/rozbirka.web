@@ -819,7 +819,10 @@ export function OrderForm({
       })
       if (scope.signal.aborted) return
       guard.afterSave(true)
-      const detailPath = `${createContext?.orderBasePath ?? location.pathname.replace(/\/new$/, '')}/${detail.id}`
+      const detailPath =
+        olxPartId && cabinet.targetTenant
+          ? cabinetPath(cabinet.targetTenant.slug, 'orders', detail.id)
+          : `${createContext?.orderBasePath ?? location.pathname.replace(/\/new$/, '')}/${detail.id}`
       // Module 00 §5: open the created record first, then confirm it.
       await navigate(detailPath, { replace: true })
       toast?.show({ message: t('created'), tone: 'ok' })

@@ -194,6 +194,7 @@ export function OlxPreparationPanel({
   actionsTarget,
   onPartSaved,
   onPublicationChange,
+  onReplacementDraft,
   onMutationBusy,
   draftRef,
   restoredDraft = null,
@@ -219,6 +220,7 @@ export function OlxPreparationPanel({
   actionsTarget: HTMLDivElement | null
   onPartSaved?: (part: PartDetail) => void
   onPublicationChange?: (value: OlxLivePublication) => void
+  onReplacementDraft?: () => void
   onMutationBusy?: (busy: boolean) => void
   draftRef?: Ref<{ draft: OlxPartDraft | null; editingPartData: boolean }>
   restoredDraft?: OlxPartDraft | null
@@ -752,6 +754,7 @@ export function OlxPreparationPanel({
     partAvailable &&
     publication !== null &&
     Boolean(publication.advertId) &&
+    !publication.canReplace &&
     publication.canWrite &&
     ['linked', 'update_pending'].includes(publication.state) &&
     !publication.removeRequested
@@ -950,6 +953,7 @@ export function OlxPreparationPanel({
             canSeeDiagnostics={canSeeDiagnostics}
             publication={publication}
             partAvailable={page.partAvailable}
+            {...(page.accountId ? { expectedAccountId: page.accountId } : {})}
             details={{ category: null, actionsTarget, close: null }}
             onChange={(value) => {
               setPublication(value)
@@ -1973,6 +1977,7 @@ export function OlxPreparationPanel({
       <OlxPublicationActions
         canSeeDiagnostics={canSeeDiagnostics}
         partAvailable={partAvailable}
+        allowReplacement={canEdit}
         id={id}
         {...(expectedAccountId ? { expectedAccountId } : {})}
         publication={
@@ -2063,7 +2068,16 @@ export function OlxPreparationPanel({
             value.state === 'rejected'
           )
             setChecked(null)
-          onPublicationChange?.(value)
+          if (
+            onReplacementDraft &&
+            expectedAdvertId &&
+            value.state === 'draft' &&
+            !value.advertId &&
+            value.previousAdvertIds?.includes(expectedAdvertId) &&
+            value.partId === id
+          ) {
+            onReplacementDraft()
+          } else onPublicationChange?.(value)
         }}
         onBusy={(value) => {
           setBusy(value)

@@ -17,6 +17,7 @@ export const splitGroups = [
   { status: 'payment', heading: 'paymentGroup', tone: 'warn' },
   { status: 'pending', heading: 'pending', tone: 'info' },
   { status: 'skipped', heading: 'skipped', tone: 'neutral' },
+  { status: 'replacement', heading: 'replacementGroup', tone: 'warn' },
   { status: 'linked', heading: 'linkedGroup', tone: 'neutral' },
   { status: 'excluded', heading: 'excludedGroup', tone: 'neutral' },
 ] as const satisfies readonly {

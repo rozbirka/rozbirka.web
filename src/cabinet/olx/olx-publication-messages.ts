@@ -56,6 +56,41 @@ export function olxProviderFieldLabel(field: string) {
 }
 
 export const olxPublicationMessages = defineMessageRows({
+  replacementDraft: [
+    'Створити нову чернетку',
+    'Create new draft',
+    'Utwórz nowy szkic',
+  ],
+  replacementTitle: [
+    'Створити чернетку замість оголошення № {id}?',
+    'Create a draft to replace advert #{id}?',
+    'Utworzyć szkic zamiast ogłoszenia nr {id}?',
+  ],
+  replacementConsequence: [
+    'Скопіюємо збережені дані. Перевірте їх і підтвердьте публікацію окремо. Попередній номер залишиться в історії.',
+    'We’ll copy the saved details. Review them and confirm publication separately. The previous number stays in the history.',
+    'Skopiujemy zapisane dane. Sprawdź je i osobno potwierdź publikację. Poprzedni numer pozostanie w historii.',
+  ],
+  replacementModeration: [
+    'Модератор OLX видалив оголошення. Перевірте причину в кабінеті OLX і виправте порушення. Публікуйте повторно лише якщо це дозволяють правила OLX.',
+    'An OLX moderator removed this advert. Check the reason on OLX and correct any issues. Republish only if allowed by OLX rules.',
+    'Moderator OLX usunął ogłoszenie. Sprawdź powód na OLX i popraw błędy. Opublikuj ponownie tylko wtedy, gdy pozwala na to regulamin OLX.',
+  ],
+  replacementChanged: [
+    'Статус оголошення на OLX змінився. Оновіть статус перед повторною публікацією.',
+    'The advert changed on OLX. Refresh its status before republishing.',
+    'Status ogłoszenia na OLX się zmienił. Odśwież go przed ponowną publikacją.',
+  ],
+  replacementFailed: [
+    'Не вдалося створити чернетку. Оновіть картку й перевірте доступ до OLX.',
+    'Could not create the draft. Refresh the part and check OLX access.',
+    'Nie udało się utworzyć szkicu. Odśwież kartę i sprawdź dostęp do OLX.',
+  ],
+  previousAdverts: [
+    'Попередні оголошення',
+    'Previous adverts',
+    'Poprzednie ogłoszenia',
+  ],
   diagnosticsRestricted: [
     'Оголошення потребує уваги. Причину бачить працівник із правом керування інтеграцією OLX.',
     'The advert needs attention. Anyone with permission to manage the OLX integration can see the reason.',
@@ -753,6 +788,8 @@ export const olxPublicationFailures: Record<
 > = {
   OLX_CONTENT_INVALID: 'invalidContent',
   OLX_WRITE_REJECTED: 'providerRejected',
+  OLX_ADVERT_UNAVAILABLE: 'linkAdvertUnavailable',
+  OLX_REQUEST_REJECTED: 'providerRejected',
   OLX_RECONNECT_REQUIRED: 'reconnectRequired',
   OLX_CONNECTION_CHANGED: 'reconnectRequired',
   OLX_NOT_CONNECTED: 'reconnectRequired',

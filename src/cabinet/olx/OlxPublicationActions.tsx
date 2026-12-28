@@ -45,6 +45,8 @@ import {
 import { useOlxPublicationStatus } from './use-olx-publication-status'
 import { tenantRequestScope } from '../tenant-request-scope'
 
+import { OlxReplacementDraft } from './OlxReplacementDraft'
+
 const confirmations = {
   publish: { title: 'confirmPublish', consequence: 'publishConsequence' },
   remove: { title: 'confirmRemove', consequence: 'removeConsequence' },
@@ -81,6 +83,7 @@ export function OlxPublicationActions({
   result,
   partAvailable,
   expectedAccountId: selectedAccountId,
+  allowReplacement,
   partPage,
   onOpenEditor,
   onOpenLink,
@@ -115,6 +118,7 @@ export function OlxPublicationActions({
   }
   partAvailable: boolean
   expectedAccountId?: string
+  allowReplacement?: boolean
   partPage?: {
     accountId: string | null
     canManage: boolean
@@ -196,6 +200,13 @@ export function OlxPublicationActions({
     let publishDispatched = false
     const expectedAccountId = partPage?.accountId ?? selectedAccountId
     const account = expectedAccountId ? { expectedAccountId } : {}
+    const target = {
+      signal,
+      ...account,
+      ...(publication.advertId
+        ? { expectedAdvertId: publication.advertId }
+        : {}),
+    }
     try {
       let value = publication
       if (action === 'save' || action === 'publish') {
@@ -218,17 +229,10 @@ export function OlxPublicationActions({
           ...account,
         })
       } else if (action === 'refresh')
-        value = await olxLiveApi.refreshPublication(id, { signal })
-      else if (action === 'remove')
-        value = await olxLiveApi.remove(id, {
-          signal,
-          ...account,
-          ...(expectedAccountId && publication.advertId
-            ? { expectedAdvertId: publication.advertId }
-            : {}),
-        })
+        value = await olxLiveApi.refreshPublication(id, target)
+      else if (action === 'remove') value = await olxLiveApi.remove(id, target)
       else if (action === 'restore')
-        value = await olxLiveApi.restore(id, { signal })
+        value = await olxLiveApi.restore(id, target)
       else if (action === 'exclude' || action === 'include') {
         if (!expectedAccountId || !partPage?.canManage) return
         value = await olxLiveApi.setExclusion(
@@ -267,18 +271,23 @@ export function OlxPublicationActions({
             : undefined
         setError(
           t(
-            code === 'OLX_DRAFT_CHANGED'
-              ? 'changed'
-              : code === 'OLX_NOT_RESTORABLE'
-                ? 'restoreChanged'
-                : code === 'OLX_CONTENT_INVALID' || code === 'OLX_PART_CHANGED'
-                  ? 'invalid'
-                  : code === 'OLX_WRITE_SCOPE_REQUIRED' ||
-                      code === 'OLX_CONNECTION_CHANGED' ||
-                      code === 'OLX_RECONNECT_REQUIRED'
-                    ? 'reconnect'
-                    : (message ??
-                      (action === 'refresh' ? 'statusRefreshError' : 'error')),
+            code === 'OLX_NOT_REPLACEABLE'
+              ? 'replacementChanged'
+              : code === 'OLX_DRAFT_CHANGED'
+                ? 'changed'
+                : code === 'OLX_NOT_RESTORABLE'
+                  ? 'restoreChanged'
+                  : code === 'OLX_CONTENT_INVALID' ||
+                      code === 'OLX_PART_CHANGED'
+                    ? 'invalid'
+                    : code === 'OLX_WRITE_SCOPE_REQUIRED' ||
+                        code === 'OLX_CONNECTION_CHANGED' ||
+                        code === 'OLX_RECONNECT_REQUIRED'
+                      ? 'reconnect'
+                      : (message ??
+                        (action === 'refresh'
+                          ? 'statusRefreshError'
+                          : 'error')),
           ),
         )
       }
@@ -458,6 +467,18 @@ export function OlxPublicationActions({
       {t('restore')}
     </Button>
   )
+  const replacementButton = allowReplacement &&
+    partAvailable &&
+    publication.canReplace && (
+      <OlxReplacementDraft
+        key={publication.revision}
+        publication={publication}
+        accountId={partPage?.accountId ?? selectedAccountId}
+        onSaved={onChange}
+        disabled={busy || Boolean(blocked)}
+        onPendingChange={onBusy}
+      />
+    )
   const requiresManualRestore =
     partAvailable && publication.requiresManualRestore
   const actions = showingResult ? (
@@ -501,6 +522,7 @@ export function OlxPublicationActions({
       )}
       {!details && refreshButton}
       {restoreButton}
+      {replacementButton}
       {!emptyDetails && details?.close}
       {openButton}
     </>
@@ -719,6 +741,14 @@ export function OlxPublicationActions({
                 {t(contentEditable ? 'updateQueued' : 'saved')}
               </Notice>
             )}
+            {Boolean(publication.previousAdvertIds?.length) && (
+              <p className="rz-caption m-0 break-words">
+                {t('previousAdverts')} ·{' '}
+                {publication.previousAdvertIds
+                  ?.map((id) => '№ ' + id)
+                  .join(', ')}
+              </p>
+            )}
             {partPage.readiness}
             <div className="flex min-w-0 items-start gap-1.5">
               <div className="rz-btn-row min-w-0 flex-1 gap-1.5 [&>.rz-btn]:px-2">
@@ -771,6 +801,7 @@ export function OlxPublicationActions({
                     <EyeOff aria-hidden /> {t('remove')}
                   </Button>
                 )}
+                {replacementButton}
                 {showRestore && !publication.excluded && (
                   <Button
                     variant={partAvailable ? 'primary' : 'ghost'}
@@ -894,6 +925,7 @@ export function OlxPublicationActions({
                   <Link to={result.partHref}>{t('openPart')}</Link>
                 </Button>
               )}
+              {replacementButton}
               {!requiresManualRestore && restoreButton}
             </div>
           </SectionPanel>

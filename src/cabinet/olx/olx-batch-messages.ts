@@ -375,6 +375,7 @@ export const olxBatchMessages = defineMessageRows({
     'Changes were saved. Check the data again.',
     'Zmiany zapisano. Sprawdź dane ponownie.',
   ],
+  replacementGroup: ['Повторна публікація', 'Republish', 'Ponowna publikacja'],
   linkedGroup: ['Уже пов’язані', 'Already linked', 'Już powiązane'],
   failedGroup: ['Помилки', 'Errors', 'Błędy'],
   processing: ['Обробляється', 'Processing', 'Przetwarzanie'],

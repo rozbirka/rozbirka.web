@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Link,
   Navigate,
@@ -44,6 +44,7 @@ import type { TenantAccessSnapshot } from '../access-types'
 import { cabinetPath } from '../cabinet-paths'
 import { Crumbs, RedesignShell, RedesignTitle } from '../redesign-shell'
 import { IntegrationCrumbs } from '../integrations/IntegrationsScreen'
+import { cabinetModules } from '../module-registry'
 import { canCreateOrder } from '../orders/order-create-access'
 import { tenantRequestScope } from '../tenant-request-scope'
 import {
@@ -73,6 +74,10 @@ import {
   olxPartOutcome,
   readOlxPartReturn,
 } from './olx-part-oauth-return'
+
+const OrderForm = lazy(async () => ({
+  default: (await import('../orders/OrdersScreen')).OrderForm,
+}))
 
 type OlxSection =
   | 'account'
@@ -205,6 +210,8 @@ function OlxWorkspace({
   const importQueueHref = `${queueHref}?view=import`
   const importingQueue = queue && params.get('view') === 'import'
   const messagesHref = cabinetPath(slug, 'olx', 'messages')
+  const canOrderFromChat = messages && canCreateOrder(snapshot)
+  const orderPartId = canOrderFromChat ? params.get('olxPartId') : null
   const reconcileHref = cabinetPath(slug, 'olx', 'reconcile')
   const listingHref = cabinetPath(slug, 'integrations', 'olx/listing')
   const [outcome, setOutcome] = useState(() =>
@@ -656,12 +663,13 @@ function OlxWorkspace({
               canManageConnection={canManage}
               canReadParts={canReadParts}
               partsHref={cabinetPath(slug, 'parts')}
-              newOrderHref={
-                canCreateOrder(snapshot)
-                  ? cabinetPath(slug, 'orders', 'new')
-                  : undefined
-              }
+              newOrderHref={canOrderFromChat ? messagesHref : undefined}
             />
+          )}
+          {orderPartId && real && canBrowse && connection.accountId && (
+            <Suspense fallback={<SkeletonRows label={t('loading')} rows={2} />}>
+              <OrderForm key={orderPartId} definition={cabinetModules.orders} />
+            </Suspense>
           )}
           {queue && real && canReadQueue && (
             <>

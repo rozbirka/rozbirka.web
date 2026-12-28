@@ -1631,3 +1631,74 @@ it('edits the linked advert with the same revision without creating another adve
     screen.queryByRole('button', { name: 'Опублікувати в OLX' }),
   ).not.toBeInTheDocument()
 })
+
+it('switches from a moderator-removed advert to its new draft without a stale selection', async () => {
+  api.city.mockResolvedValue({ id: 1, name: 'Київ' })
+  api.districts.mockResolvedValue([])
+  const status = 'removed_by_moderator'
+  const advert = {
+    id: '123',
+    title: 'Фара на OLX',
+    status,
+    linkedPart: { partId: 'part-1', partName: 'Фара', quantityAvailable: 1 },
+  }
+  api.adverts.mockResolvedValue({
+    items: [advert],
+    hasMore: false,
+    checkedAt: '2026-12-10T12:00:00Z',
+  })
+  api.advertDetails.mockResolvedValue({ advert, photos: [], attributes: [] })
+  const content = {
+    publicDescription: 'Опис до повторної публікації',
+    advertiserType: 'business',
+    categoryId: 2544,
+    categoryConfirmed: true,
+    contactName: 'Продавець',
+    contactPhone: '',
+    cityId: 1,
+    attributes: { state: ['used'] },
+  }
+  const draft = {
+    partId: 'part-1',
+    canWrite: true,
+    revision: 'next',
+    content,
+    state: 'draft',
+    previousAdvertIds: ['123'],
+  }
+  api.publication.mockResolvedValue({
+    ...draft,
+    previousAdvertIds: [],
+    revision: 'old',
+    state: 'linked',
+    canReplace: true,
+    observedStatus: status,
+    advertId: '123',
+  })
+  api.saveDraft.mockImplementation(() => {
+    api.publication.mockResolvedValue(draft)
+    return Promise.resolve(draft)
+  })
+  render(
+    <OlxLiveWorkspace
+      canReadParts
+      canEditParts
+      canSeeDiagnostics
+      accountId="seller-1"
+    />,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /^Фара$/ }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Створити нову чернетку' }),
+  )
+  const dialog = within(
+    await screen.findByRole('dialog', { name: /замість оголошення № 123/ }),
+  )
+  fireEvent.click(
+    dialog.getByRole('button', { name: 'Створити нову чернетку' }),
+  )
+  expect(
+    await screen.findByDisplayValue(content.publicDescription),
+  ).toBeVisible()
+  expect(api.publish).not.toHaveBeenCalled()
+})
