@@ -94,7 +94,7 @@ for (const seo of prerenderManifest) {
   }
 
   const html = injectProductDocument({
-    template,
+    template: seo.landing ? template : appShell,
     renderedBody,
     seo,
     structuredDataJson: serializeStructuredData(
@@ -134,12 +134,9 @@ for (const field of ['title', 'description', 'canonical']) {
 
 // Each language version lists all of them (hreflang incl. x-default), so
 // search engines tie /, /en and /pl together as one page in three languages.
-const sitemapEntries = [
-  ...prerenderManifest
-    .filter((seo) => seo.includeInSitemap)
-    .map((seo) => ({ loc: seo.canonical, alternates: seo.alternates })),
-  { loc: 'https://rozbirka.pro/privacy', alternates: [] },
-]
+const sitemapEntries = prerenderManifest
+  .filter((seo) => seo.includeInSitemap)
+  .map((seo) => ({ loc: seo.canonical, alternates: seo.alternates }))
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${sitemapEntries
   .map(({ loc, alternates }) =>
     [

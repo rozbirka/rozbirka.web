@@ -388,7 +388,7 @@ jobs:
           cd .web-release
           if [ "$RELEASE_ENVIRONMENT" = "prod" ]; then
             node ../scripts/check-deploy-artifact.mjs production
-            node ../scripts/check-production-routes.mjs https://rozbirka.pro https://api.rozbirka.pro
+            node ../scripts/check-production-routes.mjs https://rozbirka.pro https://api.rozbirka.pro --before-deploy
           else
             node ../scripts/check-deploy-artifact.mjs qa
           fi

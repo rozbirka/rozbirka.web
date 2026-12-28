@@ -40,12 +40,18 @@ function validResponses() {
       contentType: 'application/json',
       body: '[{"code":"pro_monthly"}]',
     },
-    spaRoutes: {
+    legalPages: {
       privacy: {
         status: 200,
         contentType: 'text/html',
-        body: '<link href="https://rozbirka.pro/privacy" data-product-seo rel="alternate canonical">',
+        body: '<link href="https://rozbirka.pro/privacy" data-product-seo rel="alternate canonical"><main>ChatGPT</main>',
         canonical: 'https://rozbirka.pro/privacy',
+      },
+      terms: {
+        status: 200,
+        contentType: 'text/html',
+        body: '<link href="https://rozbirka.pro/terms" rel="canonical"><main>ChatGPT</main>',
+        canonical: 'https://rozbirka.pro/terms',
       },
     },
     retiredRoutes: {
@@ -106,6 +112,17 @@ describe('production route validation', () => {
     expect(productionCanonical('https://qa.rozbirka.pro/privacy')).toBe(
       'https://rozbirka.pro/privacy',
     )
+  })
+
+  it('does not require the new legal documents on the previous live release', () => {
+    const previous = validResponses()
+    previous.legalPages.privacy.body =
+      '<link rel="canonical" href="https://rozbirka.pro/privacy">'
+    previous.legalPages.terms.status = 404
+    expect(() =>
+      validateProductionResponses(previous, { beforeDeploy: true }),
+    ).not.toThrow()
+    expect(() => validateProductionResponses(previous)).toThrow()
   })
 
   it('accepts the complete production response contract', () => {
@@ -191,15 +208,22 @@ describe('production route validation', () => {
       },
     ],
     [
-      'broken SPA deep link',
+      'empty terms shell',
       (value: ReturnType<typeof validResponses>) => {
-        value.spaRoutes.privacy.status = 404
+        value.legalPages.terms.body =
+          '<link href="https://rozbirka.pro/terms" rel="canonical"><div id="root"></div>'
+      },
+    ],
+    [
+      'missing privacy page',
+      (value: ReturnType<typeof validResponses>) => {
+        value.legalPages.privacy.status = 404
       },
     ],
     [
       'wrong deep-link canonical',
       (value: ReturnType<typeof validResponses>) => {
-        value.spaRoutes.privacy.body =
+        value.legalPages.privacy.body =
           '<link rel="canonical" href="https://rozbirka.pro/">'
       },
     ],

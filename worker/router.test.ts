@@ -9,7 +9,14 @@ function env(): EdgeEnv {
       // eslint-disable-next-line @typescript-eslint/require-await
       fetch: vi.fn(async (request: Request) => {
         const path = new URL(request.url).pathname
-        if (path === '/en/index.html' || path === '/pl/index.html') {
+        if (
+          [
+            '/en/index.html',
+            '/pl/index.html',
+            '/privacy/index.html',
+            '/terms/index.html',
+          ].includes(path)
+        ) {
           return new Response(`<html>landing ${path}</html>`, {
             headers: { 'content-type': 'text/html' },
           })
@@ -164,8 +171,12 @@ describe('edge routing', () => {
     ['/en/', '/en/index.html'],
     ['/pl', '/pl/index.html'],
     ['/pl/', '/pl/index.html'],
+    ['/privacy?ref=footer', '/privacy/index.html'],
+    ['/privacy/', '/privacy/index.html'],
+    ['/terms', '/terms/index.html'],
+    ['/terms/?ref=test', '/terms/index.html'],
   ])(
-    'serves the prerendered language landing for %s',
+    'serves the prerendered public document for %s',
     async (path, document) => {
       const response = await handleRequest(
         new Request(`https://rozbirka.pro${path}`),
@@ -213,7 +224,7 @@ describe('edge routing', () => {
     expect(await response.text()).toContain('branded 404')
   })
 
-  it.each(['/privacy', '/login', '/account', '/account/security'])(
+  it.each(['/login', '/account', '/account/security'])(
     'serves the SPA shell for %s',
     async (path) => {
       const response = await handleRequest(
@@ -277,52 +288,6 @@ describe('edge routing', () => {
       expect(await response.text()).toContain('branded 404')
     },
   )
-
-  it('rewrites current app shell canonical and OG URL metadata for privacy', async () => {
-    const response = await handleRequest(
-      new Request('https://rozbirka.pro/privacy?source=test'),
-      env(),
-    )
-    const html = await response.text()
-
-    expect(html).toContain(
-      '<link data-product-seo rel="canonical" href="https://rozbirka.pro/privacy" />',
-    )
-    expect(html).toContain(
-      '<meta data-product-seo property="og:url" content="https://rozbirka.pro/privacy" />',
-    )
-    expect(response.headers.get('etag')).toBeNull()
-    expect(response.headers.get('content-length')).toBeNull()
-  })
-
-  it('rewrites route identity metadata for privacy', async () => {
-    const path = '/privacy'
-    const title = 'Політика конфіденційності | rozbirka'
-    const description =
-      'Дізнайтеся, які дані збирає rozbirka, як використовує та захищає їх, а також які права мають користувачі сервісу.'
-    const response = await handleRequest(
-      new Request(`https://rozbirka.pro${path}`),
-      env(),
-    )
-    const html = await response.text()
-
-    expect(html).toContain(`<title data-product-seo>${title}</title>`)
-    expect(html).toContain(
-      `<meta data-product-seo name="description" content="${description}" />`,
-    )
-    expect(html).toContain(
-      `<meta data-product-seo property="og:title" content="${title}" />`,
-    )
-    expect(html).toContain(
-      `<meta data-product-seo property="og:description" content="${description}" />`,
-    )
-    expect(html).toContain(
-      `<meta data-product-seo name="twitter:title" content="${title}" />`,
-    )
-    expect(html).toContain(
-      `<meta data-product-seo name="twitter:description" content="${description}" />`,
-    )
-  })
 
   it('returns immutable assets without losing MIME or ETag', async () => {
     const response = await handleRequest(

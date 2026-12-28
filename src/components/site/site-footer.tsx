@@ -82,7 +82,13 @@ export function SiteFooter() {
         </div>
         <div className="text-lp-dim flex flex-wrap justify-between gap-x-6 gap-y-4 border-t border-white/[0.07] pt-6 text-[14px]">
           <span>© 2026 rozbirka</span>
-          {/* The privacy policy is a Ukrainian legal text only. */}
+          <a
+            href="/terms"
+            hrefLang={locale === 'uk' ? undefined : 'uk'}
+            className="text-lp-dim"
+          >
+            {t('termsOfService')}
+          </a>
           <a
             href="/privacy"
             hrefLang={locale === 'uk' ? undefined : 'uk'}

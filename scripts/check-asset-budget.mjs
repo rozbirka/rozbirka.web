@@ -126,25 +126,36 @@ for (const route of releasedRouteChunks) {
   }
 }
 
-// `/en/` and `/pl/` are prerendered alternates of the landing `index.html`:
-// a visitor loads one of them, so only the largest of the three counts.
-const landingAlternate = /^(?:en|pl)\/index\.html$/
-const landingDocuments = files.filter((file) => {
+// A public entry loads one document. Budget the heaviest document together
+// with its own lazy text chunk. Eager imports and shared assets always count.
+const publicEntries = new Map()
+for (const file of files) {
   const name = relative(file)
-  return name === 'index.html' || landingAlternate.test(name)
-})
-const landingDocument = (
-  await Promise.all(
-    landingDocuments.map(async (file) => ({
-      file,
-      bytes: (await stat(file)).size,
-    })),
-  )
-).sort((a, b) => b.bytes - a.bytes)[0]?.file
+  if (/^(?:(?:en|pl|privacy|terms)\/)?index\.html$/.test(name)) {
+    publicEntries.set(name, [file])
+  }
+}
+for (const file of files) {
+  const match = /^assets\/(privacy|terms)-[\w-]+\.js$/.exec(relative(file))
+  if (match && !eagerJavaScript.has(file)) {
+    publicEntries.get(`${match[1]}/index.html`)?.push(file)
+  }
+}
+const publicFiles = new Set([...publicEntries.values()].flat())
+let largestEntry = []
+let largestBytes = -1
+for (const entry of publicEntries.values()) {
+  let bytes = 0
+  for (const file of entry) bytes += (await stat(file)).size
+  if (bytes > largestBytes) {
+    largestEntry = entry
+    largestBytes = bytes
+  }
+}
 
 const critical = files.filter((file) => {
   const name = relative(file)
-  if (landingDocuments.includes(file)) return file === landingDocument
+  if (publicFiles.has(file)) return largestEntry.includes(file)
   return (
     /\.(?:html|css|js|woff2)$/i.test(name) ||
     /(?:hero|cta)-720[^/]*\.(?:avif|webp)$/i.test(name)

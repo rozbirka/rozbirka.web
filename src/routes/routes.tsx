@@ -405,12 +405,12 @@ const cabinetChildren = (): RouteObject[] => [
 
 export function createAppRoutes(
   includePrototypeRoutes: boolean,
+  legalScreens?: { privacy: ComponentType; terms: ComponentType },
 ): RouteObject[] {
   const routes: RouteObject[] = [
     // Each landing URL has one fixed language (`/` uk, `/en`, `/pl`): pin it
     // so hydration matches the prerendered HTML and <html lang> stays
-    // truthful. The privacy policy (not prerendered) pins its own page
-    // language: Ukrainian source, translations on request.
+    // truthful. Legal pages restore the chosen language after hydration.
     {
       path: '/',
       element: (
@@ -437,11 +437,25 @@ export function createAppRoutes(
     },
     {
       path: '/privacy',
-      hydrateFallbackElement,
-      lazy: async () => {
-        const { PrivacyScreen } = await import('@/screens/privacy')
-        return { element: <PrivacyScreen /> }
-      },
+      ...(legalScreens
+        ? { Component: legalScreens.privacy }
+        : {
+            hydrateFallbackElement,
+            lazy: async () => ({
+              Component: (await import('@/screens/privacy')).PrivacyScreen,
+            }),
+          }),
+    },
+    {
+      path: '/terms',
+      ...(legalScreens
+        ? { Component: legalScreens.terms }
+        : {
+            hydrateFallbackElement,
+            lazy: async () => ({
+              Component: (await import('@/screens/terms')).TermsScreen,
+            }),
+          }),
     },
     {
       path: '/login',
